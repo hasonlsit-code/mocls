@@ -1,8 +1,12 @@
 import type { CSSProperties } from 'react';
-import { Armchair, ArrowUpDown, BedDouble, DoorOpen, Footprints, MousePointerClick } from 'lucide-react';
-import { LODGE_FLOORS, LODGE_ROOMS } from '../../config/lodge';
+import { Armchair, ArrowUpDown, BedDouble, Bike, DoorOpen, Dumbbell, Footprints, Hand, MousePointerClick, PenLine, Timer } from 'lucide-react';
+import { LODGE_FLOORS, LODGE_ROOMS, lodgeFurnitureSpot, type LodgeFurnitureKind } from '../../config/lodge';
 import { chooseLodgeFloor, interactWithLodge, nearbyLodge, toggleWalkView, useWalkStore, WALK_VIEW_LABELS } from '../../stores/useWalkStore';
 import './lodgeControls.css';
+
+const FURNITURE_ICONS: Record<LodgeFurnitureKind, typeof Armchair> = {
+  chair: Armchair, bed: BedDouble, treadmill: Timer, cycle: Bike, press: Dumbbell, punch: Hand, board: PenLine,
+};
 
 export function LodgeControls() {
   const floor = useWalkStore((state) => state.localPose?.floor);
@@ -12,10 +16,11 @@ export function LodgeControls() {
   const lift = useWalkStore((state) => state.lodgeLift);
   if (floor === undefined && !action) return null;
 
+  const spot = floor !== undefined && action ? lodgeFurnitureSpot(floor, action) : undefined;
   const text = action === 'enter' ? 'Vào nhà' : action === 'exit' ? 'Ra ngoài' : action === 'lift' ? 'Vào thang máy'
-    : action === 'leave' ? 'Ra khỏi thang máy' : action === 'stand' ? 'Đứng dậy' : action === 'bed' ? 'Nằm nghỉ' : 'Ngồi ghế';
+    : action === 'leave' ? 'Ra khỏi thang máy' : action === 'stand' ? 'Đứng dậy' : spot?.label ?? 'Ngồi ghế';
   const Icon = action === 'enter' || action === 'exit' || action === 'leave' ? DoorOpen : action === 'lift' ? ArrowUpDown
-    : action === 'stand' ? Footprints : action === 'bed' ? BedDouble : Armchair;
+    : action === 'stand' ? Footprints : spot ? FURNITURE_ICONS[spot.kind] : Armchair;
 
   return <div className="lodge-hud">
     {floor !== undefined && <div className="lodge-floor-indicator" aria-live="polite" style={{ '--floor-tint': LODGE_ROOMS[lift?.target ?? floor].accent } as CSSProperties}>
@@ -23,7 +28,7 @@ export function LodgeControls() {
       <span>{lift?.target !== undefined ? `Đang ${lift.target > lift.floor ? 'lên' : 'xuống'} tầng ${lift.target} · ${LODGE_ROOMS[lift.target].name}` : LODGE_ROOMS[floor].name}</span>
     </div>}
     {lift && lift.target === undefined && <p className="lodge-lift-hint">
-      <MousePointerClick size={15} aria-hidden="true" /> Click nút tầng trên bảng điều khiển trong cabin, hoặc bấm phím 1–8
+      <MousePointerClick size={15} aria-hidden="true" /> Click nút tầng trên bảng điều khiển trong cabin, hoặc bấm 1–9, 0 (tầng 10), − (sân thượng)
     </p>}
     {lift && <div className="sr-only" role="group" aria-label="Bảng nút thang máy">
       {LODGE_FLOORS.map((level) => <button key={level} type="button" className="focus:not-sr-only" disabled={lift.target !== undefined}

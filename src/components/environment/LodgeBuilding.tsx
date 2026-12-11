@@ -1,41 +1,57 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { lodgeFloorY, LODGE, LODGE_FLOORS, LODGE_ROOMS, type LodgeFloor } from '../../config/lodge';
+import { lodgeFloorY, LODGE, LODGE_ROOF_Y, LODGE_ROOM_FLOORS, LODGE_ROOMS, LODGE_TOP_FLOOR, type LodgeFloor } from '../../config/lodge';
 import type { GraphicsQuality } from '../../types';
 import type { Point3 } from '../../utils/coloredGeometry';
+import { GymEquipment } from './GymEquipment';
 import { Bicycle } from './MapRides';
 import { LodgeElevator } from './LodgeElevator';
-import { buildLodgeRoom, buildLodgeShell } from './LodgeModels';
+import { buildLodgeRoom, buildLodgeRooftop, buildLodgeShell, buildRoofLiftDoors } from './LodgeModels';
+import { MeetingBoard } from './MeetingBoard';
+import { applyWind } from './windMaterial';
 
 const building = buildLodgeShell();
-const roomNames = ['Lodge kitchen', 'Lodge library', 'Lodge arcade', 'Lodge streaming studio', 'Lodge gym', 'Lodge coding room', 'Lodge cycling workshop', 'Lodge penthouse'];
+const rooftop = buildLodgeRooftop();
+const roofDoors = buildRoofLiftDoors();
+const rooftopFoliage = applyWind(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }), { amplitude: 0.05, height: 40, flutter: 0.025, speed: 1.4 });
+const roomNames = ['Lodge kitchen', 'Lodge library', 'Lodge arcade', 'Lodge streaming studio', 'Lodge sports room', 'Lodge coding room',
+  'Lodge cycling workshop', 'Lodge penthouse', 'Lodge gym', 'Lodge meeting room'];
 
-function LodgeSign({ text, position, width, height, accent = '#d7a86d' }: { text: string; position: Point3; width: number; height: number; accent?: string }) {
+function LodgeSign({ text, position, width, height, accent = '#d7a86d', glow = false }: {
+  text: string; position: Point3; width: number; height: number; accent?: string; glow?: boolean;
+}) {
   const texture = useMemo(() => {
     const canvas = document.createElement('canvas');
-    canvas.width = 576;
-    canvas.height = 130;
+    canvas.width = 576 * (glow ? 2 : 1);
+    canvas.height = 130 * (glow ? 2 : 1);
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      ctx.fillStyle = '#233c3a';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const scale = glow ? 2 : 1;
+      ctx.scale(scale, scale);
+      ctx.fillStyle = glow ? '#1c2423' : '#233c3a';
+      ctx.fillRect(0, 0, 576, 130);
       ctx.strokeStyle = accent;
       ctx.lineWidth = 5;
       ctx.strokeRect(10, 10, 556, 110);
-      ctx.fillStyle = '#f4e3ca';
-      ctx.font = 'bold 63px Georgia, serif';
+      if (glow) {
+        ctx.shadowColor = '#ffcf8a';
+        ctx.shadowBlur = 18;
+      }
+      ctx.fillStyle = glow ? '#fff1d6' : '#f4e3ca';
+      ctx.font = `bold ${glow ? 70 : 63}px Georgia, serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(text, 288, 68, 526);
     }
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 4;
     return map;
-  }, [accent, text]);
+  }, [accent, glow, text]);
   useEffect(() => () => texture.dispose(), [texture]);
   return <mesh position={position}>
     <planeGeometry args={[width, height]} />
-    <meshBasicMaterial map={texture} />
+    <meshBasicMaterial map={texture} toneMapped={!glow} />
   </mesh>;
 }
 
@@ -63,28 +79,48 @@ function LodgeInterior({ floor, quality, occupied }: { floor: LodgeFloor; qualit
       <group position={[-5.48, 0.12, -0.42]} rotation={[0, 0.17, 0]}><Bicycle quality={quality} id="bike-2" /></group>
       <group position={[-4.99, 0.12, 1.29]} rotation={[0, -0.15, 0]}><Bicycle quality={quality} id="bike-5" /></group>
     </>}
+    {floor === 9 && <GymEquipment />}
+    {floor === 10 && <MeetingBoard />}
     {occupied && <>
       <pointLight position={[0, 2.39, -1.85]} color="#ffe4c3" intensity={14} distance={11} />
-      <pointLight position={[3.45, 2.38, 0.36]} color="#ffe2bc" intensity={17} distance={8.5} />
+      <pointLight position={[3.45, 2.38, 0.36]} color={floor === 9 ? '#eef4ff' : '#ffe2bc'} intensity={17} distance={8.5} />
       <pointLight position={[-3.95, 2.39, 1.28]} color={floor === 3 || floor === 4 || floor === 6 ? room.accent : '#ffe4bd'} intensity={20} distance={8} />
     </>}
   </group>;
 }
 
 export function LodgeBuilding({ floor, quality, night }: { floor?: LodgeFloor; quality: GraphicsQuality; night: boolean }) {
-  return <group name="Eight-story lodge" position={[LODGE.x, LODGE.base, LODGE.z]} rotation={[0, LODGE.yaw, 0]}>
+  const onRoof = floor === LODGE_TOP_FLOOR;
+  return <group name="Anh Em Home" position={[LODGE.x, LODGE.base, LODGE.z]} rotation={[0, LODGE.yaw, 0]}>
     <mesh geometry={building.shell} castShadow={quality === 'high'} receiveShadow><meshStandardMaterial vertexColors roughness={0.82} /></mesh>
     <mesh geometry={building.porch} castShadow={quality === 'high'} receiveShadow><meshStandardMaterial vertexColors roughness={0.83} /></mesh>
-    {LODGE_FLOORS.map((level, index) => <mesh key={level} name={`Lodge floor ${level} facade`} geometry={building.windows[index]}>
+    <mesh geometry={building.glow}><meshBasicMaterial vertexColors toneMapped={false} /></mesh>
+    <mesh name="Balcony and roof glass" geometry={building.railGlass}>
+      <meshPhysicalMaterial vertexColors transparent opacity={0.28} roughness={0.06} metalness={0.1} depthWrite={false} side={THREE.DoubleSide} />
+    </mesh>
+    {LODGE_ROOM_FLOORS.map((level, index) => <mesh key={level} name={`Lodge floor ${level} facade`} geometry={building.windows[index]}>
       <meshStandardMaterial vertexColors color={floor === level ? '#a9c4cb' : night ? '#c8ad89' : '#99b8c1'}
         transparent opacity={floor === level ? 0.19 : 0.77} depthWrite={false} roughness={0.36} metalness={0.12}
         emissive={floor === level ? '#000000' : night ? LODGE_ROOMS[level].accent : '#375960'} emissiveIntensity={night ? 0.49 : 0.16} />
     </mesh>)}
-    <LodgeSign text={LODGE.name} position={[0, 2.985, 6.244]} width={3.73} height={0.57} />
+    <LodgeSign text={LODGE.name} position={[0, 2.93, 6.33]} width={3.2} height={0.46} />
+    <LodgeSign text={LODGE.name.toUpperCase()} position={[0, LODGE_ROOF_Y - 0.42, LODGE.halfDepth + 0.115]} width={5.4} height={0.62} accent="#e0b36f" glow />
     <LodgeLamp position={[-1.47, 2.32, 5.57]} />
     <LodgeLamp position={[1.47, 2.32, 5.57]} />
     <pointLight position={[0, 2.23, 5.73]} color="#ffca8b" intensity={night ? 29 : 6} distance={7.5} />
-    <LodgeInterior key={floor ?? 1} floor={floor ?? 1} quality={quality} occupied={floor !== undefined} />
+
+    <group name="Roof terrace">
+      <mesh geometry={rooftop.furniture} castShadow={quality === 'high'} receiveShadow><meshStandardMaterial vertexColors roughness={0.8} /></mesh>
+      <mesh geometry={rooftop.foliage} material={rooftopFoliage} castShadow={quality === 'high'} />
+      <mesh geometry={rooftop.glow}><meshBasicMaterial vertexColors toneMapped={false} /></mesh>
+      {!onRoof && <mesh geometry={roofDoors}><meshStandardMaterial vertexColors metalness={0.8} roughness={0.35} /></mesh>}
+      {onRoof && <>
+        <pointLight position={[3.5, LODGE_ROOF_Y + 2.3, -3.0]} color="#ffd9a0" intensity={night ? 16 : 4} distance={7} />
+        <pointLight position={[0, LODGE_ROOF_Y + 2.2, 2.0]} color="#ffe6c0" intensity={night ? 12 : 3} distance={8} />
+      </>}
+    </group>
+
+    {!onRoof && <LodgeInterior key={floor ?? 1} floor={floor ?? 1} quality={quality} occupied={floor !== undefined} />}
     {/* The car lives outside the keyed room so its doors keep their state when it arrives at another floor. */}
     {floor !== undefined && <group position={[0, lodgeFloorY(floor) - LODGE.base, 0]}><LodgeElevator floor={floor} /></group>}
   </group>;

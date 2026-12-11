@@ -1,0 +1,401 @@
+import { useFrame } from '@react-three/fiber';
+import { type ReactNode, useEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CAR_MODELS, type CarId } from '../../config/mapRides';
+import { useUIStore } from '../../stores/useUIStore';
+import { walkFrame } from '../../stores/useWalkStore';
+import type { GraphicsQuality } from '../../types';
+import { useStudioEnvironment } from '../../utils/studioEnvironment';
+
+type Outline = readonly (readonly [u: number, v: number])[];
+type LightStyle = 'quad' | 'slim' | 'swept' | 'blade' | 'bar' | 'y';
+
+interface CarDesign {
+  paint: string;
+  width: number;
+  wheelbase: number;
+  wheel: number;
+  bottom: number;
+  /** Side silhouette of the body below the windows, front bumper to rear bumper. u runs forward, v up. */
+  lower: Outline;
+  /** Window area and roof panel, drawn in the same plane. */
+  cabin: Outline;
+  roof: Outline;
+  cabinWidth: number;
+  roofColor?: string;
+  front: { u: number; v: number; style: LightStyle };
+  rear: { u: number; v: number; style: LightStyle };
+  grille?: 'chrome' | 'frame' | 'mesh' | 'bar' | 'intake';
+  sporty?: boolean;
+  plate: string;
+}
+
+// Proportions follow each real model, drawn at the meadow's slightly toy-like scale.
+const DESIGNS: Record<Exclude<CarId, 'car'>, CarDesign> = {
+  porsche: {
+    paint: '#8e1620', width: 1.56, wheelbase: 2.38, wheel: 0.33, bottom: 0.16, cabinWidth: 0.8, plate: 'AE-911',
+    lower: [[1.98, 0.17], [2.01, 0.34], [1.97, 0.5], [1.86, 0.6], [0.75, 0.74], [-0.6, 0.79], [-1.55, 0.75], [-1.97, 0.71], [-2.0, 0.5], [-1.96, 0.2]],
+    cabin: [[0.78, 0.74], [0.05, 1.08], [-0.5, 1.09], [-1.5, 0.77], [-0.6, 0.79]],
+    roof: [[0.1, 1.065], [-0.52, 1.075], [-0.62, 1.11], [0.06, 1.1]],
+    front: { u: 1.92, v: 0.52, style: 'quad' }, rear: { u: -1.97, v: 0.66, style: 'bar' }, grille: 'intake', sporty: true,
+  },
+  rangerover: {
+    paint: '#1a1d20', width: 1.62, wheelbase: 2.42, wheel: 0.37, bottom: 0.25, cabinWidth: 0.86, roofColor: '#0b0c0d', plate: 'AE-777',
+    lower: [[1.96, 0.26], [1.99, 0.55], [1.96, 0.78], [1.62, 0.87], [0.7, 0.91], [-1.7, 0.93], [-1.96, 0.9], [-1.99, 0.5], [-1.95, 0.27]],
+    cabin: [[0.72, 0.91], [0.28, 1.37], [-1.64, 1.38], [-1.86, 0.93]],
+    roof: [[0.3, 1.36], [-1.66, 1.37], [-1.7, 1.44], [0.27, 1.43]],
+    front: { u: 1.95, v: 0.73, style: 'slim' }, rear: { u: -1.98, v: 0.8, style: 'slim' }, grille: 'mesh',
+  },
+  mercedes: {
+    paint: '#d5d8db', width: 1.57, wheelbase: 2.5, wheel: 0.34, bottom: 0.17, cabinWidth: 0.82, plate: 'AE-500',
+    lower: [[2.03, 0.18], [2.06, 0.4], [2.02, 0.58], [1.9, 0.66], [0.86, 0.78], [-1.05, 0.83], [-1.4, 0.83], [-1.96, 0.79], [-2.04, 0.6], [-2.02, 0.2]],
+    cabin: [[0.88, 0.78], [0.18, 1.14], [-0.75, 1.15], [-1.33, 0.84], [-1.05, 0.83]],
+    roof: [[0.2, 1.13], [-0.76, 1.14], [-0.8, 1.18], [0.17, 1.17]],
+    front: { u: 1.99, v: 0.56, style: 'swept' }, rear: { u: -2.02, v: 0.66, style: 'swept' }, grille: 'chrome',
+  },
+  audi: {
+    paint: '#7b8084', width: 1.56, wheelbase: 2.4, wheel: 0.33, bottom: 0.15, cabinWidth: 0.8, plate: 'AE-RS7',
+    lower: [[1.96, 0.16], [1.99, 0.38], [1.95, 0.56], [1.83, 0.62], [0.78, 0.74], [-1.4, 0.79], [-1.92, 0.77], [-1.98, 0.55], [-1.95, 0.18]],
+    cabin: [[0.8, 0.74], [0.12, 1.06], [-0.45, 1.07], [-1.42, 0.8]],
+    roof: [[0.14, 1.05], [-0.47, 1.06], [-0.52, 1.095], [0.1, 1.09]],
+    front: { u: 1.93, v: 0.53, style: 'blade' }, rear: { u: -1.96, v: 0.67, style: 'bar' }, grille: 'frame', sporty: true,
+  },
+  vf9: {
+    paint: '#1e4b86', width: 1.62, wheelbase: 2.55, wheel: 0.37, bottom: 0.24, cabinWidth: 0.86, roofColor: '#101214', plate: 'AE-VF9',
+    lower: [[2.02, 0.25], [2.05, 0.55], [2.01, 0.76], [1.7, 0.85], [0.78, 0.9], [-1.6, 0.95], [-1.98, 0.91], [-2.04, 0.55], [-2.0, 0.27]],
+    cabin: [[0.8, 0.9], [0.3, 1.32], [-1.45, 1.33], [-1.86, 0.95]],
+    roof: [[0.32, 1.31], [-1.46, 1.32], [-1.5, 1.38], [0.29, 1.37]],
+    front: { u: 2.0, v: 0.78, style: 'bar' }, rear: { u: -2.02, v: 0.84, style: 'bar' }, grille: 'bar',
+  },
+  lambo: {
+    paint: '#f07c12', width: 1.6, wheelbase: 2.08, wheel: 0.32, bottom: 0.12, cabinWidth: 0.74, roofColor: '#0b0c0d', plate: 'AE-V10',
+    lower: [[1.79, 0.14], [1.84, 0.29], [1.82, 0.36], [0.62, 0.6], [-0.9, 0.68], [-1.68, 0.67], [-1.8, 0.62], [-1.83, 0.34], [-1.78, 0.15]],
+    cabin: [[0.64, 0.6], [0.0, 0.86], [-0.52, 0.87], [-1.5, 0.68], [-0.9, 0.68]],
+    roof: [[0.02, 0.855], [-0.54, 0.865], [-0.58, 0.89], [0.0, 0.885]],
+    front: { u: 1.6, v: 0.37, style: 'y' }, rear: { u: -1.82, v: 0.52, style: 'y' }, grille: 'intake', sporty: true,
+  },
+};
+
+function outlineShape(points: Outline) {
+  const shape = new THREE.Shape();
+  points.forEach(([u, v], i) => (i ? shape.lineTo(u, v) : shape.moveTo(u, v)));
+  shape.closePath();
+  return shape;
+}
+
+/** Lower body with wheel arches cut into the sill line. */
+function bodyShape(design: CarDesign) {
+  const shape = new THREE.Shape();
+  const { lower, wheelbase, wheel, bottom } = design;
+  shape.moveTo(lower[0][0], lower[0][1]);
+  for (let i = 1; i < lower.length; i += 1) shape.lineTo(lower[i][0], lower[i][1]);
+  const arch = wheel + 0.06;
+  const dip = Math.asin(THREE.MathUtils.clamp((bottom - wheel) / arch, -1, 1));
+  for (const centre of [-wheelbase / 2, wheelbase / 2]) {
+    shape.lineTo(centre - Math.cos(dip) * arch, bottom);
+    shape.absarc(centre, wheel, arch, Math.PI - dip, dip, true);
+  }
+  shape.closePath();
+  return shape;
+}
+
+/** Extrudes a side outline across the car's width, centred and turned so u points forward along +z. */
+function extrude(shape: THREE.Shape, width: number, bevel: number) {
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: width - bevel * 2, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelSegments: 3, curveSegments: 14,
+  });
+  geometry.translate(0, 0, -(width - bevel * 2) / 2);
+  geometry.rotateY(-Math.PI / 2);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
+ * Rounds an extruded slab into a car-like volume: sides lean in toward the top (tumblehome)
+ * and the corners pull in at the nose and tail when seen from above.
+ */
+function sculpt(geometry: THREE.BufferGeometry, halfLength: number, low: number, high: number, tumble: number, taper: number) {
+  const position = geometry.attributes.position;
+  for (let i = 0; i < position.count; i += 1) {
+    const y = position.getY(i);
+    const z = position.getZ(i);
+    const t = THREE.MathUtils.clamp((y - low) / Math.max(0.01, high - low), 0, 1);
+    const end = Math.min(1, Math.abs(z) / halfLength);
+    const lean = 1 - tumble * t * t;
+    const plan = 1 - taper * end ** 5;
+    position.setX(i, position.getX(i) * lean * plan);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** A slim post between two points of the side outline, used for the window pillars. */
+function strut(from: readonly [number, number], to: readonly [number, number], x: number, thickness: number) {
+  const du = to[0] - from[0];
+  const dv = to[1] - from[1];
+  const length = Math.hypot(du, dv);
+  const geometry = new THREE.BoxGeometry(thickness, length, 0.07);
+  geometry.rotateX(Math.atan2(du, dv));
+  geometry.translate(x, (from[1] + to[1]) / 2, (from[0] + to[0]) / 2);
+  return geometry;
+}
+
+function box(size: [number, number, number], at: [number, number, number], rotation?: [number, number, number]) {
+  const geometry = new THREE.BoxGeometry(...size);
+  if (rotation) geometry.rotateX(rotation[0]).rotateY(rotation[1]).rotateZ(rotation[2]);
+  geometry.translate(...at);
+  return geometry;
+}
+
+function merge(list: THREE.BufferGeometry[]) {
+  const pieces = list.map((piece) => (piece.index ? piece.toNonIndexed() : piece));
+  for (const piece of pieces) {
+    for (const name of Object.keys(piece.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'uv') piece.deleteAttribute(name);
+    if (!piece.attributes.uv) piece.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(piece.attributes.position.count * 2), 2));
+  }
+  const merged = mergeGeometries(pieces);
+  list.forEach((piece) => piece.dispose());
+  pieces.forEach((piece) => piece.dispose());
+  return merged;
+}
+
+function lights(style: LightStyle, u: number, v: number, width: number, rear: boolean) {
+  const out: THREE.BufferGeometry[] = [];
+  const x = width * 0.36;
+  const face = rear ? -1 : 1;
+  const z = u + face * 0.012;
+  for (const side of [-1, 1]) {
+    if (style === 'quad') for (const [dx, dy] of [[-0.05, 0.03], [0.05, 0.03], [-0.05, -0.03], [0.05, -0.03]]) out.push(box([0.05, 0.035, 0.03], [side * x + dx, v + dy, z]));
+    if (style === 'slim') out.push(box([0.32, 0.045, 0.03], [side * (x - 0.02), v, z]));
+    if (style === 'swept') out.push(box([0.34, 0.07, 0.03], [side * x, v, z], [0, 0, side * 0.12]));
+    if (style === 'blade') {
+      out.push(box([0.3, 0.06, 0.03], [side * x, v, z]));
+      out.push(box([0.28, 0.014, 0.032], [side * x, v + 0.05, z], [0, 0, -side * 0.1]));
+    }
+    if (style === 'y') {
+      out.push(box([0.2, 0.025, 0.03], [side * (x - 0.03), v, z], [0, 0, side * 0.5]));
+      out.push(box([0.2, 0.025, 0.03], [side * (x - 0.03), v - 0.06, z], [0, 0, -side * 0.5]));
+      out.push(box([0.14, 0.025, 0.03], [side * (x + 0.08), v - 0.03, z]));
+    }
+  }
+  if (style === 'bar') out.push(box([width * 0.86, rear ? 0.04 : 0.03, 0.03], [0, v, z]));
+  if (style === 'bar' && !rear) for (const side of [-1, 1]) out.push(box([0.26, 0.06, 0.03], [side * x, v - 0.2, z]));
+  return merge(out);
+}
+
+interface CarParts {
+  body: THREE.BufferGeometry;
+  glass: THREE.BufferGeometry;
+  roof: THREE.BufferGeometry;
+  trim: THREE.BufferGeometry;
+  chrome: THREE.BufferGeometry;
+  interior: THREE.BufferGeometry;
+  head: THREE.BufferGeometry;
+  tail: THREE.BufferGeometry;
+  tire: THREE.BufferGeometry;
+  rim: THREE.BufferGeometry;
+  caliper: THREE.BufferGeometry;
+}
+
+function buildCar(design: CarDesign): CarParts {
+  const { width, cabinWidth, lower, wheelbase, wheel, bottom } = design;
+  const frontU = lower[0][0];
+  const rearU = lower[lower.length - 1][0];
+  const cabinW = width * cabinWidth;
+  const belt = lower.reduce((sum, [, v]) => Math.max(sum, v), 0);
+  const trim: THREE.BufferGeometry[] = [];
+  const chrome: THREE.BufferGeometry[] = [];
+  // Black sills, bumper lips, mirrors and a pillar between the doors.
+  for (const side of [-1, 1]) {
+    trim.push(box([0.05, 0.07, wheelbase - wheel * 2 - 0.1], [side * (width / 2 - 0.02), bottom + 0.04, 0]));
+    trim.push(box([0.16, 0.06, 0.1], [side * (cabinW / 2 + 0.08), belt + 0.08, design.cabin[0][0] - 0.1]));
+    trim.push(box([0.03, belt * 0.2 + 0.18, 0.06], [side * (cabinW / 2 + 0.005), belt + 0.16, (design.cabin[0][0] + design.cabin[design.cabin.length - 2][0]) / 2 - 0.1]));
+    chrome.push(box([0.012, 0.016, Math.abs(design.cabin[0][0] - design.cabin[design.cabin.length - 2][0]) - 0.1], [side * (cabinW / 2 + 0.006), belt + 0.005,
+      (design.cabin[0][0] + design.cabin[design.cabin.length - 2][0]) / 2]));
+    // Door handles and cut lines.
+    chrome.push(box([0.012, 0.025, 0.12], [side * (width / 2 + 0.004), belt - 0.1, 0.25]));
+    chrome.push(box([0.012, 0.025, 0.12], [side * (width / 2 + 0.004), belt - 0.1, -0.55]));
+    trim.push(box([0.006, belt - bottom - 0.12, 0.01], [side * (width / 2 + 0.003), (belt + bottom) / 2, -0.15]));
+  }
+  trim.push(box([width * 0.8, 0.07, 0.07], [0, bottom + 0.05, frontU - 0.02]));
+  trim.push(box([width * 0.8, 0.07, 0.07], [0, bottom + 0.05, rearU + 0.02]));
+  // Grille and intakes.
+  const grilleV = (bottom + design.front.v) / 2;
+  if (design.grille === 'chrome') {
+    trim.push(box([0.5, 0.2, 0.03], [0, grilleV + 0.06, frontU - 0.005]));
+    chrome.push(box([0.54, 0.24, 0.02], [0, grilleV + 0.06, frontU - 0.012]));
+    for (let i = 0; i < 4; i += 1) chrome.push(box([0.5, 0.012, 0.035], [0, grilleV - 0.02 + i * 0.05, frontU + 0.005]));
+  } else if (design.grille === 'frame') {
+    trim.push(box([0.56, 0.26, 0.03], [0, grilleV, frontU - 0.005]));
+    chrome.push(box([0.6, 0.02, 0.02], [0, grilleV + 0.14, frontU - 0.01]));
+  } else if (design.grille === 'mesh') {
+    trim.push(box([0.6, 0.14, 0.03], [0, design.front.v - 0.02, frontU - 0.012]));
+    for (let i = 0; i < 6; i += 1) chrome.push(box([0.012, 0.12, 0.035], [-0.25 + i * 0.1, design.front.v - 0.02, frontU - 0.005]));
+  } else if (design.grille === 'bar') {
+    chrome.push(box([0.42, 0.03, 0.03], [0, design.front.v - 0.08, frontU - 0.008], [0, 0, 0.28]));
+    trim.push(box([0.9, 0.18, 0.03], [0, bottom + 0.2, frontU - 0.012]));
+  } else {
+    for (const side of [-1, 1]) trim.push(box([0.32, 0.12, 0.03], [side * width * 0.3, bottom + 0.14, frontU - 0.01]));
+    trim.push(box([0.5, 0.08, 0.03], [0, bottom + 0.12, frontU - 0.005]));
+  }
+  if (design.sporty) {
+    for (const side of [-1, 1]) chrome.push(new THREE.CylinderGeometry(0.04, 0.04, 0.08, 14).rotateX(Math.PI / 2).translate(side * 0.3, bottom + 0.08, rearU - 0.01));
+    trim.push(box([width * 0.7, 0.04, 0.12], [0, belt - 0.02, rearU + 0.08]));
+  }
+  // Two seats, a dashboard and a steering wheel seen through the glass.
+  const interior: THREE.BufferGeometry[] = [];
+  const dashU = design.cabin[0][0] - 0.18;
+  interior.push(box([cabinW - 0.08, 0.12, 0.3], [0, belt + 0.02, dashU]));
+  for (const side of [-1, 1]) {
+    interior.push(box([0.42, 0.1, 0.48], [side * 0.3, belt - 0.24, dashU - 0.7]));
+    interior.push(box([0.42, 0.5, 0.1], [side * 0.3, belt + 0.02, dashU - 0.98], [-0.2, 0, 0]));
+  }
+  interior.push(new THREE.TorusGeometry(0.13, 0.018, 8, 22).rotateX(-0.35).translate(0.3, belt + 0.12, dashU - 0.22));
+  const tireProfile = [
+    [wheel * 0.62, -0.11], [wheel * 0.9, -0.12], [wheel * 0.99, -0.09], [wheel, 0], [wheel * 0.99, 0.09], [wheel * 0.9, 0.12], [wheel * 0.62, 0.11],
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+  const tire = new THREE.LatheGeometry(tireProfile, 28).rotateZ(Math.PI / 2);
+  const rimParts: THREE.BufferGeometry[] = [
+    new THREE.CylinderGeometry(wheel * 0.64, wheel * 0.64, 0.2, 28, 1, true).rotateZ(Math.PI / 2),
+    new THREE.CylinderGeometry(wheel * 0.12, wheel * 0.12, 0.22, 14).rotateZ(Math.PI / 2),
+  ];
+  for (let i = 0; i < 5; i += 1) {
+    const a = i * Math.PI * 2 / 5;
+    for (const side of [-1, 1]) rimParts.push(box([0.025, wheel * 0.52, 0.05], [side * 0.095, Math.cos(a) * wheel * 0.33, Math.sin(a) * wheel * 0.33], [a, 0, 0]));
+  }
+  const caliper = merge([-1, 1].map((side) => box([0.04, 0.13, 0.08], [side * 0.075, wheel * 0.36, 0.08])));
+  const halfLength = (frontU - rearU) / 2;
+  const roofTop = design.roof.reduce((top, [, v]) => Math.max(top, v), 0);
+  // Window pillars from the beltline up to the roof, in the colour of the roof.
+  const pillars: THREE.BufferGeometry[] = [];
+  const cabin = design.cabin;
+  const roofFront = design.roof[0];
+  const roofRear = design.roof[1];
+  for (const side of [-1, 1]) {
+    const x = side * (cabinW / 2) * (1 - 0.16);
+    pillars.push(strut(cabin[0], roofFront, x, 0.07));
+    pillars.push(strut([cabin[cabin.length - 2][0] + 0.04, cabin[cabin.length - 2][1]], roofRear, x, 0.1));
+  }
+  return {
+    body: sculpt(extrude(bodyShape(design), width, 0.07), halfLength, bottom, belt, 0.07, 0.16),
+    glass: sculpt(extrude(outlineShape(design.cabin), cabinW, 0.04), halfLength, belt, roofTop, 0.2, 0.1),
+    roof: merge([sculpt(extrude(outlineShape(design.roof), cabinW + 0.02, 0.025), halfLength, belt, roofTop, 0.2, 0.1), ...pillars]),
+    trim: merge(trim), chrome: merge(chrome), interior: merge(interior),
+    head: lights(design.front.style, design.front.u, design.front.v, width, false),
+    tail: lights(design.rear.style, design.rear.u, design.rear.v, width, true),
+    tire, rim: merge(rimParts), caliper,
+  };
+}
+
+const cars = new Map<CarId, CarParts>();
+function carParts(id: Exclude<CarId, 'car'>) {
+  let parts = cars.get(id);
+  if (!parts) {
+    parts = buildCar(DESIGNS[id]);
+    cars.set(id, parts);
+  }
+  return parts;
+}
+
+function plateTexture(text: string) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#f4f4ef';
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.strokeStyle = '#1b1b1b';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(4, 4, 248, 56);
+    ctx.fillStyle = '#1b1b1b';
+    ctx.font = 'bold 40px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 128, 34);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function useCarMaterials(design: CarDesign) {
+  const envMap = useStudioEnvironment();
+  const materials = useMemo(() => ({
+    paint: new THREE.MeshPhysicalMaterial({ color: design.paint, metalness: 0.4, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05, envMap }),
+    roof: new THREE.MeshPhysicalMaterial({ color: design.roofColor ?? design.paint, metalness: 0.5, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06, envMap }),
+    glass: new THREE.MeshPhysicalMaterial({ color: '#070b0f', metalness: 0, roughness: 0.03, envMap, transparent: true, opacity: 0.9 }),
+    trim: new THREE.MeshStandardMaterial({ color: '#0d0e10', metalness: 0.4, roughness: 0.3, envMap, envMapIntensity: 0.6 }),
+    chrome: new THREE.MeshStandardMaterial({ color: '#e4e6e8', metalness: 1, roughness: 0.12, envMap }),
+    interior: new THREE.MeshStandardMaterial({ color: '#2a2320', roughness: 0.7 }),
+    head: new THREE.MeshBasicMaterial({ color: '#f4f8ff', toneMapped: false }),
+    tail: new THREE.MeshBasicMaterial({ color: '#ff2a1f', toneMapped: false }),
+    tire: new THREE.MeshStandardMaterial({ color: '#151617', roughness: 0.92 }),
+    rim: new THREE.MeshStandardMaterial({ color: design.sporty ? '#2b2e31' : '#c9cdd0', metalness: 0.9, roughness: 0.25, envMap }),
+    caliper: new THREE.MeshStandardMaterial({ color: design.sporty ? '#d4241c' : '#6e7174', roughness: 0.4 }),
+    plate: new THREE.MeshStandardMaterial({ map: plateTexture(design.plate), roughness: 0.5 }),
+  }), [design, envMap]);
+  // A studio reflection would glow at night; dim it to match the hour.
+  const timeOfDay = useUIStore((state) => state.timeOfDay);
+  useEffect(() => {
+    const level = timeOfDay === 'night' ? 0.22 : timeOfDay === 'sunset' ? 0.55 : 0.9;
+    for (const material of Object.values(materials)) {
+      if (material instanceof THREE.MeshStandardMaterial && material.envMap) material.envMapIntensity = material === materials.glass ? level * 0.28 : level;
+    }
+  }, [materials, timeOfDay]);
+  useEffect(() => () => {
+    for (const material of Object.values(materials)) {
+      if (material instanceof THREE.MeshStandardMaterial && material.map) material.map.dispose();
+      material.dispose();
+    }
+  }, [materials]);
+  return materials;
+}
+
+export function ModernCar({ id, quality, speed, steer, local, children }: {
+  id: Exclude<CarId, 'car'>; quality: GraphicsQuality; speed: number; steer: number; local: boolean; children?: ReactNode;
+}) {
+  const design = DESIGNS[id];
+  const parts = carParts(id);
+  const m = useCarMaterials(design);
+  const wheels = useRef<THREE.Group>(null);
+  const cast = quality !== 'low';
+  useFrame((_, delta) => {
+    const live = local ? walkFrame.pose?.ride : null;
+    const currentSpeed = live?.kind === 'car' ? live.speed : speed;
+    const currentSteer = live?.kind === 'car' ? live.steer : steer;
+    wheels.current?.children.forEach((pivot, i) => {
+      pivot.rotation.y = i < 2 ? THREE.MathUtils.damp(pivot.rotation.y, -currentSteer * 0.45, 16, delta) : 0;
+      pivot.children[0].rotation.x = (pivot.children[0].rotation.x + currentSpeed * delta / design.wheel) % (Math.PI * 2);
+    });
+  });
+  const frontU = design.lower[0][0];
+  const rearU = design.lower[design.lower.length - 1][0];
+  const track = design.width / 2 - 0.13;
+  return <group name={CAR_MODELS[id].name}>
+    <mesh geometry={parts.body} material={m.paint} castShadow={cast} receiveShadow />
+    <mesh geometry={parts.roof} material={m.roof} castShadow={cast} />
+    <mesh geometry={parts.trim} material={m.trim} />
+    <mesh geometry={parts.chrome} material={m.chrome} />
+    <mesh geometry={parts.interior} material={m.interior} />
+    <mesh geometry={parts.head} material={m.head} />
+    <mesh geometry={parts.tail} material={m.tail} />
+    <mesh position={[0, design.bottom + 0.2, frontU + 0.012]} material={m.plate}><planeGeometry args={[0.36, 0.09]} /></mesh>
+    <mesh position={[0, design.rear.v - 0.16, rearU - 0.012]} rotation={[0, Math.PI, 0]} material={m.plate}><planeGeometry args={[0.36, 0.09]} /></mesh>
+    <group ref={wheels}>
+      {[[track, design.wheelbase / 2], [-track, design.wheelbase / 2], [track, -design.wheelbase / 2], [-track, -design.wheelbase / 2]].map(([x, z]) =>
+        <group key={`${x} ${z}`} position={[x, design.wheel, z]}>
+          <group>
+            <mesh geometry={parts.tire} material={m.tire} castShadow={quality === 'high'} />
+            <mesh geometry={parts.rim} material={m.rim} />
+          </group>
+          <mesh geometry={parts.caliper} material={m.caliper} />
+        </group>)}
+    </group>
+    {children}
+    {/* Glass last, so the driver and interior show through the tint. */}
+    <mesh geometry={parts.glass} material={m.glass} renderOrder={2} />
+  </group>;
+}
+

@@ -3,6 +3,7 @@ import { UI_STRINGS } from '../config/constants';
 import { isWalkPose, type WalkPose } from '../config/world';
 import type { BackendMode, ChatMessage, Member, PresenceRecord, ReactionType } from '../types';
 import { readVoiceSignal, type VoiceSignal } from '../types/voice';
+import type { BoardMessage } from '../stores/useBoardStore';
 import { getSupabaseClient } from './supabaseClient';
 
 export interface RealtimeCallbacks {
@@ -14,6 +15,7 @@ export interface RealtimeCallbacks {
   onStatusChange: (payload: { memberId: string; status: string }) => void;
   onWalkPose: (memberId: string, pose: WalkPose | null) => void;
   onAvatarChanged: () => void;
+  onBoard: (memberId: string, message: unknown) => void;
   onConnectionState?: (connected: boolean) => void;
 }
 
@@ -24,6 +26,7 @@ export interface CampfireRealtimeConnection {
   broadcastMessageFallback: (msg: ChatMessage) => void;
   broadcastWalkPose: (pose: WalkPose | null) => void;
   broadcastAvatarChanged: () => void;
+  broadcastBoard: (message: BoardMessage) => void;
   disconnect: () => void;
 }
 
@@ -53,6 +56,11 @@ export function connectCampfireRealtime(params: {
     if (typeof memberId !== 'string' || memberId === currentMember.id || !seats.some((seat) => seat.id === memberId)) return;
     if (pose === null || isWalkPose(pose)) callbacks.onWalkPose(memberId, pose);
   };
+  const receiveBoard = (payload: { memberId?: unknown; message?: unknown } | null) => {
+    const memberId = payload?.memberId;
+    if (typeof memberId !== 'string' || memberId === currentMember.id || !seats.some((seat) => seat.id === memberId)) return;
+    callbacks.onBoard(memberId, payload?.message);
+  };
 
   // ==========================================================================
   // 1. SUPABASE PRESENCE AND BROADCAST
@@ -67,6 +75,7 @@ export function connectCampfireRealtime(params: {
         broadcastMessageFallback: () => {},
         broadcastWalkPose: () => {},
         broadcastAvatarChanged: () => {},
+        broadcastBoard: () => {},
         disconnect: () => {},
       };
     }
@@ -171,6 +180,7 @@ export function connectCampfireRealtime(params: {
     channel
       .on('presence', { event: 'sync' }, syncSupabasePresence)
       .on('broadcast', { event: 'walk_pose' }, ({ payload }) => receiveWalkPose(payload))
+      .on('broadcast', { event: 'board' }, ({ payload }) => receiveBoard(payload))
       .on('broadcast', { event: 'avatar_changed' }, ({ payload }) => {
         if (seats.some((member) => member.id === payload?.memberId)) callbacks.onAvatarChanged();
       })
@@ -255,6 +265,9 @@ export function connectCampfireRealtime(params: {
         if (!subscribed) return;
         void channel.send({ type: 'broadcast', event: 'avatar_changed', payload: { memberId: currentMember.id } });
       },
+      broadcastBoard(message) {
+        void channel.send({ type: 'broadcast', event: 'board', payload: { memberId: currentMember.id, message } });
+      },
       disconnect() {
         subscribed = false;
         for (const timer of leaveGraceTimers.values()) {
@@ -337,6 +350,13 @@ export function connectCampfireRealtime(params: {
         }
       });
       es.addEventListener('avatar_changed', callbacks.onAvatarChanged);
+      es.addEventListener('board', (ev) => {
+        try {
+          receiveBoard(JSON.parse((ev as MessageEvent).data));
+        } catch {
+          // Ignore malformed payloads.
+        }
+      });
 
       es.addEventListener('voice_signal', (ev) => {
         if (!localVoiceListeners.size) return;
@@ -417,6 +437,14 @@ export function connectCampfireRealtime(params: {
         }).catch(() => {});
       },
       broadcastAvatarChanged() {},
+      broadcastBoard(message) {
+        if (es?.readyState !== EventSource.OPEN) return;
+        void fetch('/api/local-campfire/board', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-campfire-session': sessionToken },
+          body: JSON.stringify({ message }),
+        }).catch(() => {});
+      },
       disconnect() {
         closedByUser = true;
         if (reconnectTimer) window.clearTimeout(reconnectTimer);
@@ -481,6 +509,8 @@ export function connectCampfireRealtime(params: {
         receiveWalkPose(data.payload);
       } else if (data.type === 'avatar_changed') {
         callbacks.onAvatarChanged();
+      } else if (data.type === 'board') {
+        receiveBoard(data.payload);
       }
     };
   }
@@ -521,6 +551,9 @@ export function connectCampfireRealtime(params: {
     },
     broadcastAvatarChanged() {
       bc?.postMessage({ type: 'avatar_changed' });
+    },
+    broadcastBoard(message) {
+      bc?.postMessage({ type: 'board', payload: { memberId: currentMember.id, message } });
     },
     disconnect() {
       window.clearInterval(hbInterval);

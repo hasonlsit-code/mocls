@@ -11,6 +11,7 @@ import { ShootingRange } from '../components/environment/ShootingRange';
 import { ClearingDetails } from '../components/environment/ClearingDetails';
 import { CampfireLandmarks } from '../components/environment/CampfireLandmarks';
 import { RideLandmarks } from '../components/environment/MapRides';
+import { isLodgeExterior } from '../config/lodge';
 import { LodgeBuilding } from '../components/environment/LodgeBuilding';
 import { Landscape } from '../components/environment/Landscape';
 import { MeadowDetails } from '../components/environment/MeadowDetails';
@@ -199,7 +200,11 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
 
       {isAuthenticatedScene && seats.map((member) => {
         const peer = peerWalkers[member.id];
-        if (!peer || peer.pose.floor !== lodgeFloor || !onlinePresence[member.id] || member.id === currentMember?.id) return null;
+        if (!peer || !onlinePresence[member.id] || member.id === currentMember?.id) return null;
+        // Rooms only show the people inside them; anyone outdoors, on a balcony or on the roof can be seen from everywhere.
+        const { floor: peerFloor, x: peerX, z: peerZ } = peer.pose;
+        const outside = peerFloor === undefined || isLodgeExterior(peerX, peerZ, peerFloor);
+        if (peerFloor !== lodgeFloor && !outside) return null;
         return (
           <WalkingMember
             key={member.id}

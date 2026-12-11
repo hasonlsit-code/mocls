@@ -2,7 +2,7 @@ import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { LODGE, LODGE_FLOORS, LODGE_LIFT, lodgeLocal, type LodgeFloor } from '../../config/lodge';
+import { LODGE, LODGE_FLOORS, LODGE_LIFT, LODGE_TOP_FLOOR, lodgeLocal, type LodgeFloor } from '../../config/lodge';
 import { campfireAudio } from '../../services/audioEngine';
 import { useUIStore } from '../../stores/useUIStore';
 import { chooseLodgeFloor, LODGE_LIFT_DOOR_SECONDS, lodgeLiftDoorsOpen, lodgeLiftReadout, setLodgeLiftDoors, useWalkStore, walkFrame } from '../../stores/useWalkStore';
@@ -106,9 +106,9 @@ function engraving() {
     ctx.fillStyle = 'rgba(40,42,44,0.86)';
     ctx.textAlign = 'center';
     ctx.font = 'bold 26px Arial, sans-serif';
-    ctx.fillText(LODGE.name.toUpperCase(), 150, 236);
-    ctx.font = '21px Arial, sans-serif';
-    ctx.fillText('Tải trọng 630 kg · 8 người', 150, 270);
+    ctx.fillText(LODGE.name.toUpperCase(), 150, 202);
+    ctx.font = '17px Arial, sans-serif';
+    ctx.fillText('Tải trọng 630 kg · 8 người', 150, 230);
     // Intercom grille.
     for (let row = 0; row < 4; row += 1) for (let column = 0; column < 7; column += 1) {
       ctx.beginPath();
@@ -139,7 +139,7 @@ function buttonLabel(label: string) {
       if (label === 'open') { draw(36, false); draw(92, true); } else { draw(34, true); draw(94, false); }
       return;
     }
-    ctx.font = 'bold 78px Arial, sans-serif';
+    ctx.font = `bold ${label.length > 1 ? 60 : 78}px Arial, sans-serif`;
     ctx.fillText(label, 64, 68);
   });
 }
@@ -351,7 +351,7 @@ function CarPanel({ materials, active }: { materials: LiftMaterials; active: boo
   const buttons = useMemo<ButtonSpec[]>(() => [
     ...LODGE_FLOORS.map((floor): ButtonSpec => ({
       id: `floor-${floor}`, label: String(floor), name: `Lift button ${floor}`,
-      at: [floor % 2 ? -0.062 : 0.062, -0.17 + Math.floor((floor - 1) / 2) * 0.105],
+      at: [floor === LODGE_TOP_FLOOR ? 0 : floor % 2 ? -0.062 : 0.062, -0.215 + Math.floor((floor - 1) / 2) * 0.085],
       press: () => chooseLodgeFloor(floor),
     })),
     { id: 'open', label: 'open', name: 'Lift door open button', at: [-0.062, -0.305], press: () => setLodgeLiftDoors(true) },
@@ -363,8 +363,8 @@ function CarPanel({ materials, active }: { materials: LiftMaterials; active: boo
       <planeGeometry args={[0.3, 1.02]} />
       <meshBasicMaterial map={engraved} transparent depthWrite={false} />
     </mesh>
-    <mesh position={[0, 0.39, 0.009]} material={materials.glass}><boxGeometry args={[0.22, 0.12, 0.006]} /></mesh>
-    <mesh position={[0, 0.39, 0.0125]}>
+    <mesh position={[0, 0.41, 0.009]} material={materials.glass}><boxGeometry args={[0.22, 0.12, 0.006]} /></mesh>
+    <mesh position={[0, 0.41, 0.0125]}>
       <planeGeometry args={[0.196, 0.098]} />
       <meshBasicMaterial map={display.texture} toneMapped={false} />
     </mesh>
@@ -374,7 +374,7 @@ function CarPanel({ materials, active }: { materials: LiftMaterials; active: boo
 }
 
 function HallCallPanel({ floor, lit, materials }: { floor: LodgeFloor; lit: boolean; materials: LiftMaterials }) {
-  const arrows = [floor < 8 && 1, floor > 1 && -1].filter(Boolean) as number[];
+  const arrows = [floor < LODGE_TOP_FLOOR && 1, floor > 1 && -1].filter(Boolean) as number[];
   const arrowShape = useMemo(() => {
     const shape = new THREE.Shape();
     shape.moveTo(0, 0.011);
@@ -512,7 +512,8 @@ export function LodgeElevator({ floor }: { floor: LodgeFloor }) {
   });
 
   return <group name="Lodge elevator" position={[LODGE_LIFT.x, 0, LODGE_LIFT.z]}>
-    <HallPortal materials={materials} />
+    {/* On the roof the stone portal and housing are part of the building shell. */}
+    {floor !== LODGE_TOP_FLOOR && <HallPortal materials={materials} />}
     <CarShell materials={materials} />
     {[left, right].map((ref, index) => <group key={index} ref={ref} position={[index ? LEAF_W / 2 : -LEAF_W / 2, 0, LEAF_Z]}>
       <mesh position={[0, DOOR_H / 2, 0]} material={materials.leaf}><boxGeometry args={[LEAF_W, DOOR_H, 0.034]} /></mesh>

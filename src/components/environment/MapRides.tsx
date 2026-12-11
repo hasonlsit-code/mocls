@@ -2,7 +2,9 @@ import { type MutableRefObject, type ReactNode, useEffect, useMemo, useRef } fro
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { BICYCLE_PEDALS, BIKE_COLORS, BIKE_IDS, BIKE_PARKING, getRideId, MAP_RIDES, RIDE_IDS, SWING, type BikeId } from '../../config/mapRides';
+import { BICYCLE_PEDALS, BIKE_COLORS, BIKE_IDS, BIKE_PARKING, getRideId, isCarId, MAP_RIDES, RIDE_IDS, SWING, type BikeId, type CarId } from '../../config/mapRides';
+import { ModernCar } from './CarModels';
+import { CarPark } from './CarPark';
 import { getWalkingHeight } from '../../config/world';
 import { useWalkStore, walkFrame } from '../../stores/useWalkStore';
 import type { GraphicsQuality } from '../../types';
@@ -214,28 +216,6 @@ function buildSwingFrame() {
   return mergeColoredParts(parts);
 }
 
-function buildGarage(snow: boolean) {
-  const parts: ColoredPart[] = [];
-  for (const x of [-1.43, 1.43]) {
-    for (const z of [-2.64, -0.52]) {
-      parts.push(box([0.285, 0.15, 0.267], [x, 0.07, z], '#72695a'));
-      parts.push(box([0.182, 2.74, 0.182], [x, 1.43, z], timber));
-    }
-    parts.push(beam([x, 2.14, -0.52], [x, 2.63, -0.95], 0.096, wood));
-  }
-  for (let i = 0; i < 13; i += 1) {
-    const x = (i - 6) * 0.222;
-    parts.push(box([0.215, 0.62, 0.063], [x, 0.34, -2.8], boards[i % boards.length]));
-    parts.push(box([0.254, 0.064, 2.76], [x * 1.1, 2.84, -1.66], ['#4b5b56', '#566c5e', '#5d6e62'][i % 3], [-0.14, 0, 0]));
-    if (snow) parts.push(box([0.251, 0.04, 2.68], [x * 1.1, 2.893, -1.66], '#e1ebea', [-0.14, 0, 0]));
-  }
-  parts.push(box([3.08, 0.18, 0.147], [0, 2.64, -0.52], wood));
-  for (const x of [-1.23, 1.23]) parts.push(box([0.041, 0.027, 2.29], [x, 0.048, -0.96], '#b1a481'));
-  parts.push(rounded([0.45, 0.37, 0.43], [-0.98, 0.2, -2.28], boards[0], 0.018));
-  parts.push(rounded([0.43, 0.21, 0.36], [0.97, 0.12, -2.43], boards[1], 0.023));
-  return mergeColoredParts(parts);
-}
-
 const carBody = roadsterBody();
 const wheel = roadsterWheel();
 const seat = buildSwingSeat();
@@ -279,6 +259,14 @@ export function Roadster({ quality, speed = 0, steer = 0, local = false, childre
     </group>)}
     {children}
   </group>;
+}
+
+/** Any drivable car; the original roadster keeps its vintage model. */
+export function Car({ id, quality, speed = 0, steer = 0, local = false, children }: {
+  id: CarId; quality: GraphicsQuality; speed?: number; steer?: number; local?: boolean; children?: ReactNode;
+}) {
+  if (id === 'car') return <Roadster quality={quality} speed={speed} steer={steer} local={local}>{children}</Roadster>;
+  return <ModernCar id={id} quality={quality} speed={speed} steer={steer} local={local}>{children}</ModernCar>;
 }
 
 export function Bicycle({ id, quality, speed = 0, steer = 0, local = false, pedalAngle, children }: {
@@ -345,7 +333,7 @@ export function SwingSeat({ angle = 0, local = false, quality, children }: { ang
   </group>;
 }
 
-function RideSign({ label, position, size }: { label: string; position: Point3; size: [number, number] }) {
+export function RideSign({ label, position, size }: { label: string; position: Point3; size: [number, number] }) {
   const texture = useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 384;
@@ -374,7 +362,7 @@ function RideSign({ label, position, size }: { label: string; position: Point3; 
   </mesh>;
 }
 
-function RideLantern({ position }: { position: Point3 }) {
+export function RideLantern({ position }: { position: Point3 }) {
   return <group position={position}>
     <mesh position={[0, 0.16, 0]}>
       <cylinderGeometry args={[0.025, 0.025, 0.18, 8]} />
@@ -397,16 +385,9 @@ function RideLantern({ position }: { position: Point3 }) {
 }
 
 export function RideLandmarks({ quality, snow }: { quality: GraphicsQuality; snow: boolean }) {
-  const garage = useMemo(() => buildGarage(snow), [snow]);
-  useEffect(() => () => garage.dispose(), [garage]);
-  const car = MAP_RIDES.car;
   const swing = MAP_RIDES.swing;
   return <>
-    <group name="Roadster timber garage" position={[car.x, getWalkingHeight(car.x, car.z), car.z]} rotation={[0, car.yaw, 0]}>
-      <mesh geometry={garage} castShadow={quality === 'high'} receiveShadow><meshStandardMaterial vertexColors roughness={0.86} /></mesh>
-      <RideSign label="Bãi xe" position={[0, 2.636, -0.444]} size={[0.95, 0.176]} />
-      <RideLantern position={[0.92, 2.34, -0.52]} />
-    </group>
+    <CarPark quality={quality} snow={snow} />
     <group name="Bicycle parking rack" position={[BIKE_PARKING.x, getWalkingHeight(BIKE_PARKING.x, BIKE_PARKING.z), BIKE_PARKING.z]} rotation={[0, BIKE_PARKING.yaw, 0]}>
       <mesh geometry={bikeRack} castShadow={quality === 'high'} receiveShadow><meshStandardMaterial vertexColors roughness={0.86} /></mesh>
       <RideSign label="Bãi xe đạp" position={[0, 2.17, -1.218]} size={[1.51, 0.34]} />
@@ -430,6 +411,6 @@ function ParkedRide({ id, quality }: { id: (typeof RIDE_IDS)[number]; quality: G
   if (inUse || placement?.occupied) return null;
   const { x, z, yaw } = placement?.position ?? MAP_RIDES[id];
   return <group position={[x, getWalkingHeight(x, z), z]} rotation={[0, yaw, 0]}>
-    {id === 'car' ? <Roadster quality={quality} /> : id === 'swing' ? <SwingSeat quality={quality} /> : <Bicycle id={id} quality={quality} />}
+    {isCarId(id) ? <Car id={id} quality={quality} /> : id === 'swing' ? <SwingSeat quality={quality} /> : <Bicycle id={id} quality={quality} />}
   </group>;
 }

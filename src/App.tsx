@@ -7,6 +7,7 @@ import { TopBar } from './components/ui/TopBar';
 import { WelcomeAndToast } from './components/ui/WelcomeAndToast';
 import { WalkControls } from './components/ui/WalkControls';
 import { ShortcutGuide } from './components/ui/ShortcutGuide';
+import { TacticsBoardPanel } from './components/board/TacticsBoardPanel';
 import { useSessionHeartbeat } from './hooks/useSessionHeartbeat';
 import { useAmbientAudioSync } from './hooks/useAmbientAudio';
 import { useRealtimeCampfireEngine } from './hooks/useRealtimeCampfire';
@@ -103,10 +104,11 @@ export function App() {
       if (auth.phase !== 'ready' || !auth.currentMember || e.repeat || e.altKey || e.ctrlKey || e.metaKey || ui.chillMode || ui.isSettingsOpen ||
         document.activeElement?.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('dialog[open]')) return;
 
-      const liftFloor = /^(?:Digit|Numpad)([1-8])$/.exec(e.code);
-      if (liftFloor && walkFrame.pose?.lift) {
+      // 1–9 pick those floors, 0 is floor 10 and minus is the roof terrace.
+      const liftKey = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1] ?? (e.code === 'Minus' || e.code === 'NumpadSubtract' ? '-' : null);
+      if (liftKey && walkFrame.pose?.lift) {
         e.preventDefault();
-        chooseLodgeFloor(Number(liftFloor[1]) as LodgeFloor);
+        chooseLodgeFloor((liftKey === '-' ? 11 : liftKey === '0' ? 10 : Number(liftKey)) as LodgeFloor);
         return;
       }
 
@@ -169,6 +171,7 @@ export function App() {
           <TopBar onOpenCards={() => setCardsOpen(true)} onOpenSpy={() => setSpyOpen(true)} onOpenWardrobe={() => setWardrobeOpen(true)} onOpenGuide={() => setGuideOpen(true)} onOpenShooting={webglSupported ? undefined : openShooting} onOpenBulletin={webglSupported ? undefined : () => setBulletinTab('news')} />
           <BottomControls />
           {webglSupported && <WalkControls />}
+          {webglSupported && <TacticsBoardPanel />}
           <ChatPanel />
           <Suspense fallback={null}>
             <SettingsModal />

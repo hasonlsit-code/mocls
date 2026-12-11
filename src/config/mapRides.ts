@@ -17,7 +17,42 @@ export const BIKE_COLORS = {
 
 export type BikeId = keyof typeof BIKE_COLORS;
 export const BIKE_IDS = Object.keys(BIKE_COLORS) as BikeId[];
-export type VehicleId = 'car' | BikeId;
+
+/**
+ * The car park south-east of the gate: a carport row of four bays to the north and an open row of three to the south,
+ * either side of an aisle that the access road joins from the west.
+ */
+export const CAR_PARK = {
+  minX: 11.6, maxX: 23.4, minZ: 10.6, maxZ: 25.0, ground: 0.42,
+  aisleZ: 17.9, northZ: 13.3, southZ: 22.5, bay: 2.6,
+} as const;
+/** Centre line of the road from the gate path to the car park aisle. */
+export const CAR_PARK_ROAD = [[5.0, 12.9], [7.6, 15.0], [10.1, 16.9], [12.6, 17.9]] as const;
+
+interface CarModel {
+  name: string;
+  /** Half width and half length of the body in metres, used for collisions and dismounting. */
+  half: readonly [number, number];
+  /** Driver placement in the car's frame and the avatar scale that fits under the roof. */
+  seat: readonly [number, number, number];
+  scale: number;
+  /** Top speed relative to the base car speed. */
+  pace: number;
+}
+
+export const CAR_MODELS = {
+  car: { name: 'Xe mui trần', half: [0.73, 1.25], seat: [0.225, 0.183, -0.105], scale: 1, pace: 0.8 },
+  porsche: { name: 'Porsche Panamera', half: [0.8, 2.0], seat: [0.3, -0.05, -0.12], scale: 0.71, pace: 1 },
+  rangerover: { name: 'Range Rover', half: [0.83, 1.98], seat: [0.31, 0.28, -0.05], scale: 0.78, pace: 0.86 },
+  mercedes: { name: 'Mercedes-Benz', half: [0.8, 2.05], seat: [0.3, 0.02, -0.1], scale: 0.73, pace: 0.92 },
+  audi: { name: 'Audi', half: [0.79, 1.97], seat: [0.3, -0.05, -0.1], scale: 0.71, pace: 0.95 },
+  vf9: { name: 'VinFast VF9', half: [0.83, 2.04], seat: [0.31, 0.24, 0.0], scale: 0.78, pace: 0.88 },
+  lambo: { name: 'Lamborghini', half: [0.82, 1.8], seat: [0.3, -0.15, -0.2], scale: 0.67, pace: 1.12 },
+} as const satisfies Record<string, CarModel>;
+
+export type CarId = keyof typeof CAR_MODELS;
+export const CAR_IDS = Object.keys(CAR_MODELS) as CarId[];
+export type VehicleId = CarId | BikeId;
 export type RideId = VehicleId | 'swing';
 
 interface RideSpot extends RidePosition {
@@ -27,8 +62,21 @@ interface RideSpot extends RidePosition {
   exit: string;
 }
 
+const CAR_BAYS: Record<CarId, readonly [x: number, z: number, yaw: number]> = {
+  car: [13.4, CAR_PARK.northZ, Math.PI],
+  porsche: [16.0, CAR_PARK.northZ, Math.PI],
+  lambo: [18.6, CAR_PARK.northZ, Math.PI],
+  mercedes: [21.2, CAR_PARK.northZ, Math.PI],
+  rangerover: [14.7, CAR_PARK.southZ, 0],
+  audi: [17.3, CAR_PARK.southZ, 0],
+  vf9: [19.9, CAR_PARK.southZ, 0],
+};
+
 export const MAP_RIDES: Record<RideId, RideSpot> = {
-  car: { kind: 'car', x: 6.55, z: 13.69, yaw: -2.86, range: 2.7, label: 'Lên xe', exit: 'Xuống xe' },
+  ...Object.fromEntries(CAR_IDS.map((id) => {
+    const [x, z, yaw] = CAR_BAYS[id];
+    return [id, { kind: 'car', x, z, yaw, range: id === 'car' ? 2.7 : 3.0, label: `Lên ${CAR_MODELS[id].name}`, exit: 'Xuống xe' }];
+  })) as Record<CarId, RideSpot>,
   swing: { kind: 'swing', x: -4.87, z: 8.81, yaw: 2.66, range: 2.4, label: 'Ngồi xích đu', exit: 'Rời xích đu' },
   ...Object.fromEntries(BIKE_IDS.map((id, index) => [id, {
     kind: 'bike', x: BIKE_PARKING.x + (index - 3) * 1.14, z: BIKE_PARKING.z, yaw: BIKE_PARKING.yaw,
@@ -38,7 +86,7 @@ export const MAP_RIDES: Record<RideId, RideSpot> = {
 
 export const RIDE_IDS = Object.keys(MAP_RIDES) as RideId[];
 
-export type MovingRide = ({ kind: 'car' } | { kind: 'bike'; id: BikeId }) & { speed: number; steer: number };
+export type MovingRide = ({ kind: 'car'; id: CarId } | { kind: 'bike'; id: BikeId }) & { speed: number; steer: number };
 export type MapRide = MovingRide | { kind: 'swing'; angle: number };
 export interface RidePlacement {
   position: RidePosition;
@@ -46,7 +94,7 @@ export interface RidePlacement {
 }
 export type RidePlacements = Partial<Record<RideId, RidePlacement>>;
 
-export const VEHICLE_SPEED = { car: { forward: 6.8, reverse: 2.85 }, bike: { forward: 5.4, reverse: 1.4 } } as const;
+export const VEHICLE_SPEED = { car: { forward: 8.4, reverse: 2.85 }, bike: { forward: 5.4, reverse: 1.4 } } as const;
 export const BICYCLE_PEDALS = { y: 0.44, z: -0.045, radius: 0.108, riderY: 0.36, riderZ: -0.28 } as const;
 export const SWING = { hinge: 2.49, line: 1.91, maxAngle: 0.44 } as const;
 
@@ -58,10 +106,32 @@ export function isBikeId(value: unknown): value is BikeId {
   return typeof value === 'string' && Object.hasOwn(BIKE_COLORS, value);
 }
 
+export function isCarId(value: unknown): value is CarId {
+  return typeof value === 'string' && Object.hasOwn(CAR_MODELS, value);
+}
+
 export function getRideId(ride: MapRide): RideId {
-  return ride.kind === 'bike' ? ride.id : ride.kind;
+  return ride.kind === 'swing' ? 'swing' : ride.id;
 }
 
 export function getRidePosition({ x, z, yaw }: RidePosition): RidePosition {
   return { x, z, yaw };
+}
+
+export function inCarPark(x: number, z: number, pad = 0) {
+  return x > CAR_PARK.minX - pad && x < CAR_PARK.maxX + pad && z > CAR_PARK.minZ - pad && z < CAR_PARK.maxZ + pad;
+}
+
+function distanceToSegment(x: number, z: number, a: readonly [number, number], b: readonly [number, number]) {
+  const dx = b[0] - a[0];
+  const dz = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
+}
+
+/** Distance from the access road's centre line. */
+export function carParkRoadDistance(x: number, z: number) {
+  let best = Infinity;
+  for (let i = 1; i < CAR_PARK_ROAD.length; i += 1) best = Math.min(best, distanceToSegment(x, z, CAR_PARK_ROAD[i - 1], CAR_PARK_ROAD[i]));
+  return best;
 }

@@ -16,9 +16,9 @@ import {
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useCampfireStore } from '../../stores/useCampfireStore';
 import { useUIStore } from '../../stores/useUIStore';
-import { SWING } from '../../config/mapRides';
+import { CAR_MODELS, SWING } from '../../config/mapRides';
 import { lodgeCameraBlocked } from '../../config/lodge';
-import { getPoseGround, getWalkingHeight, stepVehicle, stepJump, stepWalk, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
+import { furnitureKind, getPoseGround, getWalkingHeight, stepVehicle, stepJump, stepWalk, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
 import { checkRideExpiry, lodgeLiftSway, requestWalkJump, toggleWalkView, touchWalkDirections, useWalkStore, walkFrame, walksIntoLodgeLift, walksOutOfLodgeLift, type WalkDirection } from '../../stores/useWalkStore';
 import { bindCharacterCamera } from './characterCameraInput';
 
@@ -85,28 +85,34 @@ export function CameraRig() {
       if (ride) {
         const sine = Math.sin(pose.yaw);
         const cosine = Math.cos(pose.yaw);
-        const side = ride.kind === 'car' ? 0.225 : 0;
+        const car = ride.kind === 'car' ? CAR_MODELS[ride.id] : null;
+        const side = car ? car.seat[0] : 0;
         const swingLine = SWING.line - 0.82;
-        const forward = ride.kind === 'swing' ? -Math.sin(ride.angle) * swingLine + 0.08 : 0.04;
-        const eyeY = ride.kind === 'swing' ? SWING.hinge - Math.cos(ride.angle) * swingLine : ride.kind === 'bike' ? 1.5 : 1.39;
+        const forward = ride.kind === 'swing' ? -Math.sin(ride.angle) * swingLine + 0.08 : car ? car.seat[2] + 0.15 : 0.04;
+        // A seated avatar's eyes sit about 1.21 m above its seat origin at full scale.
+        const eyeY = ride.kind === 'swing' ? SWING.hinge - Math.cos(ride.angle) * swingLine : ride.kind === 'bike' ? 1.5 : car ? car.seat[1] + 1.207 * car.scale : 1.39;
         camera.position.set(pose.x + side * cosine + forward * sine, ground + eyeY, pose.z - side * sine + forward * cosine);
       } else {
-        const eye = pose.furniture === 'bed' ? 0.88 : pose.furniture ? 1.09 : WALK_EYE_HEIGHT;
+        const kind = furnitureKind(pose);
+        const eye = kind === 'bed' ? 0.88 : kind === 'press' ? 0.72 : kind === 'cycle' ? 1.38 : kind === 'treadmill' ? WALK_EYE_HEIGHT + 0.17
+          : kind === 'chair' ? 1.09 : WALK_EYE_HEIGHT;
         camera.position.set(pose.x, ground + eye + (pose.lift ? lodgeLiftSway(performance.now()) : 0), pose.z);
       }
-      applySeatLook(yaw, pose.furniture === 'bed' ? Math.max(0.14, pitch) : pitch);
+      const lying = furnitureKind(pose) === 'bed' || furnitureKind(pose) === 'press';
+      applySeatLook(yaw, lying ? Math.max(0.14, pitch) : pitch);
       return;
     }
 
     const wide = view === 'wide';
     const aimX = pose.x + (wide ? widePan.current.x : 0);
     const aimZ = pose.z + (wide ? widePan.current.y : 0);
-    const aimY = ground + (pose.furniture === 'bed' ? 0.7 : pose.furniture || ride?.kind === 'car' ? 0.94 : 1.02);
+    const seatedKind = furnitureKind(pose);
+    const aimY = ground + (seatedKind === 'bed' || seatedKind === 'press' ? 0.7 : seatedKind === 'chair' || seatedKind === 'cycle' || ride?.kind === 'car' ? 0.94 : 1.02);
     const rise = THREE.MathUtils.clamp((wide ? 0.50 : 0.29) - pitch, -0.06, wide ? 1.32 : 1.04);
     const backX = -Math.sin(yaw) * Math.cos(rise);
     const backZ = -Math.cos(yaw) * Math.cos(rise);
     const up = Math.sin(rise);
-    let distance = wide ? wideDistance.current : ride?.kind === 'bike' ? 3.75 : ride ? 4.45 : 3.4;
+    let distance = wide ? wideDistance.current : ride?.kind === 'bike' ? 3.75 : ride?.kind === 'car' && ride.id !== 'car' ? 5.6 : ride ? 4.45 : 3.4;
     for (let sample = 0.40; sample < distance; sample += 0.25) {
       const x = aimX + backX * sample;
       const z = aimZ + backZ * sample;
@@ -466,7 +472,7 @@ export function CameraRig() {
       if ((activeRide?.kind !== walkPose.current.ride?.kind || previous.floor !== walkPose.current.floor ||
         previous.furniture !== walkPose.current.furniture || previous.lift !== walkPose.current.lift) &&
         !(previous.lift && walkPose.current.lift)) {
-        seatAngles.current.yaw = previous.furniture === 'bed' ? previous.yaw + 1.23 : previous.yaw;
+        seatAngles.current.yaw = furnitureKind(previous) === 'bed' ? previous.yaw + 1.23 : previous.yaw;
         seatAngles.current.pitch = previous.lift ? -0.15 : -0.07;
         rideAngles.current = { yaw: 0, pitch: -0.06 };
         widePan.current.set(0, 0);

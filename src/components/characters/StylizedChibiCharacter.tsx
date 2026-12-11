@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { getMemberActivity } from '../../config/statuses';
 import { getAvatarStyle, OUTFITS } from '../../config/avatarStyles';
 import { STANDING_GESTURES, type StandingGesture } from '../../config/standingGestures';
+import { workoutPhase, type WorkoutPose } from '../../config/workout';
 import { BICYCLE_PEDALS } from '../../config/mapRides';
 import type { ActiveReaction, GraphicsQuality, Member } from '../../types';
 import { LapActivityProp, SpoonProp, Tears } from './ActivityProps';
@@ -26,6 +27,7 @@ interface StylizedChibiCharacterProps {
   driving?: boolean;
   pedalAngle?: RefObject<number>;
   reclining?: boolean;
+  workout?: WorkoutPose;
 }
 
 function bicycleLeg(angle: number) {
@@ -55,6 +57,7 @@ export function StylizedChibiCharacter({
   driving = false,
   pedalAngle,
   reclining = false,
+  workout,
 }: StylizedChibiCharacterProps) {
   const rootRef = useRef<THREE.Group>(null);
   const torsoRef = useRef<THREE.Group>(null);
@@ -340,7 +343,32 @@ export function StylizedChibiCharacter({
         rightRotZ = 0.18;
       }
 
-      if (reclining) {
+      const now = clock.getElapsedTime();
+      if (workout === 'press') {
+        // Lying on the bench: arms straight up at the top, elbows deep at the chest.
+        const lift = reducedMotion ? 0.6 : workoutPhase.press(now);
+        leftRotX = rightRotX = THREE.MathUtils.lerp(-1.05, -1.55, lift);
+        leftBend = rightBend = THREE.MathUtils.lerp(-1.55, -0.08, lift);
+        leftRotZ = -0.32;
+        rightRotZ = 0.32;
+      } else if (workout === 'punch') {
+        const beat = workoutPhase.punch(now);
+        const jab = reducedMotion ? 0 : Math.max(0, Math.sin(beat)) ** 3;
+        const cross = reducedMotion ? 0 : Math.max(0, -Math.sin(beat)) ** 3;
+        leftRotX = THREE.MathUtils.lerp(-1.15, -1.6, jab);
+        leftBend = THREE.MathUtils.lerp(-1.85, -0.12, jab);
+        rightRotX = THREE.MathUtils.lerp(-1.15, -1.6, cross);
+        rightBend = THREE.MathUtils.lerp(-1.85, -0.12, cross);
+        leftRotZ = 0.12;
+        rightRotZ = -0.12;
+      } else if (workout === 'draw') {
+        rightRotX = -1.5 + Math.sin(now * 2.6) * 0.18 * motion;
+        rightRotZ = -0.05 + Math.sin(now * 1.9) * 0.22 * motion;
+        rightBend = -0.3;
+        leftRotX = -0.15;
+        leftRotZ = -0.12;
+        leftBend = -0.2;
+      } else if (reclining) {
         leftRotX = rightRotX = -0.06;
         leftRotZ = -0.12;
         rightRotZ = 0.12;

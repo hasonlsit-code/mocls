@@ -2,13 +2,19 @@ import { useRef } from 'react';
 import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { BICYCLE_PEDALS } from '../../config/mapRides';
-import { getPoseGround, getWalkingHeight, type WalkPose } from '../../config/world';
+import { BICYCLE_PEDALS, CAR_MODELS } from '../../config/mapRides';
+import { furnitureKind, getPoseGround, getWalkingHeight, type WalkPose } from '../../config/world';
+import { workoutPhase } from '../../config/workout';
 import { STANDING_GESTURES } from '../../config/standingGestures';
 import { walkFrame } from '../../stores/useWalkStore';
 import type { ActiveReaction, ActiveSpeechBubble, GraphicsQuality, Member } from '../../types';
 import { StylizedChibiCharacter } from './StylizedChibiCharacter';
-import { Bicycle, Roadster, SwingSeat } from '../environment/MapRides';
+import { Bicycle, Car, SwingSeat } from '../environment/MapRides';
+
+const WORKOUT_LABELS = {
+  chair: 'Đang ngồi', bed: 'Đang nằm nghỉ', treadmill: 'Đang chạy bộ', cycle: 'Đang đạp xe tập', press: 'Đang đẩy tạ',
+  punch: 'Đang đấm bao cát', board: 'Đang vẽ chiến thuật',
+} as const;
 
 interface WalkingMemberProps {
   member: Member;
@@ -32,11 +38,15 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
   const pedalAngle = useRef(0);
   const airborne = (pose.height ?? 0) > 0.08;
   const ride = pose.ride;
-  const lying = pose.furniture === 'bed';
-  const actionLabel = ride ? (ride.kind === 'car' ? 'Đang lái xe' : ride.kind === 'bike' ? 'Đang đạp xe' : 'Đang ngồi xích đu')
-    : lying ? 'Đang nằm nghỉ' : pose.furniture ? 'Đang ngồi' : airborne ? 'Nhảy' : pose.gesture ? STANDING_GESTURES[pose.gesture.type].label : null;
+  const kind = furnitureKind(pose);
+  const lying = kind === 'bed' || kind === 'press';
+  const standingSpot = kind === 'treadmill' || kind === 'punch' || kind === 'board';
+  const furnitureLabel = kind ? WORKOUT_LABELS[kind] : null;
+  const actionLabel = ride ? (ride.kind === 'car' ? `Đang lái ${CAR_MODELS[ride.id].name}` : ride.kind === 'bike' ? 'Đang đạp xe' : 'Đang ngồi xích đu')
+    : furnitureLabel ?? (airborne ? 'Nhảy' : pose.gesture ? STANDING_GESTURES[pose.gesture.type].label : null);
 
-  useFrame((_, delta) => {
+  useFrame(({ clock }, delta) => {
+    if (kind === 'cycle') pedalAngle.current = workoutPhase.pedal(clock.getElapsedTime());
     const group = root.current;
     if (!group) return;
     if (local) {
@@ -62,11 +72,12 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
         latestReaction={reaction}
         quality={quality}
         reducedMotion={reducedMotion}
-        standing={!ride && (!pose.furniture || lying)}
+        standing={!ride && (!kind || lying || standingSpot)}
         reclining={lying}
+        workout={kind === 'press' ? 'press' : kind === 'punch' ? 'punch' : kind === 'board' ? 'draw' : undefined}
         driving={ride?.kind === 'car'}
-        pedalAngle={ride?.kind === 'bike' ? pedalAngle : undefined}
-        moving={!ride && pose.moving && !airborne}
+        pedalAngle={ride?.kind === 'bike' || kind === 'cycle' ? pedalAngle : undefined}
+        moving={!ride && (kind === 'treadmill' || (pose.moving && !airborne))}
         airborne={airborne}
         gesture={pose.gesture}
       />;
@@ -76,14 +87,17 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
       event.stopPropagation();
       onSelect();
     }}>
-      {ride?.kind === 'car' ? <Roadster quality={quality} local={local} speed={ride.speed} steer={ride.steer}>
-        <group position={[0.225, 0.183, -0.105]}>{avatar}</group>
-      </Roadster> : ride?.kind === 'bike' ? <Bicycle key={ride.id} id={ride.id} quality={quality} local={local} speed={ride.speed} steer={ride.steer} pedalAngle={pedalAngle}>
+      {ride?.kind === 'car' ? <Car id={ride.id} quality={quality} local={local} speed={ride.speed} steer={ride.steer}>
+        <group position={CAR_MODELS[ride.id].seat as unknown as [number, number, number]} scale={CAR_MODELS[ride.id].scale}>{avatar}</group>
+      </Car> : ride?.kind === 'bike' ? <Bicycle key={ride.id} id={ride.id} quality={quality} local={local} speed={ride.speed} steer={ride.steer} pedalAngle={pedalAngle}>
         <group position={[0, BICYCLE_PEDALS.riderY, BICYCLE_PEDALS.riderZ]}>{avatar}</group>
       </Bicycle> : ride?.kind === 'swing' ? <SwingSeat quality={quality} local={local} angle={ride.angle}>
         <group position={[0, -0.447, -0.052]}>{avatar}</group>
-      </SwingSeat> : lying ? <group position={[0, 0.73, 0.62]} rotation={[-Math.PI / 2, 0, 0]}>{avatar}</group>
-        : pose.furniture ? <group position={[0, -0.07, 0]}>{avatar}</group> : avatar}
+      </SwingSeat> : kind === 'bed' ? <group position={[0, 0.73, 0.62]} rotation={[-Math.PI / 2, 0, 0]}>{avatar}</group>
+        : kind === 'press' ? <group position={[0, 0.5, 0.6]} rotation={[-Math.PI / 2, 0, 0]}>{avatar}</group>
+          : kind === 'treadmill' ? <group position={[0, 0.19, 0]}>{avatar}</group>
+            : kind === 'cycle' ? <group position={[0, BICYCLE_PEDALS.riderY, 0]}>{avatar}</group>
+              : kind === 'chair' ? <group position={[0, -0.07, 0]}>{avatar}</group> : avatar}
       {!local && actionLabel && <Html position={[0, 2.16, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
         <span className="whitespace-nowrap rounded-full border border-campfire/60 bg-[#192c28] px-2.5 py-1 text-xs font-semibold text-campfire-glow shadow-hearth">{actionLabel}</span>
       </Html>}

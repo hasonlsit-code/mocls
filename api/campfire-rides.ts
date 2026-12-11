@@ -34,7 +34,11 @@ export default {
             .update({ member_id: memberId, lease_id: lease.id, expires_at: new Date(lease.expiresAt).toISOString() })
             .eq('id', lease.rideId).or(`expires_at.is.null,expires_at.lte.${new Date(now).toISOString()}`).select('parked_pose').maybeSingle();
           if (error) throw error;
-          return data ? savedRidePosition(lease.rideId, data.parked_pose) : null;
+          if (data) return savedRidePosition(lease.rideId, data.parked_pose);
+          // A car added after the database was last migrated has no row yet.
+          const { data: row } = await rides().select('id').eq('id', lease.rideId).maybeSingle();
+          if (!row) throw new RideError('Xe này chưa được mở trên máy chủ. Hãy thử lại sau.', 503);
+          return null;
         },
         async renew(lease, now, position) {
           const { data, error } = await rides().update({ expires_at: new Date(lease.expiresAt).toISOString(), ...(position && { parked_pose: position }) })

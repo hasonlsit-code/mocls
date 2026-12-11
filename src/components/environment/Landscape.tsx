@@ -6,6 +6,7 @@ import type { GraphicsQuality } from '../../types';
 import { SHOOTING_RANGE, getTerrainHeight, pondRadius, POND } from '../../config/world';
 import { nearLandmark } from '../../config/mapLandmarks';
 import { PANORAMA_CAMERA_POSE } from '../../config/cameras';
+import { applyWind, windUniforms } from './windMaterial';
 
 interface LandscapeProps {
   preset: EnvironmentPresetConfig;
@@ -99,6 +100,102 @@ function createPineTier(radius: number, height: number, lowQuality: boolean) {
   return geometry;
 }
 
+
+/** A tuft of curved, tapering grass blades; height is about 0.5 before instance scale. */
+function createGrassTuft(blades: number) {
+  const segments = 4;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const normals: number[] = [];
+  const indices: number[] = [];
+  for (let b = 0; b < blades; b += 1) {
+    const facing = b * 2.4 + seededRandom(b * 7 + 1) * 0.8;
+    const lean = seededRandom(b * 7 + 2) * Math.PI * 2;
+    const height = 0.32 + seededRandom(b * 7 + 3) * 0.2;
+    const ox = Math.cos(b * 1.9) * 0.05;
+    const oz = Math.sin(b * 1.9) * 0.05;
+    const base = positions.length / 3;
+    for (let s = 0; s <= segments; s += 1) {
+      const t = s / segments;
+      const width = 0.034 * (1 - t * 0.88);
+      const bend = t * t * 0.13;
+      const cx = ox + Math.cos(lean) * bend;
+      const cz = oz + Math.sin(lean) * bend;
+      const px = Math.cos(facing) * width / 2;
+      const pz = -Math.sin(facing) * width / 2;
+      positions.push(cx - px, height * t, cz - pz, cx + px, height * t, cz + pz);
+      const shade = 0.42 + t * 0.62;
+      for (let k = 0; k < 2; k += 1) {
+        colors.push(0.36 * shade, 0.52 * shade + 0.04 * t, 0.22 * shade);
+        normals.push(Math.sin(facing) * 0.35, 0.94, Math.cos(facing) * 0.35);
+      }
+      if (s < segments) {
+        const i = base + s * 2;
+        indices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+/** A leafy crown made of lumpy blobs, darker underneath like real foliage. */
+function createLeafCrown(blobs: Array<[number, number, number, number]>, seed: number, detail: number) {
+  const parts = blobs.map(([x, y, z, r], index) => {
+    const blob = new THREE.IcosahedronGeometry(r, detail);
+    const position = blob.attributes.position;
+    for (let i = 0; i < position.count; i += 1) {
+      const vx = position.getX(i);
+      const vy = position.getY(i);
+      const vz = position.getZ(i);
+      const n = 1 + (Math.sin(vx * 7.1 + seed + index) * Math.cos(vz * 6.3 + vy * 5.2) * 0.12) + (seededRandom(i + seed * 31 + index * 7) - 0.5) * 0.08;
+      position.setXYZ(i, vx * n + x, vy * n * 0.86 + y, vz * n + z);
+    }
+    return blob.toNonIndexed();
+  });
+  const merged = new THREE.BufferGeometry();
+  const total = parts.reduce((sum, part) => sum + part.attributes.position.count, 0);
+  const positions = new Float32Array(total * 3);
+  const colors = new Float32Array(total * 3);
+  let offset = 0;
+  let top = -Infinity;
+  let bottom = Infinity;
+  for (const part of parts) {
+    const p = part.attributes.position;
+    for (let i = 0; i < p.count; i += 1) { top = Math.max(top, p.getY(i)); bottom = Math.min(bottom, p.getY(i)); }
+  }
+  for (const part of parts) {
+    const p = part.attributes.position;
+    for (let i = 0; i < p.count; i += 1) {
+      positions.set([p.getX(i), p.getY(i), p.getZ(i)], (offset + i) * 3);
+      const light = 0.55 + 0.5 * (p.getY(i) - bottom) / (top - bottom) + (seededRandom(offset + i + seed) - 0.5) * 0.12;
+      colors.set([light, light, light], (offset + i) * 3);
+    }
+    offset += p.count;
+    part.dispose();
+  }
+  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  merged.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  merged.computeVertexNormals();
+  return merged;
+}
+
+function createBroadleafTrunk() {
+  const trunk = new THREE.CylinderGeometry(0.1, 0.2, 2.1, 8, 3);
+  trunk.translate(0, 1.05, 0);
+  const position = trunk.attributes.position;
+  for (let i = 0; i < position.count; i += 1) {
+    const y = position.getY(i);
+    position.setX(i, position.getX(i) + Math.sin(y * 1.7) * 0.05);
+  }
+  trunk.computeVertexNormals();
+  return trunk;
+}
+
 export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
   const trunkMeshRef = useRef<THREE.InstancedMesh>(null);
   const foliageLowRef = useRef<THREE.InstancedMesh>(null);
@@ -106,6 +203,9 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
   const foliageTopRef = useRef<THREE.InstancedMesh>(null);
   const rockMeshRef = useRef<THREE.InstancedMesh>(null);
   const grassMeshRef = useRef<THREE.InstancedMesh>(null);
+  const broadleafTrunkRef = useRef<THREE.InstancedMesh>(null);
+  const broadleafCrownRef = useRef<THREE.InstancedMesh>(null);
+  const bushRef = useRef<THREE.InstancedMesh>(null);
   const flowerStemRef = useRef<THREE.InstancedMesh>(null);
   const flowerHeadRef = useRef<THREE.InstancedMesh>(null);
 
@@ -121,6 +221,11 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
     createPineTier(0.82, 1.45, lowQuality),
   ], [lowQuality]);
   useEffect(() => () => pineTiers.forEach((tier) => tier.dispose()), [pineTiers]);
+  const pineMaterials = useMemo(() => [1.65, 2.55, 3.35].map((base, index) => applyWind(new THREE.MeshStandardMaterial({
+    color: snowDepth ? ['#526f6a', '#6d8987', '#aabebd'][index] : autumn ? ['#4c4c2c', '#62613b', '#7e7447'][index] : ['#21382d', '#294537', '#325241'][index],
+    roughness: 0.88, flatShading: lowQuality,
+  }), { amplitude: 0.14, height: 4.3, base, flutter: 0.01, speed: 0.9 })), [snowDepth, autumn, lowQuality]);
+  useEffect(() => () => pineMaterials.forEach((material) => material.dispose()), [pineMaterials]);
 
   // Rolling meadow geometry
   const terrainGeometry = useMemo(() => {
@@ -237,32 +342,79 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
     return list;
   }, []);
 
-  // Swaying meadow grass tufts
-  const grassCount = quality === 'low' ? 180 : quality === 'medium' ? 380 : 620;
+  // Dense meadow grass: thousands of instanced tufts bent by the shared GPU wind.
+  const grassCount = snowDepth ? 0 : quality === 'low' ? 2200 : quality === 'medium' ? 6500 : 12000;
+  const grassTuft = useMemo(() => createGrassTuft(quality === 'low' ? 3 : 5), [quality]);
+  useEffect(() => () => grassTuft.dispose(), [grassTuft]);
+  const grassMaterial = useMemo(() => applyWind(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.88 }),
+    { amplitude: 0.085, height: 0.52, flutter: 0.008, speed: 1.7 }), []);
+  useEffect(() => () => grassMaterial.dispose(), [grassMaterial]);
   const grassBlades = useMemo(() => {
-    const list: Array<{ x: number; y: number; z: number; h: number; rotY: number; phase: number }> = [];
+    const list: Array<{ x: number; y: number; z: number; scale: number; rotY: number }> = [];
     let seed = 500;
-    while (list.length < grassCount && seed < 4000) {
+    while (list.length < grassCount && seed < grassCount * 5 + 600) {
       seed += 1;
       const a = seededRandom(seed) * Math.PI * 2;
-      const r = 3.55 + Math.sqrt(seededRandom(seed + 50)) * 22;
+      const r = 3.3 + Math.sqrt(seededRandom(seed + 50)) * 24;
       const x = Math.sin(a) * r;
       const z = Math.cos(a) * r - 1.0;
       if (Math.abs(x) < 3.6 && z > -9.6 && z < -3.2) continue;
+      if (Math.hypot(x, z + 1) > 24.5) continue;
       if (pondRadius(x, z) < 1.08 || (x > 3 && x < 9 && Math.abs(z - (3.8 - 0.61 * x)) < 0.48)) continue;
       if (nearLandmark(x, z, -0.68, 0.40)) continue;
-      const y = getTerrainHeight(x, z);
-      list.push({
-        x,
-        y,
-        z,
-        h: 0.24 + seededRandom(seed + 90) * 0.28,
-        rotY: seededRandom(seed + 130) * Math.PI,
-        phase: seededRandom(seed + 170) * Math.PI * 2,
-      });
+      list.push({ x, y: getTerrainHeight(x, z), z, scale: 0.7 + seededRandom(seed + 90) * 0.75, rotY: seededRandom(seed + 130) * Math.PI * 2 });
     }
     return list;
-  }, [grassCount]);
+  }, [grassCount, snowDepth]);
+
+  // Broadleaf trees and shrubs mixed in with the pines.
+  const broadleafCount = quality === 'low' ? 10 : quality === 'medium' ? 18 : 28;
+  const crownGeometry = useMemo(() => createLeafCrown([
+    [0, 0.2, 0, 1.05], [0.75, -0.15, 0.2, 0.78], [-0.7, -0.05, -0.25, 0.8], [0.1, 0.85, -0.1, 0.72], [-0.25, -0.35, 0.7, 0.66], [0.3, -0.25, -0.75, 0.66],
+  ], 3, lowQuality ? 1 : 2), [lowQuality]);
+  const bushGeometry = useMemo(() => createLeafCrown([[0, 0.28, 0, 0.42], [0.36, 0.18, 0.1, 0.32], [-0.3, 0.2, -0.12, 0.34], [0.05, 0.25, 0.35, 0.3]], 9, 1), []);
+  const trunkGeometry = useMemo(createBroadleafTrunk, []);
+  useEffect(() => () => { crownGeometry.dispose(); bushGeometry.dispose(); trunkGeometry.dispose(); }, [crownGeometry, bushGeometry, trunkGeometry]);
+  const leafMaterial = useMemo(() => applyWind(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }),
+    { amplitude: 0.16, height: 4.2, base: 2.6, flutter: 0.035, speed: 1.1 }), []);
+  const bushMaterial = useMemo(() => applyWind(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
+    { amplitude: 0.05, height: 0.7, flutter: 0.02, speed: 1.4 }), []);
+  useEffect(() => () => { leafMaterial.dispose(); bushMaterial.dispose(); }, [leafMaterial, bushMaterial]);
+  const broadleaves = useMemo(() => {
+    const list: Array<{ x: number; y: number; z: number; scale: number; phase: number }> = [];
+    let seed = 2100;
+    while (list.length < broadleafCount && seed < 4000) {
+      seed += 1;
+      const angle = seededRandom(seed) * Math.PI * 2;
+      const radius = 8.5 + seededRandom(seed + 70) * 18;
+      const x = Math.sin(angle) * radius;
+      const z = Math.cos(angle) * radius - 2;
+      if (z > 2 && Math.abs(x - 1.5) < 4.6 && z < 28) continue;
+      if (Math.abs(x) < 6.0 && z > -12.5 && z < -2.5) continue;
+      if (pondRadius(x, z) < 1.7 || Math.hypot(x - SHOOTING_RANGE.x, z - SHOOTING_RANGE.z) < 5.0) continue;
+      if (nearLandmark(x, z, 1.6, 2.3)) continue;
+      if (trees.some((tree) => Math.hypot(tree.x - x, tree.z - z) < 2.4) || list.some((tree) => Math.hypot(tree.x - x, tree.z - z) < 3.2)) continue;
+      list.push({ x, y: getTerrainHeight(x, z), z, scale: 0.85 + seededRandom(seed + 9) * 0.5, phase: seededRandom(seed + 11) * Math.PI * 2 });
+    }
+    return list;
+  }, [broadleafCount, trees]);
+  const bushes = useMemo(() => {
+    const list: Array<{ x: number; y: number; z: number; scale: number; phase: number }> = [];
+    let seed = 6100;
+    const count = quality === 'low' ? 36 : quality === 'medium' ? 70 : 110;
+    while (list.length < count && seed < 9000) {
+      seed += 1;
+      const angle = seededRandom(seed) * Math.PI * 2;
+      const radius = 5.2 + seededRandom(seed + 33) * 19;
+      const x = Math.sin(angle) * radius;
+      const z = Math.cos(angle) * radius - 1.5;
+      if (Math.abs(x) < 4.6 && z > -10.5 && z < -2.8) continue;
+      if (Math.hypot(x, z + 1) > 23.5 || pondRadius(x, z) < 1.25) continue;
+      if (Math.hypot(x - SHOOTING_RANGE.x, z - SHOOTING_RANGE.z) < 3.0 || nearLandmark(x, z, 0.4, 0.75)) continue;
+      list.push({ x, y: getTerrainHeight(x, z), z, scale: 0.65 + seededRandom(seed + 5) * 0.8, phase: seededRandom(seed + 7) * Math.PI * 2 });
+    }
+    return list;
+  }, [quality]);
 
   // Wildflowers
   const flowerCount = quality === 'low' ? 32 : 76;
@@ -333,6 +485,66 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
       trunkMeshRef.current.instanceMatrix.needsUpdate = true;
     }
 
+    const tiers = [[foliageLowRef.current, 1.65, 1, 0], [foliageMidRef.current, 2.55, 0.82, 0.5], [foliageTopRef.current, 3.35, 0.62, 1.0]] as const;
+    for (const [canopy, lift, size, turn] of tiers) {
+      if (!canopy) continue;
+      trees.forEach((tree, i) => {
+        dummy.position.set(tree.x, tree.y + lift * tree.scale, tree.z);
+        dummy.scale.setScalar(tree.scale * size);
+        dummy.rotation.set(0, tree.phase + turn, 0);
+        dummy.updateMatrix();
+        canopy.setMatrixAt(i, dummy.matrix);
+      });
+      canopy.instanceMatrix.needsUpdate = true;
+    }
+
+    const leafTint = new THREE.Color();
+    const palette = snowDepth ? ['#dfe7e4', '#c9d6cf', '#e8eeec'] : autumn ? ['#d2803a', '#c4532f', '#e0a83f', '#a8692d'] : ['#5c8a3f', '#4c7a37', '#6d9a46', '#557f3a'];
+    if (broadleafTrunkRef.current && broadleafCrownRef.current) {
+      broadleaves.forEach((tree, i) => {
+        dummy.position.set(tree.x, tree.y - 0.05, tree.z);
+        dummy.scale.setScalar(tree.scale);
+        dummy.rotation.set(0, tree.phase, 0);
+        dummy.updateMatrix();
+        broadleafTrunkRef.current!.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(tree.x, tree.y + 2.6 * tree.scale, tree.z);
+        dummy.scale.set(tree.scale * 1.15, tree.scale, tree.scale * 1.15);
+        dummy.updateMatrix();
+        broadleafCrownRef.current!.setMatrixAt(i, dummy.matrix);
+        broadleafCrownRef.current!.setColorAt(i, leafTint.set(palette[i % palette.length]));
+      });
+      broadleafTrunkRef.current.instanceMatrix.needsUpdate = true;
+      broadleafCrownRef.current.instanceMatrix.needsUpdate = true;
+      if (broadleafCrownRef.current.instanceColor) broadleafCrownRef.current.instanceColor.needsUpdate = true;
+    }
+    if (bushRef.current) {
+      bushes.forEach((bush, i) => {
+        dummy.position.set(bush.x, bush.y - 0.05, bush.z);
+        dummy.scale.set(bush.scale * 1.2, bush.scale, bush.scale * 1.2);
+        dummy.rotation.set(0, bush.phase, 0);
+        dummy.updateMatrix();
+        bushRef.current!.setMatrixAt(i, dummy.matrix);
+        bushRef.current!.setColorAt(i, leafTint.set(palette[(i + 1) % palette.length]).multiplyScalar(0.85));
+      });
+      bushRef.current.instanceMatrix.needsUpdate = true;
+      if (bushRef.current.instanceColor) bushRef.current.instanceColor.needsUpdate = true;
+    }
+    if (grassMeshRef.current) {
+      const grassTint = new THREE.Color();
+      const base = new THREE.Color(autumn ? '#c9b36a' : preset.weather === 'storm' ? '#8fa07c' : '#b9d08f');
+      grassBlades.forEach((blade, i) => {
+        dummy.position.set(blade.x, blade.y - 0.02, blade.z);
+        dummy.scale.set(blade.scale, blade.scale * (0.85 + (i % 7) * 0.05), blade.scale);
+        dummy.rotation.set(0, blade.rotY, 0);
+        dummy.updateMatrix();
+        grassMeshRef.current!.setMatrixAt(i, dummy.matrix);
+        const variation = (seededRandom(i * 3.3) - 0.5) * 0.22;
+        grassMeshRef.current!.setColorAt(i, grassTint.copy(base).offsetHSL(variation * 0.12, variation * 0.3, variation * 0.35));
+      });
+      grassMeshRef.current.instanceMatrix.needsUpdate = true;
+      if (grassMeshRef.current.instanceColor) grassMeshRef.current.instanceColor.needsUpdate = true;
+    }
+
     const tint = new THREE.Color();
     for (const canopy of [foliageLowRef.current, foliageMidRef.current, foliageTopRef.current]) {
       if (!canopy) continue;
@@ -353,7 +565,7 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
         flowerHeadRef.current.instanceColor.needsUpdate = true;
       }
     }
-  }, [rocks, trees, wildflowers, dummy]);
+  }, [rocks, trees, wildflowers, dummy, broadleaves, bushes, grassBlades, snowDepth, autumn, preset.weather]);
 
   // Subtle wind animation for pine foliage, grass tufts, and wildflowers
   useFrame(({ clock }) => {
@@ -361,46 +573,8 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
     const windStrength = reducedMotion ? 0 : preset.wind;
     const gust = preset.weather === 'storm' ? 0.82 + 0.35 * Math.sin(t * 1.15) : 0;
 
-    if (foliageLowRef.current && foliageMidRef.current && foliageTopRef.current) {
-      for (let i = 0; i < trees.length; i += 1) {
-        const tree = trees[i];
-        const sway = (Math.sin(t * (0.65 + preset.wind * 0.25) + tree.phase) + gust) * 0.028 * windStrength;
-
-        dummy.position.set(tree.x + sway * 0.4, tree.y + 1.65 * tree.scale, tree.z);
-        dummy.scale.setScalar(tree.scale);
-        dummy.rotation.set(0, tree.phase, -sway);
-        dummy.updateMatrix();
-        foliageLowRef.current.setMatrixAt(i, dummy.matrix);
-
-        dummy.position.set(tree.x + sway * 0.85, tree.y + 2.55 * tree.scale, tree.z);
-        dummy.scale.setScalar(tree.scale * 0.82);
-        dummy.rotation.set(0, tree.phase + 0.5, -sway * 1.25);
-        dummy.updateMatrix();
-        foliageMidRef.current.setMatrixAt(i, dummy.matrix);
-
-        dummy.position.set(tree.x + sway * 1.3, tree.y + 3.35 * tree.scale, tree.z);
-        dummy.scale.setScalar(tree.scale * 0.62);
-        dummy.rotation.set(0, tree.phase + 1.0, -sway * 1.5);
-        dummy.updateMatrix();
-        foliageTopRef.current.setMatrixAt(i, dummy.matrix);
-      }
-      foliageLowRef.current.instanceMatrix.needsUpdate = true;
-      foliageMidRef.current.instanceMatrix.needsUpdate = true;
-      foliageTopRef.current.instanceMatrix.needsUpdate = true;
-    }
-
-    if (grassMeshRef.current) {
-      for (let i = 0; i < grassBlades.length; i += 1) {
-        const g = grassBlades[i];
-        const bend = Math.sin(t * 1.65 + g.phase + g.x * 0.25) * 0.16 * windStrength;
-        dummy.position.set(g.x, g.y + g.h * 0.42, g.z);
-        dummy.scale.set(1, g.h / 0.35, 1);
-        dummy.rotation.set(bend, g.rotY, bend * 0.6);
-        dummy.updateMatrix();
-        grassMeshRef.current.setMatrixAt(i, dummy.matrix);
-      }
-      grassMeshRef.current.instanceMatrix.needsUpdate = true;
-    }
+    windUniforms.uWindTime.value = reducedMotion ? 0 : t * (0.75 + preset.wind * 0.2);
+    windUniforms.uWindStrength.value = reducedMotion ? 0.12 : Math.min(2.6, 0.45 + windStrength * 0.6 + gust * 0.9);
 
     if (flowerStemRef.current && flowerHeadRef.current) {
       for (let i = 0; i < wildflowers.length; i += 1) {
@@ -477,29 +651,22 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
         <meshStandardMaterial color="#4e3829" roughness={0.92} flatShading />
       </instancedMesh>
 
-      <instancedMesh
-        ref={foliageLowRef}
-        args={[undefined, undefined, trees.length]}
-        castShadow={quality !== 'low'}
-        receiveShadow
-      >
+      <instancedMesh ref={foliageLowRef} args={[undefined, undefined, trees.length]} castShadow={quality !== 'low'} receiveShadow material={pineMaterials[0]}>
         <primitive object={pineTiers[0]} attach="geometry" />
-        <meshStandardMaterial color={snowDepth ? '#526f6a' : autumn ? '#4c4c2c' : '#21382d'} roughness={0.9} flatShading />
       </instancedMesh>
-
-      <instancedMesh
-        ref={foliageMidRef}
-        args={[undefined, undefined, trees.length]}
-        castShadow={quality === 'high'}
-      >
+      <instancedMesh ref={foliageMidRef} args={[undefined, undefined, trees.length]} castShadow={quality === 'high'} material={pineMaterials[1]}>
         <primitive object={pineTiers[1]} attach="geometry" />
-        <meshStandardMaterial color={snowDepth ? '#6d8987' : autumn ? '#62613b' : '#294537'} roughness={0.88} flatShading />
+      </instancedMesh>
+      <instancedMesh ref={foliageTopRef} args={[undefined, undefined, trees.length]} material={pineMaterials[2]}>
+        <primitive object={pineTiers[2]} attach="geometry" />
       </instancedMesh>
 
-      <instancedMesh ref={foliageTopRef} args={[undefined, undefined, trees.length]}>
-        <primitive object={pineTiers[2]} attach="geometry" />
-        <meshStandardMaterial color={snowDepth ? '#aabebd' : autumn ? '#7e7447' : '#325241'} roughness={0.88} flatShading />
+      {/* Broadleaf trees and shrubs with fluttering leaves */}
+      <instancedMesh ref={broadleafTrunkRef} args={[trunkGeometry, undefined, broadleaves.length]} castShadow={quality === 'high'}>
+        <meshStandardMaterial color="#5a4433" roughness={0.95} />
       </instancedMesh>
+      <instancedMesh ref={broadleafCrownRef} args={[crownGeometry, leafMaterial, broadleaves.length]} castShadow={quality !== 'low'} receiveShadow />
+      <instancedMesh ref={bushRef} args={[bushGeometry, bushMaterial, bushes.length]} receiveShadow />
 
       {/* Instanced Mossy Rocks */}
       <instancedMesh
@@ -511,11 +678,8 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
         <meshStandardMaterial color="#59615b" roughness={0.94} flatShading />
       </instancedMesh>
 
-      {/* Instanced Swaying Meadow Grass */}
-      <instancedMesh ref={grassMeshRef} args={[undefined, undefined, grassBlades.length]}>
-        <coneGeometry args={[0.055, 0.35, 4]} />
-        <meshStandardMaterial color="#385743" roughness={0.9} flatShading />
-      </instancedMesh>
+      {/* Dense wind-blown meadow grass */}
+      {grassBlades.length > 0 && <instancedMesh key={grassBlades.length} ref={grassMeshRef} args={[grassTuft, grassMaterial, grassBlades.length]} frustumCulled={false} receiveShadow />}
 
       {/* Instanced Wildflowers */}
       <instancedMesh ref={flowerStemRef} args={[undefined, undefined, wildflowers.length]}>

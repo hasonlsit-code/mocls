@@ -1,8 +1,8 @@
 import { ALL_SEAT_TRANSFORMS, getSeatTransform } from './constants.js';
 import { isStandingGesture, type StandingGesture } from './standingGestures.js';
 import { LANDMARKS, POND_PIER, hitsLandmark, isPavilionDeck, isPierDeck, walkablePier } from './mapLandmarks.js';
-import { BIKE_PARKING, isBikeId, MAP_RIDES, SWING, VEHICLE_SPEED, type MapRide, type MovingRide, type RidePosition, type VehicleId } from './mapRides.js';
-import { canWalkInLodge, hitsLodge, isLodgeFloor, isLodgeFurniture, lodgeDoorway, lodgeFloorY, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE, LODGE_ENTRY, LODGE_FURNITURE, LODGE_LIFT, withinLodge, type LodgeFloor, type LodgeFurnitureId } from './lodge.js';
+import { BIKE_PARKING, CAR_MODELS, CAR_PARK, carParkRoadDistance, inCarPark, isBikeId, isCarId, MAP_RIDES, SWING, VEHICLE_SPEED, type MapRide, type MovingRide, type RidePosition, type VehicleId } from './mapRides.js';
+import { canWalkInLodge, hitsLodge, isLodgeFloor, isLodgeFurniture, lodgeDoorway, lodgeFloorY, lodgeFurnitureSpot, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE, LODGE_ENTRY, LODGE_LIFT, withinLodge, type LodgeFloor, type LodgeFurnitureId, type LodgeFurnitureKind } from './lodge.js';
 
 export const POND = { x: 10.4, z: -4.9, radiusX: 3.55, radiusZ: 3.05, waterY: 0.04 };
 export const BULLETIN_BOARD = { x: -5.30, z: -4.45, yaw: 0.34, width: 3.32 };
@@ -43,7 +43,15 @@ export function getTerrainHeight(x: number, z: number): number {
   const radius = pondRadius(x, z);
   const bank = Math.max(0, Math.min(1, (radius - 0.79) / 0.23));
   const basin = -0.64 + (meadow + 0.74) * bank * bank * (3 - 2 * bank);
-  return radius < 1.02 ? basin : meadow;
+  if (radius < 1.02) return basin;
+  // The car park is levelled, easing back into the meadow over a few metres.
+  const outside = Math.max(CAR_PARK.minX - x, x - CAR_PARK.maxX, CAR_PARK.minZ - z, z - CAR_PARK.maxZ, 0);
+  if (outside < 3) {
+    const t = outside / 3;
+    const blendOut = t * t * (3 - 2 * t);
+    return CAR_PARK.ground + (meadow - CAR_PARK.ground) * blendOut;
+  }
+  return meadow;
 }
 
 export function pierHeight(depth: number) {
@@ -64,6 +72,11 @@ export function getWalkingHeight(x: number, z: number) {
     return Math.max(ground, ground + (LODGE.base - ground) * uphill);
   }
   return ground;
+}
+
+/** What the player is doing with a piece of lodge furniture, if anything. */
+export function furnitureKind(pose: WalkPose): LodgeFurnitureKind | undefined {
+  return pose.floor !== undefined && pose.furniture ? lodgeFurnitureSpot(pose.floor, pose.furniture)?.kind : undefined;
 }
 
 export function getPoseGround(pose: WalkPose) {
@@ -96,9 +109,18 @@ export function withinBulletinBoard(x: number, z: number) {
   return Math.abs(side) < BULLETIN_BOARD.width * 0.5 + 0.19 && Math.abs(forward) < 0.32;
 }
 
+/** Carport posts along the back of the north row and the lamp posts at the car park corners. */
+function hitsCarPark(x: number, z: number) {
+  if (!inCarPark(x, z, 0.4)) return false;
+  for (let i = 0; i < 5; i += 1) if (Math.hypot(x - (12.1 + i * 2.6), z - 10.85) < 0.2) return true;
+  for (const [lx, lz] of [[11.75, 20.3], [23.25, 16.9], [11.75, 24.7], [23.25, 24.7]] as const) if (Math.hypot(x - lx, z - lz) < 0.16) return true;
+  return false;
+}
+
 export function canWalkAt(x: number, z: number, floor?: LodgeFloor): boolean {
   if (floor !== undefined) return canWalkInLodge(x, z, floor);
-  if (Math.hypot(x, z + 1) > 24 || Math.hypot(x, z) < 1.23) return false;
+  if ((Math.hypot(x, z + 1) > 24 && !inCarPark(x, z, -0.2) && carParkRoadDistance(x, z) > 1.6) || Math.hypot(x, z) < 1.23) return false;
+  if (hitsCarPark(x, z)) return false;
   if (Math.abs(x) < 3.5 && z > -9.75 && z < -3.4) return false;
   if (withinBulletinBoard(x, z)) return false;
   if (hitsLandmark(x, z) || hitsLodge(x, z)) return false;
@@ -108,13 +130,6 @@ export function canWalkAt(x: number, z: number, floor?: LodgeFloor): boolean {
   const swingSide = swingX * Math.cos(swing.yaw) - swingZ * Math.sin(swing.yaw);
   const swingDepth = swingX * Math.sin(swing.yaw) + swingZ * Math.cos(swing.yaw);
   if (Math.abs(Math.abs(swingSide) - 1.22) < 0.21 && Math.abs(Math.abs(swingDepth) - 0.72) < 0.22) return false;
-  const garage = MAP_RIDES.car;
-  const garageX = x - garage.x;
-  const garageZ = z - garage.z;
-  const garageSide = garageX * Math.cos(garage.yaw) - garageZ * Math.sin(garage.yaw);
-  const garageDepth = garageX * Math.sin(garage.yaw) + garageZ * Math.cos(garage.yaw);
-  if (Math.abs(garageSide) < 1.41 && Math.abs(garageDepth + 2.8) < 0.18) return false;
-  if (Math.abs(Math.abs(garageSide) - 1.43) < 0.22 && (Math.abs(garageDepth + 0.52) < 0.21 || Math.abs(garageDepth + 2.64) < 0.21)) return false;
   if (Math.abs(x - BIKE_PARKING.x) < 4.03 && Math.abs(z - BIKE_PARKING.z - 1.32) < 0.13) return false;
   const coopX = x - CHICKEN_COOP.x;
   const coopZ = z - CHICKEN_COOP.z;
@@ -183,8 +198,8 @@ export function isWalkPose(pose: unknown): pose is WalkPose {
     if (lift !== undefined) return lift === true && furniture === undefined && !moving && !height && !gesture &&
       Math.hypot(room.x - LODGE_LIFT.x, room.z - LODGE_LIFT.cabinZ) < 0.04;
     if (furniture !== undefined) {
-      if (!isLodgeFurniture(furniture) || moving || height || gesture) return false;
-      const spot = LODGE_FURNITURE[furniture];
+      const spot = isLodgeFurniture(furniture) ? lodgeFurnitureSpot(floor, furniture) : undefined;
+      if (!spot || moving || height || gesture) return false;
       return Math.hypot(room.x - spot.x, room.z - spot.z) < 0.04 && Math.cos(yaw - lodgeWorldYaw(spot.yaw)) > 0.999;
     }
     return canWalkInLodge(x, z, floor);
@@ -192,22 +207,24 @@ export function isWalkPose(pose: unknown): pose is WalkPose {
   if (furniture !== undefined || lift !== undefined) return false;
   if (ride === undefined) return canWalkAt(x, z);
   if (!ride || gesture || height) return false;
-  if (ride.kind === 'car' || (ride.kind === 'bike' && isBikeId(ride.id))) {
+  if ((ride.kind === 'car' && isCarId(ride.id)) || (ride.kind === 'bike' && isBikeId(ride.id))) {
     const speeds = VEHICLE_SPEED[ride.kind];
-    return typeof ride.speed === 'number' && ride.speed >= -speeds.reverse && ride.speed <= speeds.forward &&
-      typeof ride.steer === 'number' && Math.abs(ride.steer) <= 1 && canDriveAt(ride.kind, x, z, yaw);
+    return typeof ride.speed === 'number' && ride.speed >= -speeds.reverse && ride.speed <= speeds.forward * 1.15 &&
+      typeof ride.steer === 'number' && Math.abs(ride.steer) <= 1 && canDriveAt(ride.id, x, z, yaw);
   }
   return ride.kind === 'swing' && typeof ride.angle === 'number' && Math.abs(ride.angle) <= SWING.maxAngle &&
     Math.hypot(x - MAP_RIDES.swing.x, z - MAP_RIDES.swing.z) < 0.04 && Math.abs(yaw - MAP_RIDES.swing.yaw) < 0.04;
 }
 
-const carFootprint = [[0, 0], [-0.73, -1.13], [0.73, -1.13], [-0.73, 1.13], [0.73, 1.13], [0, 1.25], [0, -1.25]] as const;
 const bikeFootprint = [[0, 0], [-0.23, 0.34], [0.23, 0.34], [0, 1.06], [0, -1.06]] as const;
+const carFootprints = Object.fromEntries(Object.entries(CAR_MODELS).map(([id, { half: [w, l] }]) => [id, [
+  [0, 0], [-w, -l + 0.12], [w, -l + 0.12], [-w, l - 0.12], [w, l - 0.12], [0, l], [0, -l], [-w, 0], [w, 0],
+]])) as Record<keyof typeof CAR_MODELS, number[][]>;
 
-export function canDriveAt(kind: MovingRide['kind'], x: number, z: number, yaw: number) {
+export function canDriveAt(id: VehicleId, x: number, z: number, yaw: number) {
   const cosine = Math.cos(yaw);
   const sine = Math.sin(yaw);
-  return (kind === 'car' ? carFootprint : bikeFootprint).every(([side, front]) => {
+  return (isCarId(id) ? carFootprints[id] : bikeFootprint).every(([side, front]) => {
     const px = x + side * cosine + front * sine;
     const pz = z - side * sine + front * cosine;
     return !withinLodge(px, pz, 0.28) && canWalkAt(px, pz) && pondRadius(px, pz) >= 1.15 && !isPierDeck(px, pz, 0.13) && !isPavilionDeck(px, pz);
@@ -215,7 +232,7 @@ export function canDriveAt(kind: MovingRide['kind'], x: number, z: number, yaw: 
 }
 
 export function isVehiclePosition(id: VehicleId, position: unknown): position is RidePosition {
-  return isRidePosition(position) && canDriveAt(id === 'car' ? 'car' : 'bike', position.x, position.z, position.yaw);
+  return isRidePosition(position) && canDriveAt(id, position.x, position.z, position.yaw);
 }
 
 function approach(value: number, target: number, change: number) {
@@ -225,7 +242,8 @@ function approach(value: number, target: number, change: number) {
 export function stepVehicle(pose: WalkPose & { ride: MovingRide }, forward: number, right: number, delta: number): WalkPose {
   const speeds = VEHICLE_SPEED[pose.ride.kind];
   const bicycle = pose.ride.kind === 'bike';
-  const throttle = forward < 0 ? -speeds.reverse : forward * speeds.forward;
+  const pace = pose.ride.kind === 'car' ? CAR_MODELS[pose.ride.id].pace : 1;
+  const throttle = forward < 0 ? -speeds.reverse : forward * speeds.forward * pace;
   const braking = throttle !== 0 && pose.ride.speed * throttle < 0;
   const acceleration = braking ? 11.4 : throttle === 0 ? 4.9 : bicycle ? 4.5 : 6.2;
   const speed = approach(pose.ride.speed, throttle, acceleration * delta);
@@ -234,6 +252,6 @@ export function stepVehicle(pose: WalkPose & { ride: MovingRide }, forward: numb
   const yaw = Math.atan2(Math.sin(angle), Math.cos(angle));
   const x = pose.x + Math.sin(yaw) * speed * delta;
   const z = pose.z + Math.cos(yaw) * speed * delta;
-  if (!canDriveAt(pose.ride.kind, x, z, yaw)) return { ...pose, moving: false, ride: { ...pose.ride, speed: 0, steer } };
+  if (!canDriveAt(pose.ride.id, x, z, yaw)) return { ...pose, moving: false, ride: { ...pose.ride, speed: 0, steer } };
   return { x, z, yaw, moving: Math.abs(speed) > 0.03, ride: { ...pose.ride, speed, steer } };
 }

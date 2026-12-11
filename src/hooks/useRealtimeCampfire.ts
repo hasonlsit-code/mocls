@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { receiveBoardMessage, setBoardSender } from '../stores/useBoardStore';
 import { fetchMemberAvatars, saveMemberAvatar } from '../services/avatarService';
 import type { AvatarStyle } from '../config/avatarStyles';
 import {
@@ -184,10 +185,12 @@ export function useRealtimeCampfireEngine(): void {
           useWalkStore.getState().setPeer(memberId, pose);
         },
         onAvatarChanged: syncAvatars,
+        onBoard: receiveBoardMessage,
       },
     });
 
     sharedConnection = conn;
+    setBoardSender((message) => conn.broadcastBoard(message));
     let lastWalkSent = 0;
     const stopWatchingWalk = useWalkStore.subscribe(({ localPose }, previous) => {
       if (localPose === previous.localPose) return;
@@ -213,6 +216,7 @@ export function useRealtimeCampfireEngine(): void {
       window.clearTimeout(avatarTimer);
       window.clearInterval(cleanupInterval);
       stopWatchingWalk();
+      setBoardSender(null);
       conn.disconnect();
       if (sharedConnection === conn) {
         sharedConnection = null;

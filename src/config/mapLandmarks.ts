@@ -1,4 +1,4 @@
-import { BIKE_PARKING, MAP_RIDES } from './mapRides.js';
+import { BIKE_PARKING, carParkRoadDistance, inCarPark, MAP_RIDES } from './mapRides.js';
 import { withinLodge } from './lodge.js';
 
 type MapPoint = readonly [x: number, z: number];
@@ -79,7 +79,8 @@ function distanceToSegment(x: number, z: number, a: MapPoint, b: MapPoint) {
 export function nearLandmark(x: number, z: number, buffer: number, pathHalfWidth: number) {
   return Object.values(LANDMARKS).some((spot) => Math.hypot(x - spot.x, z - spot.z) < spot.clearing + buffer) ||
     (Math.abs(x - BIKE_PARKING.x) < BIKE_PARKING.clearing + buffer && Math.abs(z - BIKE_PARKING.z) < 2.2 + buffer) ||
-    [MAP_RIDES.car, MAP_RIDES.swing].some((spot) => Math.hypot(x - spot.x, z - spot.z) < 2.18 + buffer) ||
+    Math.hypot(x - MAP_RIDES.swing.x, z - MAP_RIDES.swing.z) < 2.18 + buffer ||
+    inCarPark(x, z, 1.2 + buffer) || carParkRoadDistance(x, z) < 1.9 + Math.max(0, buffer) ||
     withinLodge(x, z, Math.max(0.55, buffer + 0.8)) ||
     isPierDeck(x, z, buffer) ||
     LANDMARK_PATHS.some((path) => path.some((point, index) => index > 0 && distanceToSegment(x, z, path[index - 1], point) < pathHalfWidth));

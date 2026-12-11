@@ -179,7 +179,7 @@ function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
     let raw = '';
     req.on('data', (chunk) => {
       raw += chunk.toString();
-      if (raw.length > 32_768) {
+      if (raw.length > 262_144) {
         req.destroy();
       }
     });
@@ -773,6 +773,18 @@ export function campfireLocalBackendPlugin(): Plugin {
           return;
         }
         broadcastEvent('walk_pose', { memberId: authMember.id, pose: body.pose });
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      // TACTICS BOARD: relay drawing messages to everyone else in the room.
+      if (req.method === 'POST' && pathname === '/api/local-campfire/board') {
+        const message = body.message;
+        if (!message || typeof message !== 'object' || JSON.stringify(message).length > 200_000) {
+          sendJson(res, 400, { error: 'Nét vẽ không hợp lệ.' });
+          return;
+        }
+        broadcastEvent('board', { memberId: authMember.id, message });
         sendJson(res, 200, { ok: true });
         return;
       }

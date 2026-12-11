@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { canWalkAt, chooseArrival, getStandingPose, type WalkPose } from '../config/world';
-import { lodgeDoorway, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE_ENTRY, LODGE_FURNITURE, LODGE_FURNITURE_IDS, LODGE_LIFT, type LodgeFloor, type LodgeFurnitureId } from '../config/lodge';
-import { getRideId, getRidePosition, isBikeId, MAP_RIDES, RIDE_IDS, type MapRide, type RideId, type RidePlacements, type RidePosition } from '../config/mapRides';
+import { lodgeDoorway, lodgeFurniture, lodgeFurnitureSpot, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE_ENTRY, LODGE_LIFT, type LodgeFloor, type LodgeFurnitureId } from '../config/lodge';
+import { CAR_MODELS, getRideId, getRidePosition, isBikeId, isCarId, MAP_RIDES, RIDE_IDS, type MapRide, type RideId, type RidePlacements, type RidePosition } from '../config/mapRides';
 import { STANDING_GESTURES, type StandingAction } from '../config/standingGestures';
 import { campfireAudio } from '../services/audioEngine';
 import { requestRide, RideRequestError } from '../services/rideService';
@@ -204,10 +204,10 @@ export function nearbyLodge(pose: WalkPose | null, state = useWalkStore.getState
   if (Math.hypot(position.x - LODGE_LIFT.x, position.z - LODGE_LIFT.landingZ) < 1.13) return 'lift';
   let nearest: LodgeFurnitureId | null = null;
   let distance = Infinity;
-  for (const id of LODGE_FURNITURE_IDS) {
-    const spot = LODGE_FURNITURE[id];
+  for (const [id, spot] of Object.entries(lodgeFurniture(pose.floor)) as [LodgeFurnitureId, ReturnType<typeof lodgeFurniture>[string]][]) {
     const gap = Math.hypot(spot.x - position.x, spot.z - position.z);
-    if (gap >= distance || gap > (id === 'bed' ? 1.28 : 0.95)) continue;
+    const reach = spot.kind === 'bed' ? 1.28 : spot.kind === 'treadmill' || spot.kind === 'press' ? 1.35 : spot.kind === 'cycle' ? 1.05 : 0.95;
+    if (gap >= distance || gap > reach) continue;
     if (Object.values(state.peers).some(({ pose: peer }) => peer.floor === pose.floor && peer.furniture === id)) continue;
     nearest = id;
     distance = gap;
@@ -218,8 +218,13 @@ export function nearbyLodge(pose: WalkPose | null, state = useWalkStore.getState
 export function standFromLodgeFurniture() {
   const pose = walkFrame.pose;
   if (!pose?.furniture || pose.floor === undefined) return false;
-  const spot = LODGE_FURNITURE[pose.furniture];
-  const offsets = spot.kind === 'bed' ? [[-1.04, 0], [1.04, 0], [0, 1.23]] : [[0, -0.68], [-0.57, 0], [0.57, 0], [0, 0.69]];
+  const spot = lodgeFurnitureSpot(pose.floor, pose.furniture);
+  if (!spot) return false;
+  const side = (spot.half?.[0] ?? 0.15) + 0.38;
+  const front = (spot.half?.[1] ?? 0.15) + 0.4;
+  const offsets = spot.kind === 'bed' ? [[-1.04, 0], [1.04, 0], [0, 1.23]]
+    : spot.kind === 'chair' ? [[0, -0.68], [-0.57, 0], [0.57, 0], [0, 0.69]]
+      : !spot.half ? [[0, 0], [0, -0.45], [0, 0.45]] : [[0, -front], [-side, 0], [side, 0], [0, front]];
   const cosine = Math.cos(spot.yaw);
   const sine = Math.sin(spot.yaw);
   const exit = offsets.map(([side, front]) => lodgeWorld(spot.x + side * cosine + front * sine, spot.z - side * sine + front * cosine))
@@ -352,7 +357,8 @@ export function interactWithLodge() {
     return true;
   }
   if (interaction === 'leave') return leaveLodgeLift();
-  const spot = LODGE_FURNITURE[interaction];
+  const spot = lodgeFurnitureSpot(pose.floor, interaction);
+  if (!spot) return false;
   setWorldPose({ ...lodgeWorld(spot.x, spot.z), floor: pose.floor, yaw: lodgeWorldYaw(spot.yaw), moving: false, furniture: interaction }, 'third');
   return true;
 }
@@ -361,7 +367,9 @@ function dismountRide(message?: string) {
   const pose = walkFrame.pose;
   cancelRideLease();
   if (!pose?.ride) return;
-  const offsets = pose.ride.kind === 'car' ? [[-1.28, 0], [1.28, 0], [0, -1.52], [0, 1.52]]
+  const car = pose.ride.kind === 'car' ? CAR_MODELS[pose.ride.id].half : null;
+  // Out of the driver's door first, then the passenger side, then behind or ahead of the car.
+  const offsets = car ? [[car[0] + 0.55, 0], [-car[0] - 0.55, 0], [0, -car[1] - 0.3], [0, car[1] + 0.3]]
     : pose.ride.kind === 'bike' ? [[-0.58, 0], [0.58, 0], [0, -1.16], [0, 1.16]] : [[0, 1.56], [-1.63, 0], [1.63, 0], [0, -1.46]];
   const sine = Math.sin(pose.yaw);
   const cosine = Math.cos(pose.yaw);
@@ -428,7 +436,7 @@ export function interactWithRide(): boolean {
     }
     rideLease = lease;
     const ride: MapRide = isBikeId(rideId) ? { kind: 'bike', id: rideId, speed: 0, steer: 0 }
-      : rideId === 'car' ? { kind: 'car', speed: 0, steer: 0 } : { kind: 'swing', angle: 0 };
+      : isCarId(rideId) ? { kind: 'car', id: rideId, speed: 0, steer: 0 } : { kind: 'swing', angle: 0 };
     placementRevision += 1;
     useWalkStore.setState(({ rides }) => ({ rides: { ...rides, [rideId]: { position, occupied: true } } }));
     setWorldPose({ ...position, moving: false, ride }, 'third');
