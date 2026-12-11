@@ -82,7 +82,7 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
         <group position={[0, BICYCLE_PEDALS.riderY, BICYCLE_PEDALS.riderZ]}>{avatar}</group>
       </Bicycle> : ride?.kind === 'swing' ? <SwingSeat quality={quality} local={local} angle={ride.angle}>
         <group position={[0, -0.447, -0.052]}>{avatar}</group>
-      </SwingSeat> : lying ? <group position={[0, 0.73, 0.38]} rotation={[-Math.PI / 2, 0, 0]}>{avatar}</group>
+      </SwingSeat> : lying ? <group position={[0, 0.73, 0.62]} rotation={[-Math.PI / 2, 0, 0]}>{avatar}</group>
         : pose.furniture ? <group position={[0, -0.07, 0]}>{avatar}</group> : avatar}
       {!local && actionLabel && <Html position={[0, 2.16, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
         <span className="whitespace-nowrap rounded-full border border-campfire/60 bg-[#192c28] px-2.5 py-1 text-xs font-semibold text-campfire-glow shadow-hearth">{actionLabel}</span>
