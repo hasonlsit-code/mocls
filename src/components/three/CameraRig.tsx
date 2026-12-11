@@ -16,7 +16,7 @@ import {
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useCampfireStore } from '../../stores/useCampfireStore';
 import { useUIStore } from '../../stores/useUIStore';
-import { getTerrainHeight, stepJump, stepWalk, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
+import { getWalkingHeight, stepJump, stepWalk, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
 import { requestWalkJump, toggleWalkView, touchWalkDirections, useWalkStore, walkFrame, type WalkDirection } from '../../stores/useWalkStore';
 import { bindCharacterCamera } from './characterCameraInput';
 
@@ -73,7 +73,7 @@ export function CameraRig() {
   };
 
   const applyWalkLook = (pose: WalkPose) => {
-    const ground = getTerrainHeight(pose.x, pose.z) + (pose.height ?? 0);
+    const ground = getWalkingHeight(pose.x, pose.z) + (pose.height ?? 0);
     const view = useWalkStore.getState().view;
     if (view === 'first') {
       camera.position.set(pose.x, ground + WALK_EYE_HEIGHT, pose.z);
@@ -96,14 +96,14 @@ export function CameraRig() {
       const z = aimZ + backZ * sample;
       const y = aimY + up * sample;
       const insideCabin = Math.abs(x) < 3.53 && z < -3.36 && z > -9.77 && y < 4.7;
-      if (insideCabin || (y < 2.68 && withinBulletinBoard(x, z)) || y < getTerrainHeight(x, z) + 0.27) {
+      if (insideCabin || (y < 2.68 && withinBulletinBoard(x, z)) || y < getWalkingHeight(x, z) + 0.27) {
         distance = Math.max(0.25, sample - 0.28);
         break;
       }
     }
     const cameraX = aimX + backX * distance;
     const cameraZ = aimZ + backZ * distance;
-    camera.position.set(cameraX, Math.max(aimY + up * distance, getTerrainHeight(cameraX, cameraZ) + 0.27), cameraZ);
+    camera.position.set(cameraX, Math.max(aimY + up * distance, getWalkingHeight(cameraX, cameraZ) + 0.27), cameraZ);
     camera.lookAt(aimX + Math.sin(yaw) * 0.22, aimY, aimZ + Math.cos(yaw) * 0.22);
   };
 
@@ -315,7 +315,7 @@ export function CameraRig() {
     const member = seats.find((s) => s.id === focusedMemberId);
     if (!member) return;
     const peerPose = useWalkStore.getState().peers[member.id]?.pose;
-    const peerEyeY = peerPose ? getTerrainHeight(peerPose.x, peerPose.z) + WALK_EYE_HEIGHT + (peerPose.height ?? 0) : 0;
+    const peerEyeY = peerPose ? getWalkingHeight(peerPose.x, peerPose.z) + WALK_EYE_HEIGHT + (peerPose.height ?? 0) : 0;
     if (isCharacterCamera) {
       if (member.seat_index === seatIndex) return;
       const position: CameraPose['position'] = peerPose
@@ -473,7 +473,7 @@ export function CameraRig() {
       target.y = THREE.MathUtils.clamp(target.y, 0.45, 3.2);
       target.z = THREE.MathUtils.clamp(target.z, -25, 23);
 
-      const minimumHeight = Math.max(0, getTerrainHeight(camera.position.x, camera.position.z)) + 0.85;
+      const minimumHeight = Math.max(0, getWalkingHeight(camera.position.x, camera.position.z)) + 0.85;
       camera.position.y = Math.max(camera.position.y, minimumHeight);
       // Prevent camera entering cabin interior box (x in [-3.4, 3.4], z in [-9.4, -3.5], y < 4.8)
       if (
@@ -503,7 +503,7 @@ export function CameraRig() {
       rotateSpeed={0.68}
       zoomSpeed={0.8}
       minDistance={3.6}
-      maxDistance={24}
+      maxDistance={29}
       minPolarAngle={0.22}
       maxPolarAngle={Math.PI * 0.475}
       onStart={() => {

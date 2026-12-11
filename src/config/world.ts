@@ -1,5 +1,6 @@
 import { ALL_SEAT_TRANSFORMS, getSeatTransform } from './constants';
 import { isStandingGesture, type StandingGesture } from './standingGestures';
+import { LANDMARKS, POND_PIER, hitsLandmark, isPavilionDeck, isPierDeck, walkablePier } from './mapLandmarks';
 
 export const POND = { x: 10.4, z: -4.9, radiusX: 3.55, radiusZ: 3.05, waterY: 0.04 };
 export const BULLETIN_BOARD = { x: -5.30, z: -4.45, yaw: 0.34, width: 3.32 };
@@ -39,6 +40,21 @@ export function getTerrainHeight(x: number, z: number): number {
   return radius < 1.02 ? basin : meadow;
 }
 
+export function pierHeight(depth: number) {
+  const shore = getTerrainHeight(POND_PIER.x, POND_PIER.shoreZ) + 0.03;
+  const rampProgress = Math.max(0, Math.min(1, depth / POND_PIER.ramp));
+  return shore + rampProgress * (POND_PIER.deckY - shore);
+}
+
+export const pavilionFloorHeight = getTerrainHeight(LANDMARKS.pavilion.x, LANDMARKS.pavilion.z) + 0.14;
+
+export function getWalkingHeight(x: number, z: number) {
+  const ground = getTerrainHeight(x, z);
+  if (isPierDeck(x, z)) return Math.max(ground, pierHeight(POND_PIER.shoreZ - z));
+  if (isPavilionDeck(x, z)) return Math.max(ground, pavilionFloorHeight);
+  return ground;
+}
+
 export function getStandingPose(seatIndex: number): WalkPose {
   const { position: [x, , z], rotationY: yaw } = getSeatTransform(seatIndex);
   return { x: x + Math.sin(yaw) * 0.66, z: z + Math.cos(yaw) * 0.66, yaw, moving: false };
@@ -69,6 +85,7 @@ export function canWalkAt(x: number, z: number): boolean {
   if (Math.hypot(x, z + 1) > 24 || Math.hypot(x, z) < 1.23) return false;
   if (Math.abs(x) < 3.5 && z > -9.75 && z < -3.4) return false;
   if (withinBulletinBoard(x, z)) return false;
+  if (hitsLandmark(x, z)) return false;
   const coopX = x - CHICKEN_COOP.x;
   const coopZ = z - CHICKEN_COOP.z;
   const coopSide = coopX * Math.cos(CHICKEN_COOP.yaw) - coopZ * Math.sin(CHICKEN_COOP.yaw);
@@ -79,7 +96,7 @@ export function canWalkAt(x: number, z: number): boolean {
   const side = rangeX * Math.cos(SHOOTING_RANGE.yaw) - rangeZ * Math.sin(SHOOTING_RANGE.yaw);
   const forward = rangeX * Math.sin(SHOOTING_RANGE.yaw) + rangeZ * Math.cos(SHOOTING_RANGE.yaw);
   if (Math.abs(side) < 1.7 && Math.abs(forward) < 0.32) return false;
-  if (pondRadius(x, z) < 1.12 || (Math.abs(x - POND.x) < 2.1 && z > POND.z - 4.4 && z < POND.z - 2.5)) return false;
+  if (!walkablePier(x, z) && (pondRadius(x, z) < 1.12 || (Math.abs(x - POND.x) < 2.1 && z > POND.z - 4.4 && z < POND.z - 2.5))) return false;
 
   return ALL_SEAT_TRANSFORMS.every(({ position: [sx, , sz], rotationY }) => {
     const dx = x - sx;

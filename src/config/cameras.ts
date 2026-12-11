@@ -29,8 +29,8 @@ export const LOGIN_START_CAMERA_POSE: CameraPose = {
 };
 
 export const PANORAMA_CAMERA_POSE: CameraPose = {
-  position: [-7.5, 8.2, 16.5],
-  target: [0, 1.4, -2.2],
+  position: [-5.8, 10.9, 21.5],
+  target: [1.05, 1.8, -1.6],
 };
 
 export const CAMPFIRE_CLOSE_POSE: CameraPose = {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getTerrainHeight, POND } from '../../config/world';
+import { isPierDeck } from '../../config/mapLandmarks';
 import type { GraphicsQuality } from '../../types';
 
 const FALL_HEIGHT = 3.52;
@@ -102,7 +103,8 @@ export function PondAndFalls({ quality, reducedMotion }: { quality: GraphicsQual
         dummy.position.set(cliff.x, cliff.y, cliff.z);
         dummy.scale.set(cliff.scale[0], cliff.scale[1], cliff.scale[2]);
       } else {
-        const angle = (i - CLIFF.length) / bankCount * Math.PI * 2;
+        const shoreOpening = 0.405;
+        const angle = Math.PI / 2 + shoreOpening + (i - CLIFF.length) / (bankCount - 1) * (Math.PI * 2 - shoreOpening * 2);
         const x = Math.cos(angle) * POND.radiusX * 1.02;
         const z = Math.sin(angle) * POND.radiusZ * 1.02;
         const size = 0.24 + (i * 13 % 9) * 0.036;
@@ -209,6 +211,7 @@ export function PondAndFalls({ quality, reducedMotion }: { quality: GraphicsQual
 
         {[-2.75, -2.05, 0.95, 1.7, 2.16, 2.85].map((x, i) => {
           const z = Math.sqrt(1 - (x / POND.radiusX) ** 2) * POND.radiusZ * (i % 3 === 0 ? -0.93 : 1.10);
+          if (isPierDeck(POND.x + x, POND.z + z, 0.25)) return null;
           const ground = getTerrainHeight(POND.x + x, POND.z + z) - POND.waterY;
           return (
             <group key={x} position={[x, ground, z]} rotation={[0, i * 1.35, 0]}>

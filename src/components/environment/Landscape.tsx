@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import type { EnvironmentPresetConfig } from '../../config/environments';
 import type { GraphicsQuality } from '../../types';
 import { SHOOTING_RANGE, getTerrainHeight, pondRadius, POND } from '../../config/world';
+import { nearLandmark } from '../../config/mapLandmarks';
+import { PANORAMA_CAMERA_POSE } from '../../config/cameras';
 
 interface LandscapeProps {
   preset: EnvironmentPresetConfig;
@@ -191,10 +193,14 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
 
       // Keep front camera & winding path corridor open
       if (z > 2 && Math.abs(x - 1.5) < 4.6 && z < 28) continue;
+      const { position, target } = PANORAMA_CAMERA_POSE;
+      const alongView = (z - position[2]) / (target[2] - position[2]);
+      if (alongView > -0.14 && alongView < 0.45 && Math.abs(x - THREE.MathUtils.lerp(position[0], target[0], alongView)) < 2.9) continue;
       // Keep cabin footprint clear
       if (Math.abs(x) < 6.0 && z > -12.5 && z < -2.5) continue;
       if (pondRadius(x, z) < 1.55 || (x > 3 && x < 9 && z > -2 && z < 3)) continue;
       if (Math.hypot(x - SHOOTING_RANGE.x, z - SHOOTING_RANGE.z) < 5.0) continue;
+      if (nearLandmark(x, z, 1.36, 2.12)) continue;
 
       const y = getTerrainHeight(x, z);
       const scale = 0.82 + seededRandom(seed + 200) * 0.78;
@@ -219,6 +225,7 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
       if (Math.abs(x) < 4.5 && z > -10 && z < -3) continue;
       if (pondRadius(x, z) < 1.2) continue;
       if (Math.hypot(x - SHOOTING_RANGE.x, z - SHOOTING_RANGE.z) < 2.6) continue;
+      if (nearLandmark(x, z, 0.32, 0.59)) continue;
       const y = getTerrainHeight(x, z);
       const s = 0.18 + seededRandom(i * 23) * 0.34;
       list.push({
@@ -243,6 +250,7 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
       const z = Math.cos(a) * r - 1.0;
       if (Math.abs(x) < 3.6 && z > -9.6 && z < -3.2) continue;
       if (pondRadius(x, z) < 1.08 || (x > 3 && x < 9 && Math.abs(z - (3.8 - 0.61 * x)) < 0.48)) continue;
+      if (nearLandmark(x, z, -0.68, 0.40)) continue;
       const y = getTerrainHeight(x, z);
       list.push({
         x,
@@ -268,6 +276,7 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
       const z = Math.cos(a) * r - 0.8;
       if (Math.abs(x) < 3.8 && z > -9.8 && z < -3.3) continue;
       if (pondRadius(x, z) < 1.12 || (x > 3 && x < POND.x && Math.abs(z - (3.8 - 0.61 * x)) < 0.57)) continue;
+      if (nearLandmark(x, z, -0.71, 0.47)) continue;
       const y = getTerrainHeight(x, z);
       list.push({
         x,

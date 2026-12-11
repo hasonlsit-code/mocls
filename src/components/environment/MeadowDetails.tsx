@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { CHICKEN_COOP, getTerrainHeight, POND } from '../../config/world';
+import { isPierDeck } from '../../config/mapLandmarks';
 import type { GraphicsQuality, WeatherId } from '../../types';
 import { mergeColoredParts, type ColoredPart, type Point3 } from '../../utils/coloredGeometry';
 
@@ -102,6 +103,7 @@ function buildPondPlants(high: boolean) {
     const a = i * Math.PI * 2 / beds + 0.18;
     const x = POND.x + Math.cos(a) * POND.radiusX * 0.974;
     const z = POND.z + Math.sin(a) * POND.radiusZ * 0.947;
+    if (isPierDeck(x, z, 0.24)) continue;
     const ground = Math.max(POND.waterY - 0.19, getTerrainHeight(x, z));
     for (let j = 0; j < 5; j += 1) {
       const stemX = x + (j - 2) * 0.077;
@@ -116,6 +118,7 @@ function buildPondPlants(high: boolean) {
     const a = i * 2.399;
     const x = POND.x + Math.cos(a) * (0.55 + i % 4 * 0.51);
     const z = POND.z + 0.51 + Math.sin(a) * (0.47 + i % 4 * 0.39);
+    if (isPierDeck(x, z, 0.14)) continue;
     const y = POND.waterY + 0.023 + i % 3 * 0.003;
     parts.push({ geometry: new THREE.CircleGeometry(0.16 + i % 4 * 0.053, 18, 0.21, Math.PI * 1.85), at: [x, y, z], rotation: [-Math.PI / 2, 0, i * 1.12], scale: [1, 0.87, 1], color: i % 2 ? '#577f56' : '#74945d' });
     if (i % 3 !== 0) continue;

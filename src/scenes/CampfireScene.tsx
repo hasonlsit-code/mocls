@@ -9,6 +9,7 @@ import { WalkingMember } from '../components/characters/WalkingMember';
 import { CabinBulletinBoard } from '../components/environment/CabinBulletinBoard';
 import { ShootingRange } from '../components/environment/ShootingRange';
 import { ClearingDetails } from '../components/environment/ClearingDetails';
+import { CampfireLandmarks } from '../components/environment/CampfireLandmarks';
 import { Landscape } from '../components/environment/Landscape';
 import { MeadowDetails } from '../components/environment/MeadowDetails';
 import { MeadowWildlife } from '../components/environment/MeadowWildlife';
@@ -38,12 +39,13 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
   const walkView = useWalkStore((s) => s.view);
   const peerWalkers = useWalkStore((s) => s.peers);
   const firstPerson = phase === 'ready' && Boolean(currentMember) && (walking ? walkView === 'first' : cameraPreset === 'my_seat');
+  const panoramic = !walking && phase === 'ready' && cameraPreset === 'panorama';
   const camera = useThree((state) => state.camera);
   const { width, height } = useThree((state) => state.size);
   useEffect(() => {
     if (!(camera instanceof THREE.PerspectiveCamera) || !width || !height) return;
     const aspect = width / height;
-    const baseFov = firstPerson || (walking && walkView === 'wide') ? 58 : walking ? 51 : 44;
+    const baseFov = firstPerson || (walking && walkView === 'wide') ? 58 : walking ? 51 : panoramic ? 49 : 44;
     const halfAngle = THREE.MathUtils.degToRad(baseFov / 2);
     const portraitFov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(halfAngle) * 0.88 / aspect));
     const fov = THREE.MathUtils.clamp(portraitFov, baseFov, 68);
@@ -51,7 +53,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
-  }, [camera, width, height, firstPerson, walking, walkView]);
+  }, [camera, width, height, firstPerson, walking, walkView, panoramic]);
 
   const seats = useAuthStore((s) => s.seats);
 
@@ -123,6 +125,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
       <CabinBulletinBoard quality={quality} active={phase === 'ready'} onOpen={onOpenBulletin} />
       <ShootingRange quality={quality} active={phase === 'ready'} onOpen={onOpenShooting} />
       <ClearingDetails quality={quality} />
+      <CampfireLandmarks preset={preset} quality={quality} reducedMotion={reducedMotion} />
       <MeadowDetails quality={quality} weather={preset.weather} />
       <MeadowWildlife quality={quality} weather={preset.weather} reducedMotion={reducedMotion} />
 
