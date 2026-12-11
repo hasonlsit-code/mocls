@@ -84,6 +84,12 @@ Sau khi đăng nhập, bấm **Thoại** để vào nghe. Bấm **Bật mic** v�
 
 Bản Vercel dùng phiên đăng nhập hiện có để cấp thông tin kết nối Supabase Realtime cho phòng thoại. Để hỗ trợ các mạng chặn kết nối trực tiếp, đặt `CAMPFIRE_TURN_URLS` và `CAMPFIRE_TURN_SECRET` trên Vercel với máy chủ TURN hỗ trợ thông tin đăng nhập tạm thời. [Cấu hình TURN với coturn](https://github.com/coturn/coturn/wiki/turnserver).
 
+### Ai là gián điệp?
+
+Bấm **Gián điệp** hoặc phím **I** sau khi đăng nhập. Bàn dành cho 3–7 người. Mỗi người xem từ khóa riêng và nhập một gợi ý ngắn ở mỗi vòng. Sau hai vòng, mỗi người chốt một phiếu. Cả bàn thấy tổng phiếu theo thời gian thực và biết danh tính gián điệp khi bỏ phiếu xong.
+
+Với dự án Supabase mới, chạy `server/migrations/004_spy_room.sql` trong SQL Editor hoặc chạy `node scripts/migrate-campfire.mjs spy` với `POSTGRES_URL` trên máy chủ.
+
 ---
 
 ## 5. Bảo mật & Giới hạn của đăng nhập bằng Họ và Tên

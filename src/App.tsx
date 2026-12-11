@@ -27,6 +27,7 @@ const SettingsModal = lazy(() =>
   import('./components/ui/SettingsModal').then((m) => ({ default: m.SettingsModal }))
 );
 const CardGame = lazy(() => import('./components/game/CardGame').then((m) => ({ default: m.CardGame })));
+const SpyGame = lazy(() => import('./components/game/SpyGame').then((m) => ({ default: m.SpyGame })));
 const Wardrobe = lazy(() => import('./components/wardrobe/Wardrobe').then((m) => ({ default: m.Wardrobe })));
 const Bulletin = lazy(() => import('./components/bulletin/Bulletin').then((m) => ({ default: m.Bulletin })));
 const ShootingGame = lazy(() => import('./components/shooting/ShootingGame').then((m) => ({ default: m.ShootingGame })));
@@ -40,6 +41,7 @@ export function App() {
   const chillMode = useUIStore((s) => s.chillMode);
   const webglSupported = useWebGLSupport();
   const [cardsOpen, setCardsOpen] = useState(false);
+  const [spyOpen, setSpyOpen] = useState(false);
   const [wardrobeOpen, setWardrobeOpen] = useState(false);
   const [bulletinTab, setBulletinTab] = useState<BulletinTab | null>(null);
   const [shootingOpen, setShootingOpen] = useState(false);
@@ -56,6 +58,7 @@ export function App() {
     if (!sessionToken) {
       arrivedToken.current = '';
       setCardsOpen(false);
+      setSpyOpen(false);
       setWardrobeOpen(false);
       setBulletinTab(null);
       setShootingOpen(false);
@@ -94,6 +97,7 @@ export function App() {
       switch (e.code) {
         case 'KeyQ': if (webglSupported) standUp(); break;
         case 'KeyG': setCardsOpen(true); break;
+        case 'KeyI': setSpyOpen(true); break;
         case 'KeyT': setWardrobeOpen(true); break;
         case 'KeyC': useChatStore.getState().toggleOpen(); break;
         case 'KeyH': setGuideOpen(true); break;
@@ -133,7 +137,7 @@ export function App() {
       {/* Lazy-loaded Full-screen Interactive 3D Environment (or 2D Fallback if WebGL is unavailable) */}
       {webglSupported ? (
         <Suspense fallback={<div className="fixed inset-0 bg-midnight" />}>
-          <CampfireScene paused={wardrobeOpen || bulletinTab !== null || cardsOpen || shootingOpen || guideOpen} onOpenBulletin={setBulletinTab} onOpenShooting={openShooting} />
+          <CampfireScene paused={wardrobeOpen || bulletinTab !== null || cardsOpen || spyOpen || shootingOpen || guideOpen} onOpenBulletin={setBulletinTab} onOpenShooting={openShooting} />
         </Suspense>
       ) : (
         <WebGLFallback2D />
@@ -145,13 +149,14 @@ export function App() {
       {/* Authenticated Minimalist Campfire HUD */}
       {showProtectedHud && (
         <>
-          <TopBar onOpenCards={() => setCardsOpen(true)} onOpenWardrobe={() => setWardrobeOpen(true)} onOpenGuide={() => setGuideOpen(true)} onOpenShooting={webglSupported ? undefined : openShooting} onOpenBulletin={webglSupported ? undefined : () => setBulletinTab('news')} />
+          <TopBar onOpenCards={() => setCardsOpen(true)} onOpenSpy={() => setSpyOpen(true)} onOpenWardrobe={() => setWardrobeOpen(true)} onOpenGuide={() => setGuideOpen(true)} onOpenShooting={webglSupported ? undefined : openShooting} onOpenBulletin={webglSupported ? undefined : () => setBulletinTab('news')} />
           <BottomControls />
           {webglSupported && <WalkControls />}
           <ChatPanel />
           <Suspense fallback={null}>
             <SettingsModal />
             {cardsOpen && <CardGame onClose={() => setCardsOpen(false)} />}
+            {spyOpen && <SpyGame onClose={() => setSpyOpen(false)} />}
             {wardrobeOpen && <Wardrobe webgl={webglSupported} onClose={() => setWardrobeOpen(false)} />}
             {bulletinTab && <Bulletin initialTab={bulletinTab} onClose={() => setBulletinTab(null)} />}
             {shootingOpen && <ShootingGame onClose={() => setShootingOpen(false)} />}

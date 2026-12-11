@@ -5,6 +5,7 @@ export const SHORTCUTS = [
   { keys: ['V'], label: 'Đổi góc thứ nhất, thứ ba và góc rộng' },
   { keys: ['Space'], label: 'Nhảy khi đang đi bộ' },
   { keys: ['G'], label: 'Mở bàn bài' },
+  { keys: ['I'], label: 'Mở Ai là gián điệp?' },
   { keys: ['T'], label: 'Mở tủ đồ' },
   { keys: ['C'], label: 'Mở hoặc thu gọn trò chuyện' },
   { keys: ['H'], label: 'Mở bảng hướng dẫn' },

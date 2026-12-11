@@ -1,0 +1,17 @@
+export const spyWordPairs = [
+  ['Lửa trại', 'Lò sưởi'], ['Hồ nước', 'Ao cá'], ['Rừng thông', 'Rừng tre'],
+  ['Bình minh', 'Hoàng hôn'], ['Sương mù', 'Mây thấp'], ['Suối', 'Thác nước'],
+  ['Đom đóm', 'Đèn lồng'], ['Trăng tròn', 'Đèn đường'], ['Đồng cỏ', 'Ruộng lúa'],
+  ['Lều trại', 'Nhà gỗ'], ['Bãi biển', 'Hồ bơi'], ['Cánh diều', 'Bóng bay'],
+  ['Trà gừng', 'Trà quế'], ['Cà phê đen', 'Ca cao nóng'], ['Dưa hấu', 'Thanh long'],
+  ['Bánh mì', 'Xôi'], ['Bánh cuốn', 'Bánh ướt'], ['Sữa chua', 'Kem'],
+  ['Bắp rang', 'Khoai tây chiên'], ['Nước mía', 'Nước dừa'], ['Chanh', 'Tắc'],
+  ['Vịt', 'Ngỗng'], ['Mèo', 'Thỏ'], ['Cá heo', 'Hải cẩu'],
+  ['Ong mật', 'Bướm'], ['Sáo trúc', 'Kèn harmonica'], ['Trống', 'Chiêng'],
+  ['Kính lúp', 'Ống nhòm'], ['Bút chì', 'Bút mực'], ['Sổ tay', 'Nhật ký'],
+  ['Áo mưa', 'Ô'], ['Giày vải', 'Dép quai hậu'], ['Gối', 'Chăn'],
+  ['Tàu hỏa', 'Xe buýt'], ['Chợ đêm', 'Hội chợ'], ['Nhà sách', 'Thư viện'],
+  ['Ảnh chụp', 'Tranh vẽ'], ['Máy ảnh', 'Máy quay'], ['Đồng hồ cát', 'Đồng hồ báo thức'],
+  ['Đèn pin', 'Đèn bàn'], ['Pháo hoa', 'Pháo sáng'], ['Cắm trại', 'Dã ngoại'],
+  ['Bóng bàn', 'Cầu lông'], ['Ván trượt', 'Giày patin'], ['Ghế bập bênh', 'Võng'],
+] as const;
