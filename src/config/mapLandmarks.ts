@@ -1,4 +1,4 @@
-import { BIKE_PARKING, MAP_RIDES } from './mapRides';
+import { BIKE_PARKING, MAP_RIDES } from './mapRides.js';
 
 type MapPoint = readonly [x: number, z: number];
 

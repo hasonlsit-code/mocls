@@ -1,7 +1,7 @@
-import { ALL_SEAT_TRANSFORMS, getSeatTransform } from './constants';
-import { isStandingGesture, type StandingGesture } from './standingGestures';
-import { LANDMARKS, POND_PIER, hitsLandmark, isPavilionDeck, isPierDeck, walkablePier } from './mapLandmarks';
-import { BIKE_PARKING, isBikeId, MAP_RIDES, SWING, VEHICLE_SPEED, type MapRide, type MovingRide, type RidePosition, type VehicleId } from './mapRides';
+import { ALL_SEAT_TRANSFORMS, getSeatTransform } from './constants.js';
+import { isStandingGesture, type StandingGesture } from './standingGestures.js';
+import { LANDMARKS, POND_PIER, hitsLandmark, isPavilionDeck, isPierDeck, walkablePier } from './mapLandmarks.js';
+import { BIKE_PARKING, isBikeId, MAP_RIDES, SWING, VEHICLE_SPEED, type MapRide, type MovingRide, type RidePosition, type VehicleId } from './mapRides.js';
 
 export const POND = { x: 10.4, z: -4.9, radiusX: 3.55, radiusZ: 3.05, waterY: 0.04 };
 export const BULLETIN_BOARD = { x: -5.30, z: -4.45, yaw: 0.34, width: 3.32 };
