@@ -83,6 +83,7 @@ interface UIState extends LocalPrefs {
 
   setTimeOfDay: (timeOfDay: TimeOfDayId) => void;
   setWeather: (weather: WeatherId) => void;
+  setEnvironment: (timeOfDay: TimeOfDayId, weather: WeatherId) => void;
   setCameraPreset: (preset: CameraPresetId) => void;
   triggerCameraReset: () => void;
   setGraphicsQuality: (quality: GraphicsQuality) => void;
@@ -131,6 +132,11 @@ export const useUIStore = create<UIState>((set, get) => {
 
     setWeather(weather) {
       set({ weather });
+      persist();
+    },
+
+    setEnvironment(timeOfDay, weather) {
+      set({ timeOfDay, weather });
       persist();
     },
 

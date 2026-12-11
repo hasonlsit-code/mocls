@@ -133,3 +133,25 @@ export function composeEnvironment(time: TimeOfDayId, weather: WeatherId): Envir
     firefliesCount: Math.round(day.firefliesCount * Math.pow(shade, 2)),
   };
 }
+
+/** The time and weather everyone at the campfire shares. */
+export interface SharedWorld {
+  timeOfDay: TimeOfDayId;
+  weather: WeatherId;
+  changedBy: string | null;
+  updatedAt: string;
+}
+
+export function readSharedWorld(value: unknown): SharedWorld | null {
+  if (!value || typeof value !== 'object') return null;
+  const { timeOfDay, weather, changedBy, updatedAt } = value as Record<string, unknown>;
+  if (typeof timeOfDay !== 'string' || !Object.hasOwn(TIME_LABELS, timeOfDay)) return null;
+  if (typeof weather !== 'string' || !Object.hasOwn(WEATHER_LABELS, weather)) return null;
+  if (typeof updatedAt !== 'string' || !Number.isFinite(Date.parse(updatedAt))) return null;
+  return {
+    timeOfDay: timeOfDay as TimeOfDayId,
+    weather: weather as WeatherId,
+    changedBy: typeof changedBy === 'string' ? changedBy : null,
+    updatedAt,
+  };
+}

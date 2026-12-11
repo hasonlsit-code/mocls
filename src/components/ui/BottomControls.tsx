@@ -5,6 +5,7 @@ import { CAMERA_PRESET_OPTIONS } from '../../config/cameras';
 import { TIME_LABELS, WEATHER_LABELS } from '../../config/environments';
 import { getMemberActivityIcon, MEMBER_STATUS_PRESETS } from '../../config/statuses';
 import { useCampfireActions } from '../../hooks/useRealtimeCampfire';
+import { changeSharedWorld } from '../../services/worldService';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useUIStore } from '../../stores/useUIStore';
 import { useWalkStore } from '../../stores/useWalkStore';
@@ -40,8 +41,6 @@ export function BottomControls() {
   const timeOfDay = useUIStore((s) => s.timeOfDay);
   const weather = useUIStore((s) => s.weather);
   const setCameraPreset = useUIStore((s) => s.setCameraPreset);
-  const setTimeOfDay = useUIStore((s) => s.setTimeOfDay);
-  const setWeather = useUIStore((s) => s.setWeather);
   const triggerCameraReset = useUIStore((s) => s.triggerCameraReset);
   const walking = useWalkStore((s) => s.localPose !== null);
 
@@ -145,7 +144,7 @@ export function BottomControls() {
                   <legend className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ivory/65">Thời gian</legend>
                   <div className="grid grid-cols-2 gap-1.5">
                     {times.map((time) => (
-                      <SpaceOption key={time} Icon={timeIcons[time]} selected={time === timeOfDay} label={TIME_LABELS[time]} onClick={() => setTimeOfDay(time)} />
+                      <SpaceOption key={time} Icon={timeIcons[time]} selected={time === timeOfDay} label={TIME_LABELS[time]} onClick={() => changeSharedWorld({ timeOfDay: time })} />
                     ))}
                   </div>
                 </fieldset>
@@ -153,10 +152,11 @@ export function BottomControls() {
                   <legend className="pr-2 text-[11px] font-semibold uppercase tracking-wider text-ivory/65">Thời tiết</legend>
                   <div className="grid grid-cols-2 gap-1.5">
                     {weathers.map((condition) => (
-                      <SpaceOption key={condition} Icon={weatherIcons[condition]} selected={condition === weather} label={WEATHER_LABELS[condition]} onClick={() => setWeather(condition)} />
+                      <SpaceOption key={condition} Icon={weatherIcons[condition]} selected={condition === weather} label={WEATHER_LABELS[condition]} onClick={() => changeSharedWorld({ weather: condition })} />
                     ))}
                   </div>
                 </fieldset>
+                <p className="border-t border-ivory/10 pt-2 text-[11px] leading-snug text-ivory/60">Đổi ở đây là cả nhóm cùng thấy.</p>
               </motion.div>
             )}
           </AnimatePresence>

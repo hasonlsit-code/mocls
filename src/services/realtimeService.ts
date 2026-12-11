@@ -3,6 +3,7 @@ import { UI_STRINGS } from '../config/constants';
 import { isWalkPose, type WalkPose } from '../config/world';
 import type { BackendMode, ChatMessage, Member, PresenceRecord, ReactionType } from '../types';
 import { readVoiceSignal, type VoiceSignal } from '../types/voice';
+import type { SharedWorld } from '../config/environments';
 import type { BoardMessage } from '../stores/useBoardStore';
 import { getSupabaseClient } from './supabaseClient';
 
@@ -16,6 +17,7 @@ export interface RealtimeCallbacks {
   onWalkPose: (memberId: string, pose: WalkPose | null) => void;
   onAvatarChanged: () => void;
   onBoard: (memberId: string, message: unknown) => void;
+  onWorld: (memberId: string, world: unknown) => void;
   onConnectionState?: (connected: boolean) => void;
 }
 
@@ -27,6 +29,7 @@ export interface CampfireRealtimeConnection {
   broadcastWalkPose: (pose: WalkPose | null) => void;
   broadcastAvatarChanged: () => void;
   broadcastBoard: (message: BoardMessage) => void;
+  broadcastWorld: (world: SharedWorld) => void;
   disconnect: () => void;
 }
 
@@ -61,6 +64,11 @@ export function connectCampfireRealtime(params: {
     if (typeof memberId !== 'string' || memberId === currentMember.id || !seats.some((seat) => seat.id === memberId)) return;
     callbacks.onBoard(memberId, payload?.message);
   };
+  const receiveWorld = (payload: { memberId?: unknown; world?: unknown } | null) => {
+    const memberId = payload?.memberId;
+    if (typeof memberId !== 'string' || memberId === currentMember.id || !seats.some((seat) => seat.id === memberId)) return;
+    callbacks.onWorld(memberId, payload?.world);
+  };
 
   // ==========================================================================
   // 1. SUPABASE PRESENCE AND BROADCAST
@@ -76,6 +84,7 @@ export function connectCampfireRealtime(params: {
         broadcastWalkPose: () => {},
         broadcastAvatarChanged: () => {},
         broadcastBoard: () => {},
+        broadcastWorld: () => {},
         disconnect: () => {},
       };
     }
@@ -181,6 +190,7 @@ export function connectCampfireRealtime(params: {
       .on('presence', { event: 'sync' }, syncSupabasePresence)
       .on('broadcast', { event: 'walk_pose' }, ({ payload }) => receiveWalkPose(payload))
       .on('broadcast', { event: 'board' }, ({ payload }) => receiveBoard(payload))
+      .on('broadcast', { event: 'world' }, ({ payload }) => receiveWorld(payload))
       .on('broadcast', { event: 'avatar_changed' }, ({ payload }) => {
         if (seats.some((member) => member.id === payload?.memberId)) callbacks.onAvatarChanged();
       })
@@ -268,6 +278,9 @@ export function connectCampfireRealtime(params: {
       broadcastBoard(message) {
         void channel.send({ type: 'broadcast', event: 'board', payload: { memberId: currentMember.id, message } });
       },
+      broadcastWorld(world) {
+        void channel.send({ type: 'broadcast', event: 'world', payload: { memberId: currentMember.id, world } });
+      },
       disconnect() {
         subscribed = false;
         for (const timer of leaveGraceTimers.values()) {
@@ -353,6 +366,13 @@ export function connectCampfireRealtime(params: {
       es.addEventListener('board', (ev) => {
         try {
           receiveBoard(JSON.parse((ev as MessageEvent).data));
+        } catch {
+          // Ignore malformed payloads.
+        }
+      });
+      es.addEventListener('world', (ev) => {
+        try {
+          receiveWorld(JSON.parse((ev as MessageEvent).data));
         } catch {
           // Ignore malformed payloads.
         }
@@ -445,6 +465,9 @@ export function connectCampfireRealtime(params: {
           body: JSON.stringify({ message }),
         }).catch(() => {});
       },
+      broadcastWorld() {
+        // PATCH /api/local-campfire/world stores the space and broadcasts it.
+      },
       disconnect() {
         closedByUser = true;
         if (reconnectTimer) window.clearTimeout(reconnectTimer);
@@ -511,6 +534,8 @@ export function connectCampfireRealtime(params: {
         callbacks.onAvatarChanged();
       } else if (data.type === 'board') {
         receiveBoard(data.payload);
+      } else if (data.type === 'world') {
+        receiveWorld(data.payload);
       }
     };
   }
@@ -554,6 +579,9 @@ export function connectCampfireRealtime(params: {
     },
     broadcastBoard(message) {
       bc?.postMessage({ type: 'board', payload: { memberId: currentMember.id, message } });
+    },
+    broadcastWorld(world) {
+      bc?.postMessage({ type: 'world', payload: { memberId: currentMember.id, world } });
     },
     disconnect() {
       window.clearInterval(hbInterval);

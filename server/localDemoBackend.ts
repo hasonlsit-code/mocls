@@ -15,6 +15,7 @@ import { actOnRide, createLocalRideStore, RideError } from './campfireRides';
 import { DUPLICATE_SESSION_MESSAGE, SESSION_IDLE_MILLISECONDS } from '../src/config/sessionPolicy';
 import { shootingAction, ShootingError, type RoundEntry, type ScoreEntry } from './shootingRound';
 import { settingsPatch } from './memberSettings';
+import { readSharedWorld, type SharedWorld } from '../src/config/environments';
 
 interface ServerMemberRecord {
   id: string;
@@ -53,6 +54,7 @@ interface PersistedLocalStore {
   sessions: ServerSessionRecord[];
   messages: ServerMessageRecord[];
   settings: Record<string, MemberSettings>;
+  world?: SharedWorld;
 }
 
 const CREATED_AT_SEED = '2026-12-01T12:00:00.000Z';
@@ -237,6 +239,7 @@ export function campfireLocalBackendPlugin(): Plugin {
         sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
         messages: Array.isArray(parsed.messages) ? parsed.messages : [],
         settings: parsed.settings ?? {},
+        world: readSharedWorld(parsed.world) ?? undefined,
       };
       for (const m of members) {
         if (store.memberStatuses[m.id]) {
@@ -850,6 +853,25 @@ export function campfireLocalBackendPlugin(): Plugin {
         persistStore();
         broadcastEvent('avatar_changed', { memberId: authMember.id });
         sendJson(res, 200, { member: { id: authMember.id, avatar_config: authMember.avatar_config } });
+        return;
+      }
+
+      // SHARED SPACE: one time of day and weather for everyone.
+      if (req.method === 'GET' && pathname === '/api/local-campfire/world') {
+        sendJson(res, 200, { world: store.world ?? null });
+        return;
+      }
+
+      if (req.method === 'PATCH' && pathname === '/api/local-campfire/world') {
+        const world = readSharedWorld({ ...body, changedBy: authMember.id, updatedAt: new Date().toISOString() });
+        if (!world) {
+          sendJson(res, 400, { error: 'Không gian không hợp lệ.' });
+          return;
+        }
+        store.world = world;
+        persistStore();
+        broadcastEvent('world', { memberId: authMember.id, world });
+        sendJson(res, 200, { world });
         return;
       }
 
