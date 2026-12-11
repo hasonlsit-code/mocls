@@ -1,0 +1,67 @@
+import { useEffect, useRef } from 'react';
+import { campfireAudio } from '../services/audioEngine';
+import { persistMemberSettingsApi } from '../services/chatService';
+import { useAuthStore } from '../stores/useAuthStore';
+import { useUIStore } from '../stores/useUIStore';
+
+export function useAmbientAudioSync(): void {
+  const ambientVolume = useUIStore((s) => s.ambientVolume);
+  const musicVolume = useUIStore((s) => s.musicVolume);
+  const isMuted = useUIStore((s) => s.isMuted);
+  const environmentPreset = useUIStore((s) => s.environmentPreset);
+  const cameraPreset = useUIStore((s) => s.cameraPreset);
+  const audioUnlocked = useUIStore((s) => s.audioUnlocked);
+
+  const mode = useAuthStore((s) => s.mode);
+  const sessionToken = useAuthStore((s) => s.sessionToken);
+  const phase = useAuthStore((s) => s.phase);
+
+  // Never autoplay sound before the user's first interaction
+  useEffect(() => {
+    if (audioUnlocked) return;
+
+    const unlock = () => {
+      campfireAudio.unlockAndStart();
+      useUIStore.getState().markAudioUnlocked();
+    };
+
+    window.addEventListener('pointerdown', unlock, { once: true, passive: true });
+    window.addEventListener('keydown', unlock, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [audioUnlocked]);
+
+  useEffect(() => {
+    campfireAudio.setVolumes(ambientVolume, musicVolume, isMuted);
+  }, [ambientVolume, musicVolume, isMuted, audioUnlocked]);
+
+  useEffect(() => {
+    campfireAudio.setEnvironment(environmentPreset);
+  }, [environmentPreset]);
+
+  // Debounced durable settings sync to backend once logged in
+  const saveTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (phase !== 'ready' || !sessionToken) return;
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+
+    saveTimerRef.current = window.setTimeout(() => {
+      persistMemberSettingsApi({
+        mode,
+        sessionToken,
+        patch: {
+          ambientVolume,
+          musicVolume,
+          preferredEnvironment: environmentPreset,
+          preferredCamera: cameraPreset,
+        },
+      });
+    }, 800);
+
+    return () => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    };
+  }, [ambientVolume, musicVolume, environmentPreset, cameraPreset, phase, mode, sessionToken]);
+}

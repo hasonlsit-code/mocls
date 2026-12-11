@@ -1,0 +1,47 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+
+const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL ?? '').trim();
+const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
+
+export const isSupabaseConfigured = Boolean(
+  supabaseUrl &&
+    supabaseAnonKey &&
+    supabaseUrl.startsWith('http') &&
+    !supabaseUrl.includes('xxxxxxxxxxxx')
+);
+
+let cachedClient: SupabaseClient | null = null;
+let cachedToken = '';
+
+export function getSupabaseClient(sessionToken = ''): SupabaseClient | null {
+  if (!isSupabaseConfigured) {
+    return null;
+  }
+
+  if (cachedClient && cachedToken === sessionToken) {
+    return cachedClient;
+  }
+
+  const headers: Record<string, string> = {};
+  if (sessionToken) {
+    headers['x-campfire-session'] = sessionToken;
+  }
+
+  cachedToken = sessionToken;
+  cachedClient = createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+    global: {
+      headers,
+    },
+    realtime: {
+      params: {
+        eventsPerSecond: 15,
+      },
+    },
+  });
+
+  return cachedClient;
+}

@@ -1,0 +1,86 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #142331;
+    color: #ede2cb;
+    font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+  }
+}
+
+/* Warm, subtle custom scrollbar for chat history */
+.campfire-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.campfire-scroll::-webkit-scrollbar-track {
+  background: rgba(20, 35, 49, 0.25);
+  border-radius: 999px;
+}
+
+.campfire-scroll::-webkit-scrollbar-thumb {
+  background: rgba(237, 226, 203, 0.2);
+  border-radius: 999px;
+}
+
+.campfire-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(246, 163, 75, 0.45);
+}
+
+/* Soft glass panel aesthetic inspired by cozy Korean indie games */
+.hearth-panel {
+  background: rgba(20, 35, 49, 0.74);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(237, 226, 203, 0.14);
+  box-shadow:
+    0 12px 36px -8px rgba(8, 15, 22, 0.72),
+    inset 0 1px 0 rgba(237, 226, 203, 0.08);
+}
+
+.hearth-pill {
+  background: rgba(20, 35, 49, 0.68);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(237, 226, 203, 0.14);
+  transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hearth-pill:hover {
+  background: rgba(38, 60, 49, 0.76);
+  border-color: rgba(246, 163, 75, 0.36);
+}
+
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 3.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-slow {
+    animation: none !important;
+  }
+}

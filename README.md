@@ -1,0 +1,93 @@
+# Bình Nguyên Bán Muối — Our Little Campfire 🔥
+
+> **Một nơi để trở về.**  
+> *Dù ngoài kia có chuyện gì, ở đây vẫn có chỗ dành cho bạn.*
+
+**Bình Nguyên Bán Muối** là một không gian tụ họp 3D thời gian thực ấm cúng, được thiết kế riêng cho một nhóm 7 người bạn thân. Thay vì giao diện mạng xã hội hay bảng điều khiển thông thường, website mang cảm giác như một tựa game indie nhỏ yên bình vào ban đêm — nơi bảy chiếc ghế gỗ cố định luôn xoay quanh đống lửa ấm trước hiên nhà gỗ, chờ mọi người trở về trò chuyện.
+
+---
+
+## 1. Công nghệ sử dụng
+
+- **Frontend & 3D:** React 18, TypeScript (Strict), Vite 6, Three.js, React Three Fiber, `@react-three/drei`, `@react-three/postprocessing`
+- **Chuyển động & Giao diện:** Tailwind CSS, GSAP (`gsap`), Motion (`motion/react`), Lucide React
+- **Quản lý trạng thái:** Zustand
+- **Âm thanh:** Bộ tổng hợp âm thanh thủ tục Web Audio API (tiếng lửa trại tí tách, gió đồng cỏ, tiếng dế đêm, mưa rả rích và nhạc nền acoustic không lời — tự tạo 100%, không phụ thuộc tệp âm thanh ngoài)
+- **Backend & Thời gian thực:**
+  - **Chế độ Production:** Supabase PostgreSQL (kèm Row Level Security nghiêm ngặt), Supabase Realtime (Presence, Broadcast, Postgres Changes) và Supabase Edge Functions (`campfire-auth`, `campfire-api`).
+  - **Chế độ Demo Cục bộ (khi chưa cấu hình `.env` Supabase):** Máy chủ Node.js tích hợp trong Vite (`server/localDemoBackend.ts`) xử lý xác thực tên tiếng Việt phía server, quản lý phiên đăng nhập, lưu tin nhắn cục bộ và đồng bộ thời gian thực qua SSE giữa nhiều tab / nhiều trình duyệt trên cùng máy local (hiển thị nhãn rõ ràng **Chế độ Demo Cục bộ**).
+
+---
+
+## 2. Khởi chạy nhanh trên máy cục bộ
+
+```bash
+# 1. Cài đặt thư viện
+npm install
+
+# 2. Chạy môi trường phát triển (http://localhost:5173)
+npm run dev
+
+# 3. Kiểm tra kiểu TypeScript và đóng gói bản Production
+npm run build
+```
+
+---
+
+## 3. Cấu trúc thư mục
+
+```text
+├── server/
+│   └── localDemoBackend.ts         # Máy chủ xác thực & SSE thời gian thực cho Chế độ Demo Cục bộ
+├── src/
+│   ├── components/
+│   │   ├── auth/                   # Màn hình đăng nhập điện ảnh (LoginOverlay)
+│   │   ├── campfire/               # Đống lửa 3D sống động, tia lửa, than hồng & khói
+│   │   ├── characters/             # 7 ghế gỗ cố định & 7 nhân vật chibi 3D (hạt muối 🧂, chớp mắt, vẫy tay...)
+│   │   ├── chat/                   # Khung chat nhóm "Chuyện bên đống lửa" (Desktop & Mobile Bottom Sheet)
+│   │   ├── environment/            # Nhà gỗ biển hiệu tiếng Việt, đồng cỏ, rừng thông, đom đóm, trăng sao
+│   │   ├── three/                  # CameraRig (GSAP), PostProcessingEffects, WebGLFallback2D
+│   │   └── ui/                     # TopBar, BottomControls, SettingsModal, WelcomeAndToast
+│   ├── config/                     # Cấu hình góc máy, 4 mùa/thời tiết, biểu cảm, trạng thái & kho khóa AES-GCM
+│   ├── hooks/                      # Hooks đồng bộ thời gian thực, âm thanh Web Audio & kiểm tra WebGL
+│   ├── scenes/                     # CampfireScene (tổng hợp toàn bộ thế giới 3D)
+│   ├── services/                   # Kết nối Supabase, Auth, Chat API, Realtime & Audio Engine
+│   ├── stores/                     # Zustand stores (Auth, Campfire, Chat, UI)
+│   ├── types/                      # Định nghĩa kiểu TypeScript nghiêm ngặt
+│   └── utils/                      # Chuẩn hóa Unicode NFC, lọc XSS, giới hạn tốc độ (Rate Limit)
+└── supabase/
+    ├── functions/
+    │   ├── campfire-auth/index.ts  # Edge Function xác thực tên tiếng Việt NFC, PIN/Mã mời & cấp phiên
+    │   └── campfire-api/index.ts   # Edge Function gửi/thu hồi tin nhắn, đổi trạng thái, lưu cài đặt
+    └── migrations/
+        └── 20261211000001_init_campfire_schema.sql # Schema PostgreSQL, Seed 7 ghế & RLS
+```
+
+---
+
+## 4. Triển khai với Supabase (Đồng bộ đa thiết bị thực tế)
+
+1. Tạo một dự án Supabase mới và chạy tệp migration:
+   `supabase/migrations/20261211000001_init_campfire_schema.sql` trong SQL Editor hoặc qua `supabase db push`.
+2. Triển khai hai Supabase Edge Functions:
+   ```bash
+   supabase functions deploy campfire-auth --no-verify-jwt
+   supabase functions deploy campfire-api --no-verify-jwt
+   ```
+3. Sao chép `.env.example` thành `.env` và điền `VITE_SUPABASE_URL` cùng `VITE_SUPABASE_ANON_KEY` (tuyệt đối **không** đặt `SUPABASE_SERVICE_ROLE_KEY` ở phía frontend).
+
+> **Lưu ý trung thực về chế độ chạy:** Khi chưa cấu hình thông tin kết nối Supabase thực tế, ứng dụng chạy ở **Chế độ Demo Cục bộ** để kiểm thử giao diện 3D và nhiều cửa sổ trình duyệt trên cùng máy chủ dev. Đồng bộ nhiều thiết bị qua Internet chỉ hoạt động sau khi bạn kết nối dự án Supabase thật theo hướng dẫn trên.
+
+---
+
+## 5. Bảo mật & Giới hạn của đăng nhập bằng Họ và Tên
+
+- **Không lộ danh sách thành viên trên Frontend Bundle:** Danh sách 7 họ tên hợp lệ **không** được nhúng dạng văn bản thuần (plaintext) trong mã nguồn `src/` hay gói biên dịch `dist/`. Quá trình kiểm tra tên (sau khi chuẩn hóa Unicode `NFC`, cắt khoảng trắng thừa và đối chiếu chính xác dấu tiếng Việt) diễn ra trên máy chủ (`campfire-auth` Edge Function hoặc `localDemoBackend`).
+- **Bảo vệ dữ liệu & chống giả mạo danh tính:** Mọi bảng dữ liệu đều bật Row Level Security (RLS), chặn hoàn toàn truy vấn đọc công khai khi chưa có phiên hợp lệ, và luôn suy xuất `member_id` từ phiên làm việc đã xác thực phía server.
+- **Giới hạn của xác thực chỉ bằng Họ Tên & Nâng cấp cho Production:**
+  - *Giới hạn:* Họ và tên là một định danh (identifier), **không phải** thông tin xác thực bí mật (secret credential). Bất kỳ ai biết chính xác họ tên đầy đủ của một trong 7 thành viên đều có thể đăng nhập nếu chỉ dùng luồng nhập tên ở bản thử nghiệm.
+  - *Nâng cấp bảo mật Production có sẵn:* Bảng `public.members` và Edge Function `campfire-auth` đã hỗ trợ sẵn cột `pin_hash` và `invite_token_hash` (băm SHA-256). Khi triển khai công khai, đặt biến môi trường `CAMPFIRE_REQUIRE_PIN=true` trên Edge Function (và `VITE_REQUIRE_MEMBER_PIN=true` trên frontend) và cập nhật mã băm SHA-256 của mã PIN / mã mời riêng cho từng người trong bảng `members` để bảo vệ tuyệt đối mà không cần mở đăng ký tài khoản công khai.
+
+---
+
+*“Bảy con người. Một đống lửa. Vô vàn câu chuyện.”*
