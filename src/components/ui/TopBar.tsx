@@ -24,6 +24,7 @@ import { useCampfireStore } from '../../stores/useCampfireStore';
 import { useUIStore } from '../../stores/useUIStore';
 import { getInitials } from '../../utils/formatTime';
 import { selectCampfireMember } from '../../stores/useWalkStore';
+import { VoiceChat } from '../chat/VoiceChat';
 
 export function TopBar({ onOpenCards, onOpenWardrobe, onOpenGuide, onOpenShooting, onOpenBulletin }: {
   onOpenCards: () => void; onOpenWardrobe: () => void; onOpenGuide: () => void;
@@ -31,6 +32,7 @@ export function TopBar({ onOpenCards, onOpenWardrobe, onOpenGuide, onOpenShootin
 }) {
   const mode = useAuthStore((s) => s.mode);
   const currentMember = useAuthStore((s) => s.currentMember);
+  const sessionToken = useAuthStore((s) => s.sessionToken);
   const seats = useAuthStore((s) => s.seats);
   const logout = useAuthStore((s) => s.logout);
 
@@ -113,6 +115,7 @@ export function TopBar({ onOpenCards, onOpenWardrobe, onOpenGuide, onOpenShootin
         <button type="button" onClick={onOpenGuide} title="Hướng dẫn (H)" aria-label="Hướng dẫn" className="hearth-pill grid h-8 w-8 place-items-center rounded-full text-campfire-glow cursor-pointer">
           <CircleHelp className="w-4 h-4" aria-hidden="true" />
         </button>
+        <VoiceChat key={sessionToken} />
         {/* Online Member Counter + Expandable 7-Member Seat Roster */}
         <div className="relative">
           <button

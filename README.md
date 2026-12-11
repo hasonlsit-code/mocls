@@ -78,6 +78,12 @@ npm run build
 
 > **Lưu ý trung thực về chế độ chạy:** Khi chưa cấu hình thông tin kết nối Supabase thực tế, ứng dụng chạy ở **Chế độ Demo Cục bộ** để kiểm thử giao diện 3D và nhiều cửa sổ trình duyệt trên cùng máy chủ dev. Đồng bộ nhiều thiết bị qua Internet chỉ hoạt động sau khi bạn kết nối dự án Supabase thật theo hướng dẫn trên.
 
+### Phòng thoại
+
+Sau khi đăng nhập, bấm **Thoại** để vào nghe. Bấm **Bật mic** và cấp quyền cho trình duyệt để nói. **Tắt mic** giúp bạn tiếp tục nghe với mic đã tắt. **Rời phòng** ngắt kết nối thoại. Mở trang qua HTTPS hoặc `localhost` để dùng mic. [Quyền truy cập mic trên trình duyệt](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia).
+
+Bản Vercel dùng phiên đăng nhập hiện có để cấp thông tin kết nối Supabase Realtime cho phòng thoại. Để hỗ trợ các mạng chặn kết nối trực tiếp, đặt `CAMPFIRE_TURN_URLS` và `CAMPFIRE_TURN_SECRET` trên Vercel với máy chủ TURN hỗ trợ thông tin đăng nhập tạm thời. [Cấu hình TURN với coturn](https://github.com/coturn/coturn/wiki/turnserver).
+
 ---
 
 ## 5. Bảo mật & Giới hạn của đăng nhập bằng Họ và Tên

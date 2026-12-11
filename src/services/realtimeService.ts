@@ -2,6 +2,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { UI_STRINGS } from '../config/constants';
 import { isWalkPose, type WalkPose } from '../config/world';
 import type { BackendMode, ChatMessage, Member, PresenceRecord, ReactionType } from '../types';
+import { readVoiceSignal, type VoiceSignal } from '../types/voice';
 import { getSupabaseClient } from './supabaseClient';
 
 export interface RealtimeCallbacks {
@@ -30,6 +31,13 @@ const TAB_ID =
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `tab_${Math.random().toString(36).slice(2)}`;
+
+const localVoiceListeners = new Set<(signal: VoiceSignal) => void>();
+
+export function listenForLocalVoiceSignals(listener: (signal: VoiceSignal) => void) {
+  localVoiceListeners.add(listener);
+  return () => { localVoiceListeners.delete(listener); };
+}
 
 export function connectCampfireRealtime(params: {
   mode: BackendMode;
@@ -329,6 +337,16 @@ export function connectCampfireRealtime(params: {
         }
       });
       es.addEventListener('avatar_changed', callbacks.onAvatarChanged);
+
+      es.addEventListener('voice_signal', (ev) => {
+        if (!localVoiceListeners.size) return;
+        try {
+          const signal = readVoiceSignal(JSON.parse((ev as MessageEvent).data));
+          if (signal) for (const listener of localVoiceListeners) listener(signal);
+        } catch {
+          // Ignore malformed payloads.
+        }
+      });
 
       es.addEventListener('reaction_new', (ev) => {
         try {

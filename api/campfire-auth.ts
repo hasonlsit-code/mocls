@@ -1,7 +1,7 @@
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { DUPLICATE_SESSION_MESSAGE, SESSION_IDLE_MILLISECONDS } from '../src/config/sessionPolicy.js';
 import { normalizeVietnameseFullName } from '../src/utils/nameValidation.js';
-import { getAdminClient, hashSessionToken } from '../server/supabaseSession.js';
+import { findSessionMember, getAdminClient, hashSessionToken } from '../server/supabaseSession.js';
 
 const columns = 'id,full_name,seat_index,avatar_color,avatar_config,status,created_at';
 const loginFailed = 'Hình như bạn đi lạc rồi. Bình nguyên này chỉ dành cho người nhà.';
@@ -19,6 +19,20 @@ function canTryLogin(request: Request) {
   if (!entry || entry.ends < now) { rounds.set(ip, { count: 1, ends: now + 60_000 }); return true; }
   entry.count += 1;
   return entry.count <= 12;
+}
+
+function voiceRoom(memberId: string) {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SECRET_KEY ?? '';
+  // Keep voice discovery off the public campfire topic. Only validated sessions receive this topic.
+  const topic = `campfire-voice-${createHmac('sha256', key).update('campfire-voice-room-v1').digest('hex')}`;
+  const urls = process.env.CAMPFIRE_TURN_URLS?.split(',').map((url) => url.trim()).filter(Boolean);
+  const secret = process.env.CAMPFIRE_TURN_SECRET;
+  const iceServers: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
+  if (urls?.length && secret) {
+    const username = `${Math.floor(Date.now() / 1000) + 24 * 60 * 60}:${memberId}`;
+    iceServers.push({ urls, username, credential: createHmac('sha1', secret).update(username).digest('base64') });
+  }
+  return { topic, iceServers };
 }
 
 export default {
@@ -57,9 +71,15 @@ export default {
         return reply({ authenticated: true, sessionToken, expiresAt, member, seats, settings });
       }
 
-      if (action !== 'verify' && action !== 'heartbeat' && action !== 'logout') return reply({ error: 'Thao tác không hợp lệ.' }, 400);
+      if (action !== 'verify' && action !== 'heartbeat' && action !== 'logout' && action !== 'voice') {
+        return reply({ error: 'Thao tác không hợp lệ.' }, 400);
+      }
       const token = request.headers.get('x-campfire-session') ?? '';
       if (!/^[a-f0-9]{64}$/.test(token)) return reply({ authenticated: false }, 401);
+      if (action === 'voice') {
+        const memberId = await findSessionMember(admin, token);
+        return memberId ? reply(voiceRoom(memberId)) : reply({ authenticated: false }, 401);
+      }
       const hash = hashSessionToken(token);
       if (action === 'logout') {
         const { error } = await admin.from('member_sessions').delete().eq('token_hash', hash);

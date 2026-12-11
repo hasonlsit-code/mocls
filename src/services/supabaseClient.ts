@@ -18,13 +18,9 @@ export const isSupabaseConfigured = Boolean(
 let cachedClient: SupabaseClient | null = null;
 let cachedToken = '';
 
-export function getSupabaseClient(sessionToken = ''): SupabaseClient | null {
+export function createCampfireSupabaseClient(sessionToken: string): SupabaseClient | null {
   if (!isSupabaseConfigured) {
     return null;
-  }
-
-  if (cachedClient && cachedToken === sessionToken) {
-    return cachedClient;
   }
 
   const headers: Record<string, string> = {};
@@ -32,8 +28,7 @@ export function getSupabaseClient(sessionToken = ''): SupabaseClient | null {
     headers['x-campfire-session'] = sessionToken;
   }
 
-  cachedToken = sessionToken;
-  cachedClient = createClient(supabaseUrl, supabaseAnonKey, {
+  return createClient(supabaseUrl, supabaseAnonKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -47,6 +42,11 @@ export function getSupabaseClient(sessionToken = ''): SupabaseClient | null {
       },
     },
   });
+}
 
+export function getSupabaseClient(sessionToken = ''): SupabaseClient | null {
+  if (cachedClient && cachedToken === sessionToken) return cachedClient;
+  cachedToken = sessionToken;
+  cachedClient = createCampfireSupabaseClient(sessionToken);
   return cachedClient;
 }

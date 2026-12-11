@@ -7,6 +7,7 @@ import { normalizeVietnameseFullName } from '../src/utils/nameValidation';
 import { isWalkPose } from '../src/config/world';
 import { parseAvatarStyle } from '../src/config/avatarStyles';
 import type { AvatarConfig, MemberSettings } from '../src/types';
+import { readVoiceSignal } from '../src/types/voice';
 import { actOnCardRoom, createLocalCardRoomStore } from './campfireCardRoom';
 import { GameError } from './campfireCardRules';
 import { DUPLICATE_SESSION_MESSAGE, SESSION_IDLE_MILLISECONDS } from '../src/config/sessionPolicy';
@@ -595,6 +596,18 @@ export function campfireLocalBackendPlugin(): Plugin {
       const authMember = resolveSessionMember(headerToken);
       if (!authMember) {
         sendJson(res, 401, { error: 'Bạn cần đăng nhập để trò chuyện bên đống lửa.' });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/local-campfire/voice') {
+        const body = await readJsonBody(req);
+        const signal = readVoiceSignal({ ...body, memberId: authMember.id });
+        if (!signal) {
+          sendJson(res, 400, { error: 'Tín hiệu thoại không hợp lệ.' });
+          return;
+        }
+        broadcastEvent('voice_signal', signal);
+        sendJson(res, 200, { ok: true });
         return;
       }
 
