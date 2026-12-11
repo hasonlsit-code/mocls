@@ -35,6 +35,7 @@ export function ShortcutGuide({ onClose }: { onClose: () => void }) {
           <h3 className="flex items-center gap-2 font-semibold"><MapPin size={17} className="text-campfire" aria-hidden="true" /> Khám phá bản đồ</h3>
           <p className="text-sm text-ivory/85">Bấm ghế có tên bạn để ngồi lại. Bảng tin nằm bên trái hiên nhà gỗ. Sân bắn súng nằm bên phải lối vào khi bạn nhìn về phía nhà.</p>
           <p className="text-sm text-ivory/85">Theo lối đá về phía trái đống lửa để đến quầy trà và cối xay gió. Cầu gỗ và chòi ngắm thác nằm bên hồ cá.</p>
+          <p className="text-sm text-ivory/85">Xe đỗ gần cổng. Dùng W/S để tiến hoặc lùi và A/D để rẽ. Khi xuống, xe quay về bãi đỗ. Xích đu nằm cạnh quầy trà.</p>
           <p className="text-sm text-ivory/75">Ở góc rộng, cuộn chuột để thu phóng và giữ chuột phải rồi kéo để dời góc máy. Trên điện thoại, chạm hai ngón để đổi góc, chụm hoặc mở để thu phóng và chạm đúp để nhảy.</p>
         </section>
       </div>

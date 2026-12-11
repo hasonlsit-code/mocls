@@ -20,6 +20,7 @@ export function CampfireExpressions({ onReaction, onResetCamera }: {
   onResetCamera: () => void;
 }) {
   const standing = useWalkStore((state) => state.localPose !== null);
+  const riding = useWalkStore((state) => Boolean(state.localPose?.ride));
   const moving = useWalkStore((state) => state.localPose?.moving ?? false);
   const airborne = useWalkStore((state) => (state.localPose?.height ?? 0) > 0);
   const gesture = useWalkStore((state) => state.localPose?.gesture?.type);
@@ -40,6 +41,7 @@ export function CampfireExpressions({ onReaction, onResetCamera }: {
     return () => window.removeEventListener('pointerdown', dismiss);
   }, [open]);
 
+  if (riding) return null;
   if (standing) return <div className="standing-actions" data-chat-open={chatOpen || undefined} role="group" aria-label="Động tác khi đứng">
     {standingButtons.map(({ type, label, Icon }) => <button
       key={type}

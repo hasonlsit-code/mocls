@@ -11,6 +11,7 @@ import { readVoiceSignal } from '../src/types/voice';
 import { actOnCardRoom, createLocalCardRoomStore } from './campfireCardRoom';
 import { GameError } from './campfireCardRules';
 import { actOnSpyRoom, createLocalSpyRoomStore, SpyGameError } from './campfireSpyRoom';
+import { actOnRide, createLocalRideStore, RideError } from './campfireRides';
 import { DUPLICATE_SESSION_MESSAGE, SESSION_IDLE_MILLISECONDS } from '../src/config/sessionPolicy';
 import { shootingAction, ShootingError, type RoundEntry, type ScoreEntry } from './shootingRound';
 import { settingsPatch } from './memberSettings';
@@ -208,6 +209,7 @@ export function campfireLocalBackendPlugin(): Plugin {
   const dbPath = path.resolve(process.cwd(), '.local-campfire-store.json');
   const cardRoom = createLocalCardRoomStore();
   const spyRoom = createLocalSpyRoomStore();
+  const rides = createLocalRideStore();
   const shootingRounds = new Map<string, RoundEntry>();
 
   const members: ServerMemberRecord[] = AUTHORIZED_MEMBERS_SEED.map((m) => ({
@@ -674,6 +676,16 @@ export function campfireLocalBackendPlugin(): Plugin {
           sendJson(res, 200, await actOnSpyRoom(spyRoom, authMember.id, body));
         } catch (error) {
           if (!(error instanceof SpyGameError)) throw error;
+          sendJson(res, error.status, { error: error.message });
+        }
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/local-campfire/rides') {
+        try {
+          sendJson(res, 200, await actOnRide(rides, authMember.id, body));
+        } catch (error) {
+          if (!(error instanceof RideError)) throw error;
           sendJson(res, error.status, { error: error.message });
         }
         return;

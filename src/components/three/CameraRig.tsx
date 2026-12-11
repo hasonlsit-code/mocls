@@ -16,8 +16,8 @@ import {
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useCampfireStore } from '../../stores/useCampfireStore';
 import { useUIStore } from '../../stores/useUIStore';
-import { getWalkingHeight, stepJump, stepWalk, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
-import { requestWalkJump, toggleWalkView, touchWalkDirections, useWalkStore, walkFrame, type WalkDirection } from '../../stores/useWalkStore';
+import { getWalkingHeight, stepCar, stepJump, stepWalk, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
+import { checkRideExpiry, requestWalkJump, toggleWalkView, touchWalkDirections, useWalkStore, walkFrame, type WalkDirection } from '../../stores/useWalkStore';
 import { bindCharacterCamera } from './characterCameraInput';
 
 const WALK_KEYS: Record<string, WalkDirection> = {
@@ -43,6 +43,7 @@ export function CameraRig() {
   const lastWalkPublish = useRef(0);
   const walkKeys = useRef(new Set<string>());
   const jumpVelocity = useRef(0);
+  const swing = useRef({ time: 0, amplitude: 0 });
   const wideDistance = useRef(7.4);
   const widePan = useRef(new THREE.Vector2());
 
@@ -74,23 +75,24 @@ export function CameraRig() {
 
   const applyWalkLook = (pose: WalkPose) => {
     const ground = getWalkingHeight(pose.x, pose.z) + (pose.height ?? 0);
-    const view = useWalkStore.getState().view;
+    const view = pose.ride ? 'third' : useWalkStore.getState().view;
     if (view === 'first') {
       camera.position.set(pose.x, ground + WALK_EYE_HEIGHT, pose.z);
       applySeatLook();
       return;
     }
 
-    const { yaw, pitch } = seatAngles.current;
+    const yaw = pose.ride ? pose.yaw : seatAngles.current.yaw;
+    const pitch = pose.ride ? -0.06 : seatAngles.current.pitch;
     const wide = view === 'wide';
     const aimX = pose.x + (wide ? widePan.current.x : 0);
     const aimZ = pose.z + (wide ? widePan.current.y : 0);
-    const aimY = ground + 1.02;
+    const aimY = ground + (pose.ride?.kind === 'car' ? 0.94 : 1.02);
     const rise = THREE.MathUtils.clamp((wide ? 0.50 : 0.29) - pitch, -0.06, wide ? 1.32 : 1.04);
     const backX = -Math.sin(yaw) * Math.cos(rise);
     const backZ = -Math.cos(yaw) * Math.cos(rise);
     const up = Math.sin(rise);
-    let distance = wide ? wideDistance.current : 3.4;
+    let distance = wide ? wideDistance.current : pose.ride ? 4.45 : 3.4;
     for (let sample = 0.40; sample < distance; sample += 0.25) {
       const x = aimX + backX * sample;
       const z = aimZ + backZ * sample;
@@ -431,24 +433,42 @@ export function CameraRig() {
     }
 
     if (isWalking && walkPose.current && useWalkStore.getState().localPose) {
+      checkRideExpiry();
       const directions = new Set(touchWalkDirections.values());
       for (const code of walkKeys.current) directions.add(WALK_KEYS[code]);
       const blocked = (directions.size > 0 || walkFrame.jumpQueued) && walkInputBlocked();
       if (blocked) directions.clear();
       const forward = Number(directions.has('forward')) - Number(directions.has('back'));
       const right = Number(directions.has('right')) - Number(directions.has('left'));
-      const previous = walkPose.current;
+      const previous = walkFrame.pose ?? walkPose.current;
       const now = performance.now();
       const timeStep = Math.min(delta, 0.05);
-      const pose = stepWalk(previous, seatAngles.current.yaw, forward, right, timeStep * 3.2);
-      if (useWalkStore.getState().view === 'wide') {
-        pose.yaw = pose.moving ? Math.atan2(pose.x - previous.x, pose.z - previous.z) : previous.yaw;
+      const activeRide = previous.ride;
+      if (activeRide?.kind !== walkPose.current.ride?.kind) {
+        seatAngles.current.yaw = previous.yaw;
+        jumpVelocity.current = 0;
+        swing.current = { time: 0, amplitude: 0 };
       }
-      const jump = stepJump(previous.height ?? 0, jumpVelocity.current, timeStep, walkFrame.jumpQueued && !blocked);
-      jumpVelocity.current = jump.velocity;
-      pose.height = jump.height;
-      if (forward || right || jump.height > 0) walkFrame.gestureUntil = 0;
-      pose.gesture = now < walkFrame.gestureUntil ? walkFrame.pose?.gesture : undefined;
+      let pose: WalkPose;
+      if (activeRide?.kind === 'car') {
+        pose = stepCar({ ...previous, ride: activeRide }, forward, right, timeStep);
+      } else if (activeRide?.kind === 'swing') {
+        const motion = swing.current;
+        motion.time += timeStep * 2.38;
+        const pumping = !blocked && (useWalkStore.getState().swingPush || forward !== 0);
+        motion.amplitude = THREE.MathUtils.damp(motion.amplitude, pumping ? (reducedMotion ? 0.23 : 0.4) : reducedMotion ? 0 : 0.115, 4.8, delta);
+        pose = { ...previous, ride: { kind: 'swing', angle: Math.sin(motion.time) * motion.amplitude } };
+      } else {
+        pose = stepWalk(previous, seatAngles.current.yaw, forward, right, timeStep * 3.2);
+        if (useWalkStore.getState().view === 'wide') {
+          pose.yaw = pose.moving ? Math.atan2(pose.x - previous.x, pose.z - previous.z) : previous.yaw;
+        }
+        const jump = stepJump(previous.height ?? 0, jumpVelocity.current, timeStep, walkFrame.jumpQueued && !blocked);
+        jumpVelocity.current = jump.velocity;
+        pose.height = jump.height;
+        if (forward || right || jump.height > 0) walkFrame.gestureUntil = 0;
+        pose.gesture = now < walkFrame.gestureUntil ? walkFrame.pose?.gesture : undefined;
+      }
       walkFrame.jumpQueued = false;
       walkFrame.pose = pose;
       walkPose.current = pose;
@@ -456,9 +476,12 @@ export function CameraRig() {
 
       const published = useWalkStore.getState().localPose;
       const gestureChanged = pose.gesture?.id !== published?.gesture?.id;
+      const rideChanged = published?.ride?.kind !== pose.ride?.kind ||
+        (pose.ride?.kind === 'car' && published?.ride?.kind === 'car' && (pose.ride.speed !== published.ride.speed || pose.ride.steer !== published.ride.steer)) ||
+        (pose.ride?.kind === 'swing' && published?.ride?.kind === 'swing' && Math.abs(pose.ride.angle - published.ride.angle) > 0.012);
       if (published && (gestureChanged || now - lastWalkPublish.current >= 130) && (
         pose.x !== published.x || pose.z !== published.z || pose.yaw !== published.yaw || pose.moving !== published.moving ||
-        pose.height !== (published.height ?? 0) || gestureChanged
+        (pose.height ?? 0) !== (published.height ?? 0) || gestureChanged || rideChanged
       )) {
         lastWalkPublish.current = now;
         useWalkStore.setState({ localPose: pose });

@@ -7,6 +7,7 @@ import { STANDING_GESTURES } from '../../config/standingGestures';
 import { walkFrame } from '../../stores/useWalkStore';
 import type { ActiveReaction, ActiveSpeechBubble, GraphicsQuality, Member } from '../../types';
 import { StylizedChibiCharacter } from './StylizedChibiCharacter';
+import { Roadster, SwingSeat } from '../environment/MapRides';
 
 interface WalkingMemberProps {
   member: Member;
@@ -27,7 +28,8 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
   const initialRotation = useRef<[number, number, number]>([0, initial.yaw, 0]).current;
   const visibleHeight = useRef(initial.height ?? 0);
   const airborne = (pose.height ?? 0) > 0.08;
-  const actionLabel = airborne ? 'Nhảy' : pose.gesture ? STANDING_GESTURES[pose.gesture.type].label : null;
+  const ride = pose.ride;
+  const actionLabel = ride ? (ride.kind === 'car' ? 'Đang lái xe' : 'Đang ngồi xích đu') : airborne ? 'Nhảy' : pose.gesture ? STANDING_GESTURES[pose.gesture.type].label : null;
 
   useFrame((_, delta) => {
     const group = root.current;
@@ -46,13 +48,7 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
     group.rotation.y += turn * (1 - Math.exp(-16 * delta));
   });
 
-  return (
-    <group ref={root} position={initialPosition} rotation={initialRotation} onClick={(event) => {
-      if (event.delta > 4) return;
-      event.stopPropagation();
-      onSelect();
-    }}>
-      <StylizedChibiCharacter
+  const avatar = <StylizedChibiCharacter
         member={member}
         seatAngle={0}
         targetLookAngle={null}
@@ -61,11 +57,23 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
         latestReaction={reaction}
         quality={quality}
         reducedMotion={reducedMotion}
-        standing
-        moving={pose.moving && !airborne}
+        standing={!ride}
+        driving={ride?.kind === 'car'}
+        moving={!ride && pose.moving && !airborne}
         airborne={airborne}
         gesture={pose.gesture}
-      />
+      />;
+  return (
+    <group ref={root} position={initialPosition} rotation={initialRotation} onClick={(event) => {
+      if (event.delta > 4) return;
+      event.stopPropagation();
+      onSelect();
+    }}>
+      {ride?.kind === 'car' ? <Roadster quality={quality} local={local} speed={ride.speed} steer={ride.steer}>
+        <group position={[0.225, 0.183, -0.105]}>{avatar}</group>
+      </Roadster> : ride?.kind === 'swing' ? <SwingSeat quality={quality} local={local} angle={ride.angle}>
+        <group position={[0, -0.447, -0.052]}>{avatar}</group>
+      </SwingSeat> : avatar}
       {!local && actionLabel && <Html position={[0, 2.16, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
         <span className="whitespace-nowrap rounded-full border border-campfire/60 bg-[#192c28] px-2.5 py-1 text-xs font-semibold text-campfire-glow shadow-hearth">{actionLabel}</span>
       </Html>}

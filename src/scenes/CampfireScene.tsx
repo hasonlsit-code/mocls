@@ -10,6 +10,7 @@ import { CabinBulletinBoard } from '../components/environment/CabinBulletinBoard
 import { ShootingRange } from '../components/environment/ShootingRange';
 import { ClearingDetails } from '../components/environment/ClearingDetails';
 import { CampfireLandmarks } from '../components/environment/CampfireLandmarks';
+import { RideLandmarks } from '../components/environment/MapRides';
 import { Landscape } from '../components/environment/Landscape';
 import { MeadowDetails } from '../components/environment/MeadowDetails';
 import { MeadowWildlife } from '../components/environment/MeadowWildlife';
@@ -36,6 +37,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
   const currentMember = useAuthStore((s) => s.currentMember);
   const cameraPreset = useUIStore((s) => s.cameraPreset);
   const walking = useWalkStore((s) => s.localPose !== null);
+  const riding = useWalkStore((s) => Boolean(s.localPose?.ride));
   const walkView = useWalkStore((s) => s.view);
   const peerWalkers = useWalkStore((s) => s.peers);
   const firstPerson = phase === 'ready' && Boolean(currentMember) && (walking ? walkView === 'first' : cameraPreset === 'my_seat');
@@ -126,6 +128,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
       <ShootingRange quality={quality} active={phase === 'ready'} onOpen={onOpenShooting} />
       <ClearingDetails quality={quality} />
       <CampfireLandmarks preset={preset} quality={quality} reducedMotion={reducedMotion} />
+      <RideLandmarks quality={quality} snow={preset.snowDepth > 0} />
       <MeadowDetails quality={quality} weather={preset.weather} />
       <MeadowWildlife quality={quality} weather={preset.weather} reducedMotion={reducedMotion} />
 
@@ -169,7 +172,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
             seatTransform={seatTransform}
             member={seatMember}
             isCurrentUser={isCurrentUser}
-            canSit={walking && isCurrentUser}
+            canSit={walking && !riding && isCurrentUser}
             hideAvatarInView={(isCurrentUser && (firstPerson || walking)) || Boolean(walkingPose)}
             isOnline={isOnline}
             isFocused={Boolean(seatMember && focusedMemberId === seatMember.id)}
@@ -182,7 +185,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
             quality={quality}
             reducedMotion={reducedMotion}
             onSelectMember={(m) => {
-              if (walking && isCurrentUser) returnToSeat();
+              if (walking && !riding && isCurrentUser) returnToSeat();
               selectCampfireMember(m.id);
             }}
           />

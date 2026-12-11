@@ -1,3 +1,5 @@
+import { MAP_RIDES } from './mapRides';
+
 type MapPoint = readonly [x: number, z: number];
 
 export const LANDMARKS = {
@@ -17,6 +19,8 @@ export const LANDMARK_PATHS = [
   [[-4.42, 5.98], [-5.2, 3.72], [-7.84, 1.69], [-9.33, 0.24], [-9.67, -2.24], [-9.22, -4.63], [-9.52, -5.31]],
   [[3.24, 0.75], [4.92, 0.96], [6.56, 1.12], [8.03, 0.87], [9.18, 0.63], [10.1, 0.17], [10.35, -0.94]],
   [[9.18, 0.63], [10.7, 1.78], [12.1, 2.19], [12.71, 1.5]],
+  [[-4.42, 5.98], [-4.92, 6.76], [-4.74, 7.68]],
+  [[3.15, 11.65], [4.19, 12.42], [5.54, 13.32]],
 ] as const satisfies readonly (readonly MapPoint[])[];
 
 export const LANDMARK_SIGNS = [
@@ -75,6 +79,7 @@ function distanceToSegment(x: number, z: number, a: MapPoint, b: MapPoint) {
 
 export function nearLandmark(x: number, z: number, buffer: number, pathHalfWidth: number) {
   return Object.values(LANDMARKS).some((spot) => Math.hypot(x - spot.x, z - spot.z) < spot.clearing + buffer) ||
+    Object.values(MAP_RIDES).some((spot) => Math.hypot(x - spot.x, z - spot.z) < 2.18 + buffer) ||
     isPierDeck(x, z, buffer) ||
     LANDMARK_PATHS.some((path) => path.some((point, index) => index > 0 && distanceToSegment(x, z, path[index - 1], point) < pathHalfWidth));
 }

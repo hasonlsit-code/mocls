@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Footprints } from 'lucide-react';
-import { standUp, touchWalkDirections, useWalkStore, type WalkDirection } from '../../stores/useWalkStore';
+import { Armchair, CarFront, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Footprints } from 'lucide-react';
+import { MAP_RIDES } from '../../config/mapRides';
+import { interactWithRide, nearbyRide, standUp, toggleSwingPush, touchWalkDirections, useWalkStore, type WalkDirection } from '../../stores/useWalkStore';
 
 const DIRECTIONS = [
   { id: 'forward', label: 'Đi tới', Icon: ChevronUp, cell: 'col-start-2 row-start-1' },
@@ -9,8 +10,38 @@ const DIRECTIONS = [
   { id: 'right', label: 'Đi sang phải', Icon: ChevronRight, cell: 'col-start-3 row-start-2' },
 ] satisfies Array<{ id: WalkDirection; label: string; Icon: typeof ChevronUp; cell: string }>;
 
+const CAR_LABELS = { forward: 'Tiến xe', back: 'Lùi xe', left: 'Rẽ trái', right: 'Rẽ phải' };
+
+function RideControls() {
+  const ride = useWalkStore((state) => state.localPose?.ride?.kind);
+  const nearby = useWalkStore((state) => nearbyRide(state.localPose));
+  const pending = useWalkStore((state) => state.ridePending);
+  const pumping = useWalkStore((state) => state.swingPush);
+  const occupied = useWalkStore((state) => nearby !== null && Object.values(state.peers).some((peer) => peer.pose.ride?.kind === nearby));
+  const kind = ride ?? nearby;
+  if (!kind) return null;
+  const Icon = kind === 'car' ? CarFront : Armchair;
+  const text = pending ? 'Đang giữ chỗ…' : occupied ? 'Đang có người dùng' : ride ? MAP_RIDES[kind].exit : MAP_RIDES[kind].label;
+  return (
+    <div className={`fixed right-3 z-20 flex max-w-[calc(100vw-9rem)] flex-wrap items-center justify-end gap-1.5 md:right-auto md:left-[10.85rem] md:max-w-none ${ride ? 'bottom-[3.6rem] md:bottom-[5.15rem] xl:bottom-[4.25rem]' : 'bottom-[7.1rem] md:bottom-[8rem] xl:bottom-[4.2rem]'}`}>
+      {ride === 'car' && <span className="hearth-pill hidden rounded-full px-3 py-2 text-[11px] text-ivory/80 [@media(pointer:fine)]:inline">W/S tiến lùi · A/D rẽ</span>}
+      {ride === 'swing' && <button type="button" aria-pressed={pumping} onClick={toggleSwingPush} className="hearth-pill min-h-10 rounded-full px-3 text-xs font-semibold text-ivory aria-pressed:border-campfire aria-pressed:text-campfire-glow">
+        Đung đưa
+      </button>}
+      <button type="button" disabled={pending || occupied} aria-label={text} onClick={(event) => {
+        if (event.detail > 0) event.currentTarget.blur();
+        interactWithRide();
+      }} className="hearth-pill flex min-h-10 items-center gap-2 rounded-full border-campfire/45 px-3 text-xs font-semibold text-ivory disabled:opacity-60">
+        <Icon size={16} className="text-campfire" aria-hidden="true" /> {text}
+        {!pending && !occupied && <kbd className="rounded border border-ivory/20 px-1 text-[10px] text-ivory/75 [@media(pointer:coarse)]:hidden" aria-hidden="true">E</kbd>}
+      </button>
+    </div>
+  );
+}
+
 export function WalkControls() {
   const walking = useWalkStore((s) => s.localPose !== null);
+  const ride = useWalkStore((s) => s.localPose?.ride?.kind);
 
   useEffect(() => () => { touchWalkDirections.clear(); }, []);
 
@@ -31,12 +62,13 @@ export function WalkControls() {
   );
 
   return (
-    <div className="fixed left-3 bottom-[9.85rem] md:bottom-[7.7rem] xl:left-5 xl:bottom-[4.1rem] z-20 grid grid-cols-3 gap-1 touch-none [@media(pointer:fine)]:hidden" role="group" aria-label="Điều khiển di chuyển">
+    <>
+    {ride !== 'swing' && <div className="fixed left-3 bottom-[9.85rem] md:bottom-[7.7rem] xl:left-5 xl:bottom-[4.1rem] z-20 grid grid-cols-3 gap-1 touch-none [@media(pointer:fine)]:hidden" role="group" aria-label={ride === 'car' ? 'Điều khiển xe' : 'Điều khiển di chuyển'}>
       {DIRECTIONS.map(({ id, label, Icon, cell }) => (
         <button
           key={id}
           type="button"
-          aria-label={label}
+          aria-label={ride === 'car' ? CAR_LABELS[id] : label}
           className={`hearth-pill grid h-11 w-11 place-items-center rounded-xl text-ivory active:text-campfire ${cell}`}
           onPointerDown={(event) => {
             if (event.button !== 0) return;
@@ -51,6 +83,8 @@ export function WalkControls() {
           <Icon size={22} aria-hidden="true" />
         </button>
       ))}
-    </div>
+    </div>}
+    <RideControls />
+    </>
   );
 }

@@ -22,6 +22,7 @@ interface StylizedChibiCharacterProps {
   moving?: boolean;
   airborne?: boolean;
   gesture?: StandingGesture;
+  driving?: boolean;
 }
 
 export function StylizedChibiCharacter({
@@ -37,6 +38,7 @@ export function StylizedChibiCharacter({
   moving = false,
   airborne = false,
   gesture,
+  driving = false,
 }: StylizedChibiCharacterProps) {
   const rootRef = useRef<THREE.Group>(null);
   const torsoRef = useRef<THREE.Group>(null);
@@ -68,7 +70,7 @@ export function StylizedChibiCharacter({
   const scarfColor = member.avatar_config?.scarfColor || '#EDE2CB';
   const accessory = member.avatar_config?.accessory || 'scarf';
   const skinColor = member.avatar_config?.skinColor || '#F2CEB3';
-  const activity = standing ? 'chill' : getMemberActivity(member.status);
+  const activity = standing || driving ? 'chill' : getMemberActivity(member.status);
   const isCrying = activity === 'sad' || activity === 'heartbroken';
 
   // Stylized salt crystal particles for the signature 🧂 "Rắc muối" reaction
@@ -321,7 +323,13 @@ export function StylizedChibiCharacter({
         rightRotZ = 0.18;
       }
 
-      if (airborne) {
+      if (driving) {
+        leftRotX = -1.02;
+        rightRotX = -1.02;
+        leftRotZ = 0.22;
+        rightRotZ = -0.22;
+        leftBend = rightBend = -0.34;
+      } else if (airborne) {
         leftRotX = -1.32;
         rightRotX = -1.12;
         leftRotZ = -0.39;

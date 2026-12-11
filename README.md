@@ -90,6 +90,12 @@ Bấm **Gián điệp** hoặc phím **I** sau khi đăng nhập. Bàn dành cho
 
 Với dự án Supabase mới, chạy `server/migrations/004_spy_room.sql` trong SQL Editor hoặc chạy `node scripts/migrate-campfire.mjs spy` với `POSTGRES_URL` trên máy chủ.
 
+### Xe mui trần và xích đu
+
+Đến gần bãi xe ở cổng hoặc xích đu cạnh quầy trà, rồi bấm nút hiện trên màn hình hoặc phím **E**. Lái xe bằng **WASD**, phím mũi tên hoặc nút điều hướng trên màn hình cảm ứng. Khi ngồi xích đu, bấm **Đung đưa** để lấy đà. Mỗi chỗ có một người sử dụng tại một thời điểm và xe tự về bãi khi người lái xuống.
+
+Để dùng trên Vercel với Supabase mới, chạy `server/migrations/005_ride_leases.sql` hoặc chạy `node scripts/migrate-campfire.mjs rides` với `POSTGRES_URL`.
+
 ---
 
 ## 5. Bảo mật & Giới hạn của đăng nhập bằng Họ và Tên

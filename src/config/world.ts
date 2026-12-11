@@ -1,6 +1,7 @@
 import { ALL_SEAT_TRANSFORMS, getSeatTransform } from './constants';
 import { isStandingGesture, type StandingGesture } from './standingGestures';
 import { LANDMARKS, POND_PIER, hitsLandmark, isPavilionDeck, isPierDeck, walkablePier } from './mapLandmarks';
+import { CAR_SPEED, MAP_RIDES, SWING, type MapRide } from './mapRides';
 
 export const POND = { x: 10.4, z: -4.9, radiusX: 3.55, radiusZ: 3.05, waterY: 0.04 };
 export const BULLETIN_BOARD = { x: -5.30, z: -4.45, yaw: 0.34, width: 3.32 };
@@ -17,6 +18,7 @@ export interface WalkPose {
   moving: boolean;
   height?: number;
   gesture?: StandingGesture;
+  ride?: MapRide;
 }
 
 export function stepJump(height: number, velocity: number, delta: number, jump: boolean) {
@@ -86,6 +88,19 @@ export function canWalkAt(x: number, z: number): boolean {
   if (Math.abs(x) < 3.5 && z > -9.75 && z < -3.4) return false;
   if (withinBulletinBoard(x, z)) return false;
   if (hitsLandmark(x, z)) return false;
+  const swing = MAP_RIDES.swing;
+  const swingX = x - swing.x;
+  const swingZ = z - swing.z;
+  const swingSide = swingX * Math.cos(swing.yaw) - swingZ * Math.sin(swing.yaw);
+  const swingDepth = swingX * Math.sin(swing.yaw) + swingZ * Math.cos(swing.yaw);
+  if (Math.abs(Math.abs(swingSide) - 1.22) < 0.21 && Math.abs(Math.abs(swingDepth) - 0.72) < 0.22) return false;
+  const garage = MAP_RIDES.car;
+  const garageX = x - garage.x;
+  const garageZ = z - garage.z;
+  const garageSide = garageX * Math.cos(garage.yaw) - garageZ * Math.sin(garage.yaw);
+  const garageDepth = garageX * Math.sin(garage.yaw) + garageZ * Math.cos(garage.yaw);
+  if (Math.abs(garageSide) < 1.41 && Math.abs(garageDepth + 2.8) < 0.18) return false;
+  if (Math.abs(Math.abs(garageSide) - 1.43) < 0.22 && (Math.abs(garageDepth + 0.52) < 0.21 || Math.abs(garageDepth + 2.64) < 0.21)) return false;
   const coopX = x - CHICKEN_COOP.x;
   const coopZ = z - CHICKEN_COOP.z;
   const coopSide = coopX * Math.cos(CHICKEN_COOP.yaw) - coopZ * Math.sin(CHICKEN_COOP.yaw);
@@ -125,9 +140,46 @@ export function stepWalk(pose: WalkPose, yaw: number, forward: number, right: nu
 
 export function isWalkPose(pose: unknown): pose is WalkPose {
   if (!pose || typeof pose !== 'object') return false;
-  const { x, z, yaw, moving, height, gesture } = pose as Partial<WalkPose>;
-  return typeof x === 'number' && typeof z === 'number' && Number.isFinite(x) && Number.isFinite(z)
+  const { x, z, yaw, moving, height, gesture, ride } = pose as Partial<WalkPose>;
+  const valid = typeof x === 'number' && typeof z === 'number' && Number.isFinite(x) && Number.isFinite(z)
     && typeof yaw === 'number' && Math.abs(yaw) <= Math.PI && typeof moving === 'boolean'
     && (height === undefined || (typeof height === 'number' && height >= 0 && height <= 0.9))
-    && (gesture === undefined || isStandingGesture(gesture)) && canWalkAt(x, z);
+    && (gesture === undefined || isStandingGesture(gesture));
+  if (!valid) return false;
+  if (ride === undefined) return canWalkAt(x, z);
+  if (!ride || gesture || height) return false;
+  if (ride.kind === 'car') return typeof ride.speed === 'number' && ride.speed >= -CAR_SPEED.reverse && ride.speed <= CAR_SPEED.forward &&
+    typeof ride.steer === 'number' && Math.abs(ride.steer) <= 1 && canDriveAt(x, z, yaw);
+  return ride.kind === 'swing' && typeof ride.angle === 'number' && Math.abs(ride.angle) <= SWING.maxAngle &&
+    Math.hypot(x - MAP_RIDES.swing.x, z - MAP_RIDES.swing.z) < 0.04 && Math.abs(yaw - MAP_RIDES.swing.yaw) < 0.04;
+}
+
+const carFootprint = [[0, 0], [-0.73, -1.13], [0.73, -1.13], [-0.73, 1.13], [0.73, 1.13], [0, 1.25], [0, -1.25]] as const;
+
+export function canDriveAt(x: number, z: number, yaw: number) {
+  const cosine = Math.cos(yaw);
+  const sine = Math.sin(yaw);
+  return carFootprint.every(([side, front]) => {
+    const px = x + side * cosine + front * sine;
+    const pz = z - side * sine + front * cosine;
+    return canWalkAt(px, pz) && pondRadius(px, pz) >= 1.15 && !isPierDeck(px, pz, 0.13) && !isPavilionDeck(px, pz);
+  });
+}
+
+function approach(value: number, target: number, change: number) {
+  return value + Math.max(-change, Math.min(change, target - value));
+}
+
+export function stepCar(pose: WalkPose & { ride: Extract<MapRide, { kind: 'car' }> }, forward: number, right: number, delta: number): WalkPose {
+  const throttle = forward < 0 ? -CAR_SPEED.reverse : forward * CAR_SPEED.forward;
+  const braking = throttle !== 0 && pose.ride.speed * throttle < 0;
+  const acceleration = braking ? 11.4 : throttle === 0 ? 4.9 : 6.2;
+  const speed = approach(pose.ride.speed, throttle, acceleration * delta);
+  const steer = approach(pose.ride.steer, right, 5.7 * delta);
+  const angle = pose.yaw - steer * Math.sign(speed) * Math.min(Math.abs(speed) * 0.73, 1.82) * delta;
+  const yaw = Math.atan2(Math.sin(angle), Math.cos(angle));
+  const x = pose.x + Math.sin(yaw) * speed * delta;
+  const z = pose.z + Math.cos(yaw) * speed * delta;
+  if (!canDriveAt(x, z, yaw)) return { ...pose, moving: false, ride: { kind: 'car', speed: 0, steer } };
+  return { x, z, yaw, moving: Math.abs(speed) > 0.03, ride: { kind: 'car', speed, steer } };
 }

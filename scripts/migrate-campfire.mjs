@@ -5,6 +5,7 @@ const migrations = new Map([
   ['environment', '002_environment_preferences.sql'],
   ['shooting', '003_shooting_scores.sql'],
   ['spy', '004_spy_room.sql'],
+  ['rides', '005_ride_leases.sql'],
 ]);
 const migration = migrations.get(process.argv[2]) ?? '001_sessions_archery.sql';
 const connection = process.env.POSTGRES_URL ?? process.env.POSTGRES_URL_NON_POOLING;

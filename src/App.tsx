@@ -14,7 +14,7 @@ import { useWebGLSupport } from './hooks/useWebGLSupport';
 import { useAuthStore } from './stores/useAuthStore';
 import { useUIStore } from './stores/useUIStore';
 import { useChatStore } from './stores/useChatStore';
-import { returnToSeat, selectCampfireMember, spawnStanding, standUp, walkFrame } from './stores/useWalkStore';
+import { interactWithRide, releaseRideOnPageHide, returnToSeat, selectCampfireMember, spawnStanding, standUp, walkFrame } from './stores/useWalkStore';
 import { SHOOTING_RANGE, BULLETIN_BOARD } from './config/world';
 import { getSeatTransform } from './config/constants';
 import type { BulletinTab } from './types/bulletin';
@@ -54,6 +54,10 @@ export function App() {
   }, [initializeSession]);
 
   useSessionHeartbeat();
+  useEffect(() => {
+    window.addEventListener('pagehide', releaseRideOnPageHide);
+    return () => window.removeEventListener('pagehide', releaseRideOnPageHide);
+  }, []);
   useEffect(() => {
     if (!sessionToken) {
       arrivedToken.current = '';
@@ -104,6 +108,7 @@ export function App() {
         case 'KeyE': {
           const pose = walkFrame.pose;
           if (!pose) return;
+          if (interactWithRide()) break;
           const member = auth.currentMember;
           const [x, , z] = getSeatTransform(member.seat_index).position;
           if (Math.hypot(pose.x - x, pose.z - z) <= 1.85) {
@@ -113,7 +118,7 @@ export function App() {
             setBulletinTab('news');
           } else if (Math.hypot(pose.x - SHOOTING_RANGE.x, pose.z - SHOOTING_RANGE.z) <= SHOOTING_RANGE.openDistance) {
             setShootingOpen(true);
-          } else ui.showToast('Tiến lại gần ghế, bảng tin hoặc sân bắn để tương tác.');
+          } else ui.showToast('Tiến lại gần chỗ muốn tương tác.');
           break;
         }
         default: return;
