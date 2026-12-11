@@ -11,6 +11,7 @@ import { ShootingRange } from '../components/environment/ShootingRange';
 import { ClearingDetails } from '../components/environment/ClearingDetails';
 import { CampfireLandmarks } from '../components/environment/CampfireLandmarks';
 import { RideLandmarks } from '../components/environment/MapRides';
+import { LodgeBuilding } from '../components/environment/LodgeBuilding';
 import { Landscape } from '../components/environment/Landscape';
 import { MeadowDetails } from '../components/environment/MeadowDetails';
 import { MeadowWildlife } from '../components/environment/MeadowWildlife';
@@ -38,6 +39,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
   const cameraPreset = useUIStore((s) => s.cameraPreset);
   const walking = useWalkStore((s) => s.localPose !== null);
   const riding = useWalkStore((s) => Boolean(s.localPose?.ride));
+  const lodgeFloor = useWalkStore((s) => s.localPose?.floor);
   const walkView = useWalkStore((s) => s.view);
   const peerWalkers = useWalkStore((s) => s.peers);
   const firstPerson = phase === 'ready' && Boolean(currentMember) && (walking ? walkView === 'first' : cameraPreset === 'my_seat');
@@ -129,6 +131,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
       <ClearingDetails quality={quality} />
       <CampfireLandmarks preset={preset} quality={quality} reducedMotion={reducedMotion} />
       <RideLandmarks quality={quality} snow={preset.snowDepth > 0} />
+      <LodgeBuilding floor={lodgeFloor} quality={quality} night={preset.celestialType === 'moon'} />
       <MeadowDetails quality={quality} weather={preset.weather} />
       <MeadowWildlife quality={quality} weather={preset.weather} reducedMotion={reducedMotion} />
 
@@ -176,7 +179,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
             hideAvatarInView={(isCurrentUser && (firstPerson || walking)) || Boolean(walkingPose)}
             isOnline={isOnline}
             isFocused={Boolean(seatMember && focusedMemberId === seatMember.id)}
-            showLabels={phase === 'ready'}
+            showLabels={phase === 'ready' && lodgeFloor === undefined}
             speechBubble={bubble}
             memberReactions={memberReactions}
             isSpeaking={isSpeaking}
@@ -196,7 +199,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
 
       {isAuthenticatedScene && seats.map((member) => {
         const peer = peerWalkers[member.id];
-        if (!peer || !onlinePresence[member.id] || member.id === currentMember?.id) return null;
+        if (!peer || peer.pose.floor !== lodgeFloor || !onlinePresence[member.id] || member.id === currentMember?.id) return null;
         return (
           <WalkingMember
             key={member.id}

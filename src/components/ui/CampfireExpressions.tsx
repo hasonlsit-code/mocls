@@ -19,8 +19,9 @@ export function CampfireExpressions({ onReaction, onResetCamera }: {
   onReaction: (type: ReactionType) => Promise<void>;
   onResetCamera: () => void;
 }) {
-  const standing = useWalkStore((state) => state.localPose !== null);
-  const riding = useWalkStore((state) => Boolean(state.localPose?.ride));
+  const standing = useWalkStore((state) => state.localPose !== null && !state.localPose.furniture);
+  const furniture = useWalkStore((state) => state.localPose?.furniture);
+  const riding = useWalkStore((state) => Boolean(state.localPose?.ride || state.localPose?.lift));
   const moving = useWalkStore((state) => state.localPose?.moving ?? false);
   const airborne = useWalkStore((state) => (state.localPose?.height ?? 0) > 0);
   const gesture = useWalkStore((state) => state.localPose?.gesture?.type);
@@ -79,12 +80,12 @@ export function CampfireExpressions({ onReaction, onResetCamera }: {
         toggle.current?.focus();
       }}><span aria-hidden="true">{emoji}</span></button>)}
     </div>}
-    <button
+    {!furniture && <button
       type="button"
       className="hearth-pill seated-camera-reset"
       title="Đặt lại góc nhìn mặc định"
       aria-label="Đặt lại góc nhìn mặc định"
       onClick={onResetCamera}
-    ><RotateCcw size={16} aria-hidden="true" /></button>
+    ><RotateCcw size={16} aria-hidden="true" /></button>}
   </div>;
 }

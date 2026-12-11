@@ -17,7 +17,8 @@ import { useAuthStore } from '../../stores/useAuthStore';
 import { useCampfireStore } from '../../stores/useCampfireStore';
 import { useUIStore } from '../../stores/useUIStore';
 import { SWING } from '../../config/mapRides';
-import { getWalkingHeight, stepVehicle, stepJump, stepWalk, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
+import { lodgeCameraBlocked } from '../../config/lodge';
+import { getPoseGround, getWalkingHeight, stepVehicle, stepJump, stepWalk, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
 import { checkRideExpiry, requestWalkJump, toggleWalkView, touchWalkDirections, useWalkStore, walkFrame, type WalkDirection } from '../../stores/useWalkStore';
 import { bindCharacterCamera } from './characterCameraInput';
 
@@ -75,7 +76,7 @@ export function CameraRig() {
   };
 
   const applyWalkLook = (pose: WalkPose) => {
-    const ground = getWalkingHeight(pose.x, pose.z) + (pose.height ?? 0);
+    const ground = getPoseGround(pose) + (pose.height ?? 0);
     const view = useWalkStore.getState().view;
     const ride = pose.ride;
     const yaw = ride ? pose.yaw + rideAngles.current.yaw : seatAngles.current.yaw;
@@ -89,15 +90,18 @@ export function CameraRig() {
         const forward = ride.kind === 'swing' ? -Math.sin(ride.angle) * swingLine + 0.08 : 0.04;
         const eyeY = ride.kind === 'swing' ? SWING.hinge - Math.cos(ride.angle) * swingLine : ride.kind === 'bike' ? 1.5 : 1.39;
         camera.position.set(pose.x + side * cosine + forward * sine, ground + eyeY, pose.z - side * sine + forward * cosine);
-      } else camera.position.set(pose.x, ground + WALK_EYE_HEIGHT, pose.z);
-      applySeatLook(yaw, pitch);
+      } else {
+        const eye = pose.furniture === 'bed' ? 0.88 : pose.furniture ? 1.09 : WALK_EYE_HEIGHT;
+        camera.position.set(pose.x, ground + eye, pose.z);
+      }
+      applySeatLook(yaw, pose.furniture === 'bed' ? Math.max(0.14, pitch) : pitch);
       return;
     }
 
     const wide = view === 'wide';
     const aimX = pose.x + (wide ? widePan.current.x : 0);
     const aimZ = pose.z + (wide ? widePan.current.y : 0);
-    const aimY = ground + (pose.ride?.kind === 'car' ? 0.94 : 1.02);
+    const aimY = ground + (pose.furniture === 'bed' ? 0.7 : pose.furniture || ride?.kind === 'car' ? 0.94 : 1.02);
     const rise = THREE.MathUtils.clamp((wide ? 0.50 : 0.29) - pitch, -0.06, wide ? 1.32 : 1.04);
     const backX = -Math.sin(yaw) * Math.cos(rise);
     const backZ = -Math.cos(yaw) * Math.cos(rise);
@@ -108,14 +112,16 @@ export function CameraRig() {
       const z = aimZ + backZ * sample;
       const y = aimY + up * sample;
       const insideCabin = Math.abs(x) < 3.53 && z < -3.36 && z > -9.77 && y < 4.7;
-      if (insideCabin || (y < 2.68 && withinBulletinBoard(x, z)) || y < getWalkingHeight(x, z) + 0.27) {
+      if (insideCabin || lodgeCameraBlocked(x, y, z, pose.floor) || (y < 2.68 && withinBulletinBoard(x, z)) ||
+        (pose.floor === undefined && y < getWalkingHeight(x, z) + 0.27)) {
         distance = Math.max(0.25, sample - 0.28);
         break;
       }
     }
     const cameraX = aimX + backX * distance;
     const cameraZ = aimZ + backZ * distance;
-    camera.position.set(cameraX, Math.max(aimY + up * distance, getWalkingHeight(cameraX, cameraZ) + 0.27), cameraZ);
+    const floor = pose.floor === undefined ? getWalkingHeight(cameraX, cameraZ) : getPoseGround(pose);
+    camera.position.set(cameraX, Math.max(aimY + up * distance, floor + 0.27), cameraZ);
     camera.lookAt(aimX + Math.sin(yaw) * 0.22, aimY, aimZ + Math.cos(yaw) * 0.22);
   };
 
@@ -327,7 +333,7 @@ export function CameraRig() {
     const member = seats.find((s) => s.id === focusedMemberId);
     if (!member) return;
     const peerPose = useWalkStore.getState().peers[member.id]?.pose;
-    const peerEyeY = peerPose ? getWalkingHeight(peerPose.x, peerPose.z) + WALK_EYE_HEIGHT + (peerPose.height ?? 0) : 0;
+    const peerEyeY = peerPose ? getPoseGround(peerPose) + WALK_EYE_HEIGHT + (peerPose.height ?? 0) : 0;
     if (isCharacterCamera) {
       if (member.seat_index === seatIndex) return;
       const position: CameraPose['position'] = peerPose
@@ -370,7 +376,9 @@ export function CameraRig() {
         const range = Math.max(1, Math.hypot(nextX, nextZ) / 4.2);
         const x = pose.x + nextX / range;
         const z = pose.z + nextZ / range;
-        if (!(Math.abs(x) < 3.53 && z < -3.36 && z > -9.77)) offset.set(nextX / range, nextZ / range);
+        if (!(Math.abs(x) < 3.53 && z < -3.36 && z > -9.77) && !lodgeCameraBlocked(x, getPoseGround(pose) + 1.02, z, pose.floor)) {
+          offset.set(nextX / range, nextZ / range);
+        }
       },
       zoom(factor) {
         wideDistance.current = THREE.MathUtils.clamp(wideDistance.current * factor, 3.3, 12.8);
@@ -454,15 +462,19 @@ export function CameraRig() {
       const now = performance.now();
       const timeStep = Math.min(delta, 0.05);
       const activeRide = previous.ride;
-      if (activeRide?.kind !== walkPose.current.ride?.kind) {
-        seatAngles.current.yaw = previous.yaw;
+      if (activeRide?.kind !== walkPose.current.ride?.kind || previous.floor !== walkPose.current.floor ||
+        previous.furniture !== walkPose.current.furniture || previous.lift !== walkPose.current.lift) {
+        seatAngles.current.yaw = previous.furniture === 'bed' ? previous.yaw + 1.23 : previous.yaw;
+        seatAngles.current.pitch = -0.07;
         rideAngles.current = { yaw: 0, pitch: -0.06 };
         widePan.current.set(0, 0);
         jumpVelocity.current = 0;
         swing.current = { time: 0, amplitude: 0 };
       }
       let pose: WalkPose;
-      if (activeRide && activeRide.kind !== 'swing') {
+      if (previous.furniture || previous.lift) {
+        pose = previous;
+      } else if (activeRide && activeRide.kind !== 'swing') {
         pose = stepVehicle({ ...previous, ride: activeRide }, forward, right, timeStep);
       } else if (activeRide?.kind === 'swing') {
         const motion = swing.current;
@@ -492,9 +504,10 @@ export function CameraRig() {
         (pose.ride && pose.ride.kind !== 'swing' && published?.ride && published.ride.kind !== 'swing' &&
           (pose.ride.speed !== published.ride.speed || pose.ride.steer !== published.ride.steer)) ||
         (pose.ride?.kind === 'swing' && published?.ride?.kind === 'swing' && Math.abs(pose.ride.angle - published.ride.angle) > 0.012);
-      if (published && (gestureChanged || now - lastWalkPublish.current >= 130) && (
+      const floorChanged = pose.floor !== published?.floor;
+      if (published && (floorChanged || gestureChanged || now - lastWalkPublish.current >= 130) && (
         pose.x !== published.x || pose.z !== published.z || pose.yaw !== published.yaw || pose.moving !== published.moving ||
-        (pose.height ?? 0) !== (published.height ?? 0) || gestureChanged || rideChanged
+        (pose.height ?? 0) !== (published.height ?? 0) || floorChanged || gestureChanged || rideChanged
       )) {
         lastWalkPublish.current = now;
         useWalkStore.setState({ localPose: pose });

@@ -2,6 +2,7 @@ import { ALL_SEAT_TRANSFORMS, getSeatTransform } from './constants.js';
 import { isStandingGesture, type StandingGesture } from './standingGestures.js';
 import { LANDMARKS, POND_PIER, hitsLandmark, isPavilionDeck, isPierDeck, walkablePier } from './mapLandmarks.js';
 import { BIKE_PARKING, isBikeId, MAP_RIDES, SWING, VEHICLE_SPEED, type MapRide, type MovingRide, type RidePosition, type VehicleId } from './mapRides.js';
+import { canWalkInLodge, hitsLodge, isLodgeFloor, isLodgeFurniture, lodgeDoorway, lodgeFloorY, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE, LODGE_ENTRY, LODGE_FURNITURE, LODGE_LIFT, withinLodge, type LodgeFloor, type LodgeFurnitureId } from './lodge.js';
 
 export const POND = { x: 10.4, z: -4.9, radiusX: 3.55, radiusZ: 3.05, waterY: 0.04 };
 export const BULLETIN_BOARD = { x: -5.30, z: -4.45, yaw: 0.34, width: 3.32 };
@@ -19,6 +20,9 @@ export interface WalkPose {
   height?: number;
   gesture?: StandingGesture;
   ride?: MapRide;
+  floor?: LodgeFloor;
+  furniture?: LodgeFurnitureId;
+  lift?: true;
 }
 
 export function stepJump(height: number, velocity: number, delta: number, jump: boolean) {
@@ -54,7 +58,16 @@ export function getWalkingHeight(x: number, z: number) {
   const ground = getTerrainHeight(x, z);
   if (isPierDeck(x, z)) return Math.max(ground, pierHeight(POND_PIER.shoreZ - z));
   if (isPavilionDeck(x, z)) return Math.max(ground, pavilionFloorHeight);
+  const approach = lodgeLocal(x, z);
+  if (Math.abs(approach.x) < 2.12 && approach.z > 4.36 && approach.z < 6.68) {
+    const uphill = Math.min(1, (6.68 - approach.z) / 0.73);
+    return Math.max(ground, ground + (LODGE.base - ground) * uphill);
+  }
   return ground;
+}
+
+export function getPoseGround(pose: WalkPose) {
+  return pose.floor === undefined ? getWalkingHeight(pose.x, pose.z) : lodgeFloorY(pose.floor);
 }
 
 export function getStandingPose(seatIndex: number): WalkPose {
@@ -83,11 +96,12 @@ export function withinBulletinBoard(x: number, z: number) {
   return Math.abs(side) < BULLETIN_BOARD.width * 0.5 + 0.19 && Math.abs(forward) < 0.32;
 }
 
-export function canWalkAt(x: number, z: number): boolean {
+export function canWalkAt(x: number, z: number, floor?: LodgeFloor): boolean {
+  if (floor !== undefined) return canWalkInLodge(x, z, floor);
   if (Math.hypot(x, z + 1) > 24 || Math.hypot(x, z) < 1.23) return false;
   if (Math.abs(x) < 3.5 && z > -9.75 && z < -3.4) return false;
   if (withinBulletinBoard(x, z)) return false;
-  if (hitsLandmark(x, z)) return false;
+  if (hitsLandmark(x, z) || hitsLodge(x, z)) return false;
   const swing = MAP_RIDES.swing;
   const swingX = x - swing.x;
   const swingZ = z - swing.z;
@@ -130,12 +144,22 @@ export function stepWalk(pose: WalkPose, yaw: number, forward: number, right: nu
   const scale = distance / Math.max(1, length);
   const dx = (Math.sin(yaw) * forward - Math.cos(yaw) * right) * scale;
   const dz = (Math.cos(yaw) * forward + Math.sin(yaw) * right) * scale;
-  if (canWalkAt(pose.x + dx, pose.z + dz)) {
+  const next = lodgeLocal(pose.x + dx, pose.z + dz);
+  if (dx && (pose.floor === undefined || pose.floor === 1) && lodgeDoorway(next.x)) {
+    const here = lodgeLocal(pose.x, pose.z);
+    if (pose.floor === undefined && dx < 0 && here.z >= 4.36 && next.z < LODGE_ENTRY.z && (pose.height ?? 0) < 0.12) {
+      return { ...lodgeWorld(next.x, next.z), floor: 1, yaw, moving: true };
+    }
+    if (pose.floor === 1 && here.z <= LODGE_ENTRY.z + 0.02 && next.z > LODGE_ENTRY.z + 0.02) {
+      return { ...lodgeWorld(next.x, next.z), yaw, moving: true };
+    }
+  }
+  if (canWalkAt(pose.x + dx, pose.z + dz, pose.floor)) {
     return { ...pose, x: pose.x + dx, z: pose.z + dz, yaw, moving: Boolean(dx || dz) };
   }
 
-  const x = canWalkAt(pose.x + dx, pose.z) ? pose.x + dx : pose.x;
-  const z = canWalkAt(x, pose.z + dz) ? pose.z + dz : pose.z;
+  const x = canWalkAt(pose.x + dx, pose.z, pose.floor) ? pose.x + dx : pose.x;
+  const z = canWalkAt(x, pose.z + dz, pose.floor) ? pose.z + dz : pose.z;
   return { ...pose, x, z, yaw, moving: x !== pose.x || z !== pose.z };
 }
 
@@ -148,11 +172,24 @@ export function isRidePosition(position: unknown): position is RidePosition {
 
 export function isWalkPose(pose: unknown): pose is WalkPose {
   if (!isRidePosition(pose)) return false;
-  const { x, z, yaw, moving, height, gesture, ride } = pose as WalkPose;
+  const { x, z, yaw, moving, height, gesture, ride, floor, furniture, lift } = pose as WalkPose;
   const valid = typeof moving === 'boolean'
     && (height === undefined || (typeof height === 'number' && height >= 0 && height <= 0.9))
     && (gesture === undefined || isStandingGesture(gesture));
   if (!valid) return false;
+  if (floor !== undefined) {
+    if (!isLodgeFloor(floor) || ride !== undefined) return false;
+    const room = lodgeLocal(x, z);
+    if (lift !== undefined) return lift === true && furniture === undefined && !moving && !height && !gesture &&
+      Math.hypot(room.x - LODGE_LIFT.x, room.z - LODGE_LIFT.cabinZ) < 0.04;
+    if (furniture !== undefined) {
+      if (!isLodgeFurniture(furniture) || moving || height || gesture) return false;
+      const spot = LODGE_FURNITURE[furniture];
+      return Math.hypot(room.x - spot.x, room.z - spot.z) < 0.04 && Math.cos(yaw - lodgeWorldYaw(spot.yaw)) > 0.999;
+    }
+    return canWalkInLodge(x, z, floor);
+  }
+  if (furniture !== undefined || lift !== undefined) return false;
   if (ride === undefined) return canWalkAt(x, z);
   if (!ride || gesture || height) return false;
   if (ride.kind === 'car' || (ride.kind === 'bike' && isBikeId(ride.id))) {
@@ -173,7 +210,7 @@ export function canDriveAt(kind: MovingRide['kind'], x: number, z: number, yaw: 
   return (kind === 'car' ? carFootprint : bikeFootprint).every(([side, front]) => {
     const px = x + side * cosine + front * sine;
     const pz = z - side * sine + front * cosine;
-    return canWalkAt(px, pz) && pondRadius(px, pz) >= 1.15 && !isPierDeck(px, pz, 0.13) && !isPavilionDeck(px, pz);
+    return !withinLodge(px, pz, 0.28) && canWalkAt(px, pz) && pondRadius(px, pz) >= 1.15 && !isPierDeck(px, pz, 0.13) && !isPavilionDeck(px, pz);
   });
 }
 

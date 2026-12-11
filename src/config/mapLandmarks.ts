@@ -1,4 +1,5 @@
 import { BIKE_PARKING, MAP_RIDES } from './mapRides.js';
+import { withinLodge } from './lodge.js';
 
 type MapPoint = readonly [x: number, z: number];
 
@@ -22,11 +23,13 @@ export const LANDMARK_PATHS = [
   [[-4.42, 5.98], [-4.92, 6.76], [-4.74, 7.68]],
   [[3.15, 11.65], [4.19, 12.42], [5.54, 13.32]],
   [[2.61, 11.03], [1.01, 11.67], [-2.61, 11.7], [-5.38, 11.74]],
+  [[-5.20, 3.72], [-7.16, 3.27], [-8.99, 3.62], [-10.33, 4.05]],
 ] as const satisfies readonly (readonly MapPoint[])[];
 
 export const LANDMARK_SIGNS = [
   { x: -1.31, z: 5.12, yaw: 0.31, direction: -1, text: 'Quầy trà · Cối xay gió' },
   { x: 7.66, z: 0.17, yaw: -0.20, direction: 1, text: 'Cầu gỗ · Chòi ngắm thác' },
+  { x: -8.65, z: 4.76, yaw: 0.45, direction: -1, text: 'Nhà Tám Tầng' },
 ] as const;
 
 export function pierHalfWidth(depth: number) {
@@ -82,6 +85,7 @@ export function nearLandmark(x: number, z: number, buffer: number, pathHalfWidth
   return Object.values(LANDMARKS).some((spot) => Math.hypot(x - spot.x, z - spot.z) < spot.clearing + buffer) ||
     (Math.abs(x - BIKE_PARKING.x) < BIKE_PARKING.clearing + buffer && Math.abs(z - BIKE_PARKING.z) < 2.2 + buffer) ||
     [MAP_RIDES.car, MAP_RIDES.swing].some((spot) => Math.hypot(x - spot.x, z - spot.z) < 2.18 + buffer) ||
+    withinLodge(x, z, Math.max(0.55, buffer + 0.8)) ||
     isPierDeck(x, z, buffer) ||
     LANDMARK_PATHS.some((path) => path.some((point, index) => index > 0 && distanceToSegment(x, z, path[index - 1], point) < pathHalfWidth));
 }

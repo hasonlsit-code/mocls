@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { EnvironmentPresetConfig } from '../../config/environments';
+import { withinLodge } from '../../config/lodge';
 import type { GraphicsQuality } from '../../types';
 
 const leafColors = ['#efad50', '#d16f42', '#f1cf82', '#aa6545', '#d8a465'].map((color) => new THREE.Color(color));
@@ -35,8 +36,8 @@ function Rain({ count, strong, reducedMotion }: { count: number; strong: boolean
       const dx = camera.position.x;
       const dz = camera.position.z;
       const fromX = dx - spread / 2 + wrap(x + drift - dx, spread);
-      const fromY = -1 + wrap(y * height - t * fallSpeed * (0.8 + variation * 0.4), height);
       const fromZ = dz - spread / 2 + wrap(z + drift * 0.24 - dz, spread);
+      const fromY = withinLodge(fromX, fromZ, 0.07) ? -40 : -1 + wrap(y * height - t * fallSpeed * (0.8 + variation * 0.4), height);
       positions[offset] = fromX;
       positions[offset + 1] = fromY;
       positions[offset + 2] = fromZ;
@@ -82,6 +83,7 @@ function FloatingParticles({ count, snow, strong, reducedMotion }: { count: numb
         wrap(y * fallDistance - t * speed, fallDistance) - 0.55 + Math.sin(arc) * swirl * 0.45,
         viewingZ - spread / 2 + wrap(z + drift * 0.3 + Math.sin(arc) * swirl - viewingZ, spread),
       );
+      if (withinLodge(shape.position.x, shape.position.z)) shape.position.y = -40;
       shape.rotation.set(arc * 0.7, phase + t * (strong ? 5.1 : 1.3), arc);
       const size = snow ? 0.020 + variation * 0.034 : 0.043 + variation * 0.057;
       shape.scale.set(size * (snow ? 1 : 0.66), size, size * (snow ? 1 : 0.15));

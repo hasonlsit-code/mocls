@@ -3,7 +3,7 @@ import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BICYCLE_PEDALS } from '../../config/mapRides';
-import { getWalkingHeight, type WalkPose } from '../../config/world';
+import { getPoseGround, getWalkingHeight, type WalkPose } from '../../config/world';
 import { STANDING_GESTURES } from '../../config/standingGestures';
 import { walkFrame } from '../../stores/useWalkStore';
 import type { ActiveReaction, ActiveSpeechBubble, GraphicsQuality, Member } from '../../types';
@@ -26,28 +26,29 @@ interface WalkingMemberProps {
 export function WalkingMember({ member, pose, reducedMotion, quality, reaction, bubble, speaking, onSelect, local = false, firstPerson = false }: WalkingMemberProps) {
   const root = useRef<THREE.Group>(null);
   const initial = useRef(pose).current;
-  const initialPosition = useRef<[number, number, number]>([initial.x, getWalkingHeight(initial.x, initial.z) + (initial.height ?? 0), initial.z]).current;
+  const initialPosition = useRef<[number, number, number]>([initial.x, getPoseGround(initial) + (initial.height ?? 0), initial.z]).current;
   const initialRotation = useRef<[number, number, number]>([0, initial.yaw, 0]).current;
   const visibleHeight = useRef(initial.height ?? 0);
   const pedalAngle = useRef(0);
   const airborne = (pose.height ?? 0) > 0.08;
   const ride = pose.ride;
+  const lying = pose.furniture === 'bed';
   const actionLabel = ride ? (ride.kind === 'car' ? 'Đang lái xe' : ride.kind === 'bike' ? 'Đang đạp xe' : 'Đang ngồi xích đu')
-    : airborne ? 'Nhảy' : pose.gesture ? STANDING_GESTURES[pose.gesture.type].label : null;
+    : lying ? 'Đang nằm nghỉ' : pose.furniture ? 'Đang ngồi' : airborne ? 'Nhảy' : pose.gesture ? STANDING_GESTURES[pose.gesture.type].label : null;
 
   useFrame((_, delta) => {
     const group = root.current;
     if (!group) return;
     if (local) {
       const frame = walkFrame.pose ?? pose;
-      group.position.set(frame.x, getWalkingHeight(frame.x, frame.z) + (frame.height ?? 0), frame.z);
+      group.position.set(frame.x, getPoseGround(frame) + (frame.height ?? 0), frame.z);
       group.rotation.y = frame.yaw;
       return;
     }
     group.position.x = THREE.MathUtils.damp(group.position.x, pose.x, 15, delta);
     group.position.z = THREE.MathUtils.damp(group.position.z, pose.z, 15, delta);
     visibleHeight.current = THREE.MathUtils.damp(visibleHeight.current, pose.height ?? 0, 19, delta);
-    group.position.y = getWalkingHeight(group.position.x, group.position.z) + visibleHeight.current;
+    group.position.y = (pose.floor === undefined ? getWalkingHeight(group.position.x, group.position.z) : getPoseGround(pose)) + visibleHeight.current;
     const turn = THREE.MathUtils.euclideanModulo(pose.yaw - group.rotation.y + Math.PI, 2 * Math.PI) - Math.PI;
     group.rotation.y += turn * (1 - Math.exp(-16 * delta));
   });
@@ -61,7 +62,8 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
         latestReaction={reaction}
         quality={quality}
         reducedMotion={reducedMotion}
-        standing={!ride}
+        standing={!ride && (!pose.furniture || lying)}
+        reclining={lying}
         driving={ride?.kind === 'car'}
         pedalAngle={ride?.kind === 'bike' ? pedalAngle : undefined}
         moving={!ride && pose.moving && !airborne}
@@ -80,7 +82,8 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
         <group position={[0, BICYCLE_PEDALS.riderY, BICYCLE_PEDALS.riderZ]}>{avatar}</group>
       </Bicycle> : ride?.kind === 'swing' ? <SwingSeat quality={quality} local={local} angle={ride.angle}>
         <group position={[0, -0.447, -0.052]}>{avatar}</group>
-      </SwingSeat> : avatar}
+      </SwingSeat> : lying ? <group position={[0, 0.73, 0.38]} rotation={[-Math.PI / 2, 0, 0]}>{avatar}</group>
+        : pose.furniture ? <group position={[0, -0.07, 0]}>{avatar}</group> : avatar}
       {!local && actionLabel && <Html position={[0, 2.16, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
         <span className="whitespace-nowrap rounded-full border border-campfire/60 bg-[#192c28] px-2.5 py-1 text-xs font-semibold text-campfire-glow shadow-hearth">{actionLabel}</span>
       </Html>}

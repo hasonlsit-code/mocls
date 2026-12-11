@@ -25,6 +25,7 @@ interface StylizedChibiCharacterProps {
   gesture?: StandingGesture;
   driving?: boolean;
   pedalAngle?: RefObject<number>;
+  reclining?: boolean;
 }
 
 function bicycleLeg(angle: number) {
@@ -53,6 +54,7 @@ export function StylizedChibiCharacter({
   gesture,
   driving = false,
   pedalAngle,
+  reclining = false,
 }: StylizedChibiCharacterProps) {
   const rootRef = useRef<THREE.Group>(null);
   const torsoRef = useRef<THREE.Group>(null);
@@ -136,7 +138,7 @@ export function StylizedChibiCharacter({
     const beat = (reducedMotion ? 0.17 : elapsed) * 11;
     const dip = Math.sin(Math.PI * (reducedMotion ? 0.5 : phase)) * gestureWeight;
     const dancing = gestureType === 'dance';
-    const gait = standing && moving && !reducedMotion;
+    const gait = standing && moving && !reducedMotion && !reclining;
     if (gait) stride.current += delta * 12.5;
     const swing = gait ? Math.sin(stride.current) * 0.52 : 0;
     const step = dancing ? Math.sin(beat) * 0.31 * gestureWeight : swing;
@@ -338,7 +340,12 @@ export function StylizedChibiCharacter({
         rightRotZ = 0.18;
       }
 
-      if (pedalAngle) {
+      if (reclining) {
+        leftRotX = rightRotX = -0.06;
+        leftRotZ = -0.12;
+        rightRotZ = 0.12;
+        leftBend = rightBend = -0.08;
+      } else if (pedalAngle) {
         leftRotX = rightRotX = -1.24;
         leftRotZ = -0.10;
         rightRotZ = 0.10;

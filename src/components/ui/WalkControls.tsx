@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Armchair, Bike, Camera, CarFront, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Footprints } from 'lucide-react';
 import { getRideId, MAP_RIDES } from '../../config/mapRides';
 import { interactWithRide, isRideOccupied, nearbyRide, standUp, toggleSwingPush, toggleWalkView, touchWalkDirections, useWalkStore, WALK_VIEW_LABELS, type WalkDirection } from '../../stores/useWalkStore';
+import { LodgeControls } from './LodgeControls';
 
 const DIRECTIONS = [
   { id: 'forward', label: 'Đi tới', Icon: ChevronUp, cell: 'col-start-2 row-start-1' },
@@ -50,6 +51,7 @@ function RideControls() {
 export function WalkControls() {
   const walking = useWalkStore((s) => s.localPose !== null);
   const ride = useWalkStore((s) => s.localPose?.ride?.kind);
+  const resting = useWalkStore((s) => Boolean(s.localPose?.furniture || s.localPose?.lift));
 
   useEffect(() => () => { touchWalkDirections.clear(); }, []);
 
@@ -71,7 +73,7 @@ export function WalkControls() {
 
   return (
     <>
-    {ride !== 'swing' && <div className="fixed left-3 bottom-[9.85rem] md:bottom-[7.7rem] xl:left-5 xl:bottom-[4.1rem] z-20 grid grid-cols-3 gap-1 touch-none [@media(pointer:fine)]:hidden" role="group" aria-label={ride ? 'Điều khiển xe' : 'Điều khiển di chuyển'}>
+    {ride !== 'swing' && !resting && <div className="fixed left-3 bottom-[9.85rem] md:bottom-[7.7rem] xl:left-5 xl:bottom-[4.1rem] z-20 grid grid-cols-3 gap-1 touch-none [@media(pointer:fine)]:hidden" role="group" aria-label={ride ? 'Điều khiển xe' : 'Điều khiển di chuyển'}>
       {DIRECTIONS.map(({ id, label, Icon, cell }) => (
         <button
           key={id}
@@ -93,6 +95,7 @@ export function WalkControls() {
       ))}
     </div>}
     <RideControls />
+    <LodgeControls />
     </>
   );
 }
