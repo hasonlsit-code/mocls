@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getMemberActivity } from '../../config/statuses';
 import { getAvatarStyle, OUTFITS } from '../../config/avatarStyles';
+import { STANDING_GESTURES, type StandingGesture } from '../../config/standingGestures';
 import type { ActiveReaction, GraphicsQuality, Member } from '../../types';
 import { LapActivityProp, SpoonProp, Tears } from './ActivityProps';
 import { AvatarHair, AvatarHat, AvatarOutfitDetails, ShoeDetails, SleeveTrim } from './AvatarClothes';
@@ -18,6 +19,8 @@ interface StylizedChibiCharacterProps {
   reducedMotion: boolean;
   standing?: boolean;
   moving?: boolean;
+  airborne?: boolean;
+  gesture?: StandingGesture;
 }
 
 export function StylizedChibiCharacter({
@@ -31,6 +34,8 @@ export function StylizedChibiCharacter({
   reducedMotion,
   standing = false,
   moving = false,
+  airborne = false,
+  gesture,
 }: StylizedChibiCharacterProps) {
   const rootRef = useRef<THREE.Group>(null);
   const torsoRef = useRef<THREE.Group>(null);
@@ -44,6 +49,7 @@ export function StylizedChibiCharacter({
   const leftLegRef = useRef<THREE.Group>(null);
   const rightLegRef = useRef<THREE.Group>(null);
   const stride = useRef(0);
+  const gestureStart = useRef({ id: 0, time: 0 });
 
   const seedOffset = useMemo(() => member.seat_index * 1.73, [member.seat_index]);
 
@@ -91,12 +97,26 @@ export function StylizedChibiCharacter({
     }
 
     const activeReactionType = latestReaction?.reactionType ?? null;
+    if (gesture && gestureStart.current.id !== gesture.id) {
+      gestureStart.current = { id: gesture.id, time: t };
+    }
+    const elapsed = t - gestureStart.current.time;
+    const phase = gesture ? elapsed * 1000 / STANDING_GESTURES[gesture.type].duration : 1;
+    const gestureType = phase < 1 ? gesture?.type : undefined;
+    const gestureWeight = Math.max(0, Math.min(phase * 8, (1 - phase) * 7, 1)) * (reducedMotion ? 0.6 : 1);
+    const beat = (reducedMotion ? 0.17 : elapsed) * 11;
+    const dip = Math.sin(Math.PI * (reducedMotion ? 0.5 : phase)) * gestureWeight;
+    const dancing = gestureType === 'dance';
     const gait = standing && moving && !reducedMotion;
     if (gait) stride.current += delta * 12.5;
     const swing = gait ? Math.sin(stride.current) * 0.52 : 0;
     if (leftLegRef.current && rightLegRef.current) {
-      leftLegRef.current.rotation.x = THREE.MathUtils.damp(leftLegRef.current.rotation.x, swing, 16, delta);
-      rightLegRef.current.rotation.x = THREE.MathUtils.damp(rightLegRef.current.rotation.x, -swing, 16, delta);
+      const step = dancing ? Math.sin(beat) * 0.31 * gestureWeight : swing;
+      const spread = dancing ? 0.13 * gestureWeight : 0;
+      leftLegRef.current.rotation.x = THREE.MathUtils.damp(leftLegRef.current.rotation.x, airborne ? -0.37 : step, 16, delta);
+      rightLegRef.current.rotation.x = THREE.MathUtils.damp(rightLegRef.current.rotation.x, airborne ? 0.22 : -step, 16, delta);
+      leftLegRef.current.rotation.z = THREE.MathUtils.damp(leftLegRef.current.rotation.z, -spread, 16, delta);
+      rightLegRef.current.rotation.z = THREE.MathUtils.damp(rightLegRef.current.rotation.z, spread, 16, delta);
     }
 
     // 1. Subtle breathing & reaction body motion
@@ -121,6 +141,14 @@ export function StylizedChibiCharacter({
         tiltZ = Math.sin(t * 8) * 0.14;
       } else if (activeReactionType === 'heart' && !reducedMotion) {
         tiltZ = Math.sin(t * 4.5) * 0.08;
+      }
+
+      if (gestureType === 'bow') {
+        leanX = dip * 0.84;
+        bounceY = -dip * 0.085;
+      } else if (dancing) {
+        tiltZ = Math.sin(beat) * 0.24 * gestureWeight;
+        bounceY = Math.abs(Math.sin(beat)) * 0.085 * gestureWeight;
       }
 
       torsoRef.current.scale.set(1 - breath * 0.3, 1 + breath, 1 - breath * 0.3);
@@ -164,6 +192,7 @@ export function StylizedChibiCharacter({
       } else if (isSpeaking && !reducedMotion) {
         desiredPitch = Math.sin(t * 9) * 0.05;
       }
+      if (gestureType === 'bow') desiredPitch += dip * 0.18;
 
       headRef.current.rotation.y = THREE.MathUtils.lerp(
         headRef.current.rotation.y,
@@ -262,6 +291,30 @@ export function StylizedChibiCharacter({
         rightRotX = -1.35;
         leftRotZ = -0.18;
         rightRotZ = 0.18;
+      }
+
+      if (airborne) {
+        leftRotX = -1.32;
+        rightRotX = -1.12;
+        leftRotZ = -0.39;
+        rightRotZ = 0.44;
+      } else if (gestureType === 'wave') {
+        rightRotX = THREE.MathUtils.lerp(rightRotX, -2.65, gestureWeight);
+        rightRotZ += (0.46 + Math.sin(beat * 1.55) * 0.28) * gestureWeight;
+      } else if (dancing) {
+        leftRotX -= (1.25 + Math.sin(beat) * 0.65) * gestureWeight;
+        rightRotX -= (1.25 - Math.sin(beat) * 0.65) * gestureWeight;
+        leftRotZ -= 0.72 * gestureWeight;
+        rightRotZ += 0.72 * gestureWeight;
+      } else if (gestureType === 'clap') {
+        const close = (0.39 + Math.cos(beat * 1.4) * 0.31) * gestureWeight;
+        leftRotX -= 1.4 * gestureWeight;
+        rightRotX -= 1.4 * gestureWeight;
+        leftRotZ += close;
+        rightRotZ -= close;
+      } else if (gestureType === 'bow') {
+        leftRotX -= dip * 0.52;
+        rightRotX -= dip * 0.52;
       }
 
       leftArmRef.current.rotation.x = THREE.MathUtils.lerp(leftArmRef.current.rotation.x, leftRotX, 0.22);

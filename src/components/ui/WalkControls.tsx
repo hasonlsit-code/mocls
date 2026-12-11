@@ -31,7 +31,7 @@ export function WalkControls() {
   );
 
   return (
-    <div className="fixed left-3 bottom-[7.25rem] xl:left-5 xl:bottom-[4.1rem] z-20 grid grid-cols-3 gap-1 touch-none [@media(pointer:fine)]:hidden" role="group" aria-label="Điều khiển di chuyển">
+    <div className="fixed left-3 bottom-[9.85rem] md:bottom-[7.7rem] xl:left-5 xl:bottom-[4.1rem] z-20 grid grid-cols-3 gap-1 touch-none [@media(pointer:fine)]:hidden" role="group" aria-label="Điều khiển di chuyển">
       {DIRECTIONS.map(({ id, label, Icon, cell }) => (
         <button
           key={id}

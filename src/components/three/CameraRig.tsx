@@ -438,6 +438,7 @@ export function CameraRig() {
       const forward = Number(directions.has('forward')) - Number(directions.has('back'));
       const right = Number(directions.has('right')) - Number(directions.has('left'));
       const previous = walkPose.current;
+      const now = performance.now();
       const timeStep = Math.min(delta, 0.05);
       const pose = stepWalk(previous, seatAngles.current.yaw, forward, right, timeStep * 3.2);
       if (useWalkStore.getState().view === 'wide') {
@@ -446,16 +447,18 @@ export function CameraRig() {
       const jump = stepJump(previous.height ?? 0, jumpVelocity.current, timeStep, walkFrame.jumpQueued && !blocked);
       jumpVelocity.current = jump.velocity;
       pose.height = jump.height;
+      if (forward || right || jump.height > 0) walkFrame.gestureUntil = 0;
+      pose.gesture = now < walkFrame.gestureUntil ? walkFrame.pose?.gesture : undefined;
       walkFrame.jumpQueued = false;
       walkFrame.pose = pose;
       walkPose.current = pose;
       applyWalkLook(pose);
 
       const published = useWalkStore.getState().localPose;
-      const now = performance.now();
-      if (published && now - lastWalkPublish.current >= 130 && (
+      const gestureChanged = pose.gesture?.id !== published?.gesture?.id;
+      if (published && (gestureChanged || now - lastWalkPublish.current >= 130) && (
         pose.x !== published.x || pose.z !== published.z || pose.yaw !== published.yaw || pose.moving !== published.moving ||
-        pose.height !== (published.height ?? 0)
+        pose.height !== (published.height ?? 0) || gestureChanged
       )) {
         lastWalkPublish.current = now;
         useWalkStore.setState({ localPose: pose });

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { chooseArrival, getStandingPose, type WalkPose } from '../config/world';
+import { STANDING_GESTURES, type StandingAction } from '../config/standingGestures';
 import { useAuthStore } from './useAuthStore';
 import { useCampfireStore } from './useCampfireStore';
 import { useUIStore } from './useUIStore';
@@ -40,7 +41,7 @@ export const useWalkStore = create<WalkState>((set, get) => ({
 }));
 
 export const touchWalkDirections = new Map<number, WalkDirection>();
-export const walkFrame = { pose: null as WalkPose | null, jumpQueued: false };
+export const walkFrame = { pose: null as WalkPose | null, jumpQueued: false, gestureUntil: 0 };
 
 export function toggleWalkView() {
   const { view, localPose } = useWalkStore.getState();
@@ -51,11 +52,31 @@ export function requestWalkJump() {
   if (useWalkStore.getState().localPose) walkFrame.jumpQueued = true;
 }
 
+export function performStandingAction(type: StandingAction) {
+  const pose = walkFrame.pose;
+  const { localPose, view } = useWalkStore.getState();
+  if (!localPose || !pose || (pose.height ?? 0) > 0 || walkFrame.jumpQueued) return;
+  const visibleView = view === 'first' ? 'third' : view;
+  if (type === 'jump') {
+    useWalkStore.setState({ view: visibleView });
+    requestWalkJump();
+    return;
+  }
+  if (pose.moving || touchWalkDirections.size > 0) return;
+  const id = Date.now();
+  if (pose.gesture && id - pose.gesture.id < 300) return;
+  const nextPose = { ...pose, gesture: { type, id } };
+  walkFrame.gestureUntil = performance.now() + STANDING_GESTURES[type].duration;
+  walkFrame.pose = nextPose;
+  useWalkStore.setState({ localPose: nextPose, view: visibleView });
+}
+
 function beginWalking(pose: WalkPose, view: WalkView) {
   useCampfireStore.getState().setFocusedMember(null);
   useUIStore.getState().setCameraPreset('my_seat');
   walkFrame.pose = pose;
   walkFrame.jumpQueued = false;
+  walkFrame.gestureUntil = 0;
   useWalkStore.setState({ localPose: pose, view });
 }
 
@@ -78,6 +99,7 @@ export function returnToSeat() {
   touchWalkDirections.clear();
   walkFrame.pose = null;
   walkFrame.jumpQueued = false;
+  walkFrame.gestureUntil = 0;
   if (useWalkStore.getState().localPose) {
     useWalkStore.setState({ localPose: null });
   }

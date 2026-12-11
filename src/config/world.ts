@@ -1,4 +1,5 @@
 import { ALL_SEAT_TRANSFORMS, getSeatTransform } from './constants';
+import { isStandingGesture, type StandingGesture } from './standingGestures';
 
 export const POND = { x: 10.4, z: -4.9, radiusX: 3.55, radiusZ: 3.05, waterY: 0.04 };
 export const BULLETIN_BOARD = { x: -5.30, z: -4.45, yaw: 0.34, width: 3.32 };
@@ -13,6 +14,7 @@ export interface WalkPose {
   yaw: number;
   moving: boolean;
   height?: number;
+  gesture?: StandingGesture;
 }
 
 export function stepJump(height: number, velocity: number, delta: number, jump: boolean) {
@@ -100,8 +102,9 @@ export function stepWalk(pose: WalkPose, yaw: number, forward: number, right: nu
 
 export function isWalkPose(pose: unknown): pose is WalkPose {
   if (!pose || typeof pose !== 'object') return false;
-  const { x, z, yaw, moving, height } = pose as Partial<WalkPose>;
+  const { x, z, yaw, moving, height, gesture } = pose as Partial<WalkPose>;
   return typeof x === 'number' && typeof z === 'number' && Number.isFinite(x) && Number.isFinite(z)
     && typeof yaw === 'number' && Math.abs(yaw) <= Math.PI && typeof moving === 'boolean'
-    && (height === undefined || (typeof height === 'number' && height >= 0 && height <= 0.9)) && canWalkAt(x, z);
+    && (height === undefined || (typeof height === 'number' && height >= 0 && height <= 0.9))
+    && (gesture === undefined || isStandingGesture(gesture)) && canWalkAt(x, z);
 }

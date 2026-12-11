@@ -191,7 +191,7 @@ export function MemberSeat({
       </group>
 
       {member && canSit && (
-        <Html position={[0, 0.83, 0]} center distanceFactor={7} zIndexRange={[18, 0]} occlude style={{ pointerEvents: 'none' }}>
+        <Html position={[0, 0.83, 0]} center zIndexRange={[18, 0]} occlude style={{ pointerEvents: 'none' }}>
           <button type="button" onClick={() => onSelectMember(member)} aria-label="Ngồi xuống ghế của bạn" className="hearth-pill pointer-events-auto cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11px] text-ivory flex items-center gap-1.5">
             <Armchair size={13} className="text-campfire" aria-hidden="true" /> Ghế của bạn
           </button>

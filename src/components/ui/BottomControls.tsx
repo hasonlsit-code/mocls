@@ -1,15 +1,15 @@
 import { type FormEvent, useEffect, useState } from 'react';
-import { Camera, Check, CloudLightning, CloudMoon, CloudRain, CloudSnow, Leaf, MoonStar, RotateCcw, Sun, Sunrise, Sunset } from 'lucide-react';
+import { Camera, Check, CloudLightning, CloudMoon, CloudRain, CloudSnow, Leaf, MoonStar, Sun, Sunrise, Sunset } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CAMERA_PRESET_OPTIONS } from '../../config/cameras';
 import { TIME_LABELS, WEATHER_LABELS } from '../../config/environments';
-import { REACTION_LIST } from '../../config/reactions';
 import { getMemberActivityIcon, MEMBER_STATUS_PRESETS } from '../../config/statuses';
 import { useCampfireActions } from '../../hooks/useRealtimeCampfire';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useUIStore } from '../../stores/useUIStore';
 import { useWalkStore } from '../../stores/useWalkStore';
 import type { TimeOfDayId, WeatherId } from '../../types';
+import { CampfireExpressions } from './CampfireExpressions';
 
 type ActiveBottomMenu = 'camera' | 'environment' | 'status' | null;
 const timeIcons = { morning: Sunrise, noon: Sun, sunset: Sunset, night: MoonStar };
@@ -74,7 +74,7 @@ export function BottomControls() {
   return (
     <>
       {/* Bottom-Left: Camera Presets, Environment Presets & Member Status */}
-      <div className={`fixed left-3 bottom-16 xl:left-5 xl:bottom-5 flex flex-wrap items-center gap-1.5 pointer-events-auto ${openMenu ? 'z-30' : 'z-20'}`}>
+      <div className={`fixed left-3 xl:left-5 xl:bottom-5 flex flex-wrap items-center gap-1.5 pointer-events-auto ${walking ? 'bottom-[7.15rem] md:bottom-[5rem]' : 'bottom-16'} ${openMenu ? 'z-30' : 'z-20'}`}>
         {/* Camera Preset Selector */}
         {!walking && <div className="relative">
           <button
@@ -231,35 +231,7 @@ export function BottomControls() {
         )}
       </div>
 
-      {/* Bottom-Center: Interactive Emoji Reaction Toolbar + Camera Reset */}
-      <div className="fixed left-3 sm:left-1/2 sm:-translate-x-1/2 bottom-3 sm:bottom-5 z-20 flex items-center gap-1.5 pointer-events-auto max-w-[calc(100vw-165px)] sm:max-w-none">
-        <div className="hearth-pill rounded-full px-2 py-1 flex items-center gap-0.5 sm:gap-1 overflow-x-auto campfire-scroll">
-          {REACTION_LIST.map((reaction) => (
-            <button
-              key={reaction.type}
-              type="button"
-              onClick={() => triggerReaction(reaction.type)}
-              title={reaction.label}
-              aria-label={reaction.label}
-              className="group relative px-2 py-1.5 rounded-full hover:bg-ivory/12 active:scale-90 transition-all cursor-pointer shrink-0"
-            >
-              <span className="text-base sm:text-lg leading-none block group-hover:-translate-y-0.5 transition-transform">
-                {reaction.emoji}
-              </span>
-            </button>
-          ))}
-        </div>
-
-        {!walking && <button
-          type="button"
-          onClick={triggerCameraReset}
-          title="Đặt lại góc nhìn mặc định"
-          aria-label="Đặt lại góc nhìn mặc định"
-          className="hearth-pill rounded-full p-2.5 text-ivory/85 hover:text-campfire cursor-pointer shrink-0"
-        >
-          <RotateCcw className="w-4 h-4" />
-        </button>}
-      </div>
+      <CampfireExpressions onReaction={triggerReaction} onResetCamera={triggerCameraReset} />
     </>
   );
 }
