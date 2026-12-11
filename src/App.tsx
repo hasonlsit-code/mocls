@@ -6,6 +6,8 @@ import { BottomControls } from './components/ui/BottomControls';
 import { TopBar } from './components/ui/TopBar';
 import { WelcomeAndToast } from './components/ui/WelcomeAndToast';
 import { WalkControls } from './components/ui/WalkControls';
+import { RaceDialog, RaceHud } from './components/game/RaceGame';
+import { interactWithRace, watchRace } from './stores/useRaceStore';
 import { ShortcutGuide } from './components/ui/ShortcutGuide';
 import { TacticsBoardPanel } from './components/board/TacticsBoardPanel';
 import { useSessionHeartbeat } from './hooks/useSessionHeartbeat';
@@ -16,7 +18,7 @@ import { useAuthStore } from './stores/useAuthStore';
 import { useUIStore } from './stores/useUIStore';
 import { useChatStore } from './stores/useChatStore';
 import type { LodgeFloor } from './config/lodge';
-import { chooseLodgeFloor, interactWithLodge, interactWithRide, releaseRideOnPageHide, returnToSeat, selectCampfireMember, spawnStanding, standUp, walkFrame, watchRidePlacements } from './stores/useWalkStore';
+import { chooseLodgeFloor, interactWithLodge, interactWithRide, releaseRideOnPageHide, returnToSeat, selectCampfireMember, spawnStanding, standUp, useWalkStore, walkFrame, watchRidePlacements } from './stores/useWalkStore';
 import { SHOOTING_RANGE, BULLETIN_BOARD } from './config/world';
 import { getSeatTransform } from './config/constants';
 import type { BulletinTab } from './types/bulletin';
@@ -42,6 +44,7 @@ export function App() {
   const sessionToken = useAuthStore((s) => s.sessionToken);
 
   const chillMode = useUIStore((s) => s.chillMode);
+  const racing = useWalkStore((state) => Boolean(state.localPose?.race));
   const webglSupported = useWebGLSupport();
   const [cardsOpen, setCardsOpen] = useState(false);
   const [spyOpen, setSpyOpen] = useState(false);
@@ -63,6 +66,9 @@ export function App() {
   }, []);
   useEffect(() => {
     if (phase === 'ready' && webglSupported) return watchRidePlacements(mode, sessionToken);
+  }, [mode, phase, sessionToken, webglSupported]);
+  useEffect(() => {
+    if (phase === 'ready' && webglSupported && sessionToken && mode !== 'static_demo') return watchRace();
   }, [mode, phase, sessionToken, webglSupported]);
   useEffect(() => {
     if (!sessionToken) {
@@ -103,6 +109,7 @@ export function App() {
       const auth = useAuthStore.getState();
       if (auth.phase !== 'ready' || !auth.currentMember || e.repeat || e.altKey || e.ctrlKey || e.metaKey || ui.chillMode || ui.isSettingsOpen ||
         document.activeElement?.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('dialog[open]')) return;
+      if (walkFrame.pose?.race && e.code !== 'KeyE') return;
 
       // 1–9 pick those floors, 0 is floor 10 and minus is the roof terrace.
       const liftKey = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1] ?? (e.code === 'Minus' || e.code === 'NumpadSubtract' ? '-' : null);
@@ -122,7 +129,7 @@ export function App() {
         case 'KeyE': {
           const pose = walkFrame.pose;
           if (!pose) return;
-          if (interactWithLodge() || interactWithRide()) break;
+          if (interactWithRace() || interactWithLodge() || interactWithRide()) break;
           const member = auth.currentMember;
           const [x, , z] = getSeatTransform(member.seat_index).position;
           if (Math.hypot(pose.x - x, pose.z - z) <= 1.85) {
@@ -168,11 +175,14 @@ export function App() {
       {/* Authenticated Minimalist Campfire HUD */}
       {showProtectedHud && (
         <>
+          <div hidden={racing}>
           <TopBar onOpenCards={() => setCardsOpen(true)} onOpenSpy={() => setSpyOpen(true)} onOpenWardrobe={() => setWardrobeOpen(true)} onOpenGuide={() => setGuideOpen(true)} onOpenShooting={webglSupported ? undefined : openShooting} onOpenBulletin={webglSupported ? undefined : () => setBulletinTab('news')} />
           <BottomControls />
-          {webglSupported && <WalkControls />}
-          {webglSupported && <TacticsBoardPanel />}
           <ChatPanel />
+          </div>
+          {webglSupported && <WalkControls />}
+          {webglSupported && <><RaceHud /><RaceDialog /></>}
+          {webglSupported && <TacticsBoardPanel />}
           <Suspense fallback={null}>
             <SettingsModal />
             {cardsOpen && <CardGame onClose={() => setCardsOpen(false)} />}

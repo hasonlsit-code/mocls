@@ -3,6 +3,7 @@ import { canWalkAt, chooseArrival, getStandingPose, type WalkPose } from '../con
 import { lodgeDoorway, lodgeFurniture, lodgeFurnitureSpot, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE_ENTRY, LODGE_LIFT, type LodgeFloor, type LodgeFurnitureId } from '../config/lodge';
 import { CAR_MODELS, getRideId, getRidePosition, isBikeId, isCarId, MAP_RIDES, RIDE_IDS, type MapRide, type RideId, type RidePlacements, type RidePosition } from '../config/mapRides';
 import { STANDING_GESTURES, type StandingAction } from '../config/standingGestures';
+import { atRaceGate, raceExit, raceGrid } from '../config/raceTrack';
 import { campfireAudio } from '../services/audioEngine';
 import { requestRide, RideRequestError } from '../services/rideService';
 import type { BackendMode } from '../types';
@@ -84,7 +85,7 @@ export const useWalkStore = create<WalkState>((set, get) => ({
 }));
 
 export const touchWalkDirections = new Map<number, WalkDirection>();
-export const walkFrame = { pose: null as WalkPose | null, jumpQueued: false, gestureUntil: 0 };
+export const walkFrame = { pose: null as WalkPose | null, jumpQueued: false, gestureUntil: 0, raceWaiting: false, raceSlot: 2 };
 
 interface RideLease {
   rideId: RideId;
@@ -172,7 +173,7 @@ function cancelRideLease() {
   rideRequest += 1;
   if (rideLease) {
     const pose = walkFrame.pose;
-    releaseRide(rideLease, pose?.ride && pose.ride.kind !== 'swing' ? getRidePosition(pose) : undefined);
+    releaseRide(rideLease, pose?.race ? raceExit(walkFrame.raceSlot) : pose?.ride && pose.ride.kind !== 'swing' ? getRidePosition(pose) : undefined);
   }
   rideLease = null;
   useWalkStore.setState({ ridePending: false, swingPush: false });
@@ -191,6 +192,36 @@ function setWorldPose(pose: WalkPose, view: WalkView) {
   walkFrame.gestureUntil = 0;
   walkFrame.pose = pose;
   useWalkStore.setState({ localPose: pose, view });
+}
+
+export function getRaceEntry() {
+  const pose = walkFrame.pose;
+  if (!pose || pose.race || pose.ride?.kind !== 'car' || !rideLease || rideLease.rideId !== pose.ride.id || !atRaceGate(pose.x, pose.z)) return null;
+  return { ...getRidePosition(pose), carId: pose.ride.id, leaseId: rideLease.id };
+}
+
+export function stopAtRaceGate() {
+  const pose = walkFrame.pose;
+  if (pose?.ride?.kind === 'car' && !pose.race && atRaceGate(pose.x, pose.z)) {
+    setWorldPose({ ...pose, moving: false, ride: { ...pose.ride, speed: 0, steer: 0 } }, useWalkStore.getState().view);
+  }
+}
+
+export function setRaceGrid(race: string, slot: number) {
+  const pose = walkFrame.pose;
+  if (pose?.ride?.kind !== 'car' || !rideLease || pose.race === race) return false;
+  const { x, z, yaw } = raceGrid(slot);
+  walkFrame.raceSlot = slot;
+  walkFrame.raceWaiting = false;
+  setWorldPose({ x, z, yaw, race, moving: false, ride: { ...pose.ride, speed: 0, steer: 0 } }, 'third');
+  return true;
+}
+
+export function returnFromRace() {
+  const pose = walkFrame.pose;
+  walkFrame.raceWaiting = false;
+  if (!pose?.race || pose.ride?.kind !== 'car') return;
+  setWorldPose({ ...raceExit(walkFrame.raceSlot), moving: false, ride: { ...pose.ride, speed: 0, steer: 0 } }, 'third');
 }
 
 export function nearbyLodge(pose: WalkPose | null, state = useWalkStore.getState()): LodgeInteraction | null {
@@ -364,8 +395,10 @@ export function interactWithLodge() {
 }
 
 function dismountRide(message?: string) {
-  const pose = walkFrame.pose;
+  const previous = walkFrame.pose;
   cancelRideLease();
+  walkFrame.raceWaiting = false;
+  const pose = previous?.race ? { ...previous, ...raceExit(walkFrame.raceSlot) } : previous;
   if (!pose?.ride) return;
   const car = pose.ride.kind === 'car' ? CAR_MODELS[pose.ride.id].half : null;
   // Out of the driver's door first, then the passenger side, then behind or ahead of the car.
@@ -390,7 +423,7 @@ function keepRide(lease: RideLease, delay = 7800) {
     const requestedAt = performance.now();
     try {
       const pose = walkFrame.pose;
-      const position = pose?.ride && pose.ride.kind !== 'swing' ? getRidePosition(pose) : undefined;
+      const position = pose?.ride && pose.ride.kind !== 'swing' && !pose.race ? getRidePosition(pose) : undefined;
       const reply = await requestRide(lease.mode, lease.token, 'renew', lease.rideId, lease.id, position);
       if (rideLease !== lease) return;
       lease.expiresAt = requestedAt + (reply.duration ?? 0);
@@ -409,6 +442,7 @@ function keepRide(lease: RideLease, delay = 7800) {
 
 export function interactWithRide(): boolean {
   const pose = walkFrame.pose;
+  if (pose?.race || walkFrame.raceWaiting) return false;
   if (pose?.ride) {
     dismountRide();
     return true;
@@ -520,6 +554,7 @@ export function returnToSeat() {
   clearLodgeLift();
   touchWalkDirections.clear();
   walkFrame.pose = null;
+  walkFrame.raceWaiting = false;
   walkFrame.jumpQueued = false;
   walkFrame.gestureUntil = 0;
   if (useWalkStore.getState().localPose) {

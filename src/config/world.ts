@@ -3,6 +3,7 @@ import { isStandingGesture, type StandingGesture } from './standingGestures.js';
 import { LANDMARKS, POND_PIER, hitsLandmark, isPavilionDeck, isPierDeck, walkablePier } from './mapLandmarks.js';
 import { BIKE_PARKING, CAR_MODELS, CAR_PARK, carParkRoadDistance, inCarPark, isBikeId, isCarId, MAP_RIDES, SWING, VEHICLE_SPEED, type MapRide, type MovingRide, type RidePosition, type VehicleId } from './mapRides.js';
 import { canWalkInLodge, hitsLodge, isLodgeFloor, isLodgeFurniture, lodgeDoorway, lodgeFloorY, lodgeFurnitureSpot, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE, LODGE_ENTRY, LODGE_LIFT, withinLodge, type LodgeFloor, type LodgeFurnitureId, type LodgeFurnitureKind } from './lodge.js';
+import { inRaceApproach, inRaceRoad, isRaceId, raceGround, RACE_GATE, RACE_SPEED } from './raceTrack.js';
 
 export const POND = { x: 10.4, z: -4.9, radiusX: 3.55, radiusZ: 3.05, waterY: 0.04 };
 export const BULLETIN_BOARD = { x: -5.30, z: -4.45, yaw: 0.34, width: 3.32 };
@@ -23,6 +24,7 @@ export interface WalkPose {
   floor?: LodgeFloor;
   furniture?: LodgeFurnitureId;
   lift?: true;
+  race?: string;
 }
 
 export function stepJump(height: number, velocity: number, delta: number, jump: boolean) {
@@ -44,6 +46,11 @@ export function getTerrainHeight(x: number, z: number): number {
   const bank = Math.max(0, Math.min(1, (radius - 0.79) / 0.23));
   const basin = -0.64 + (meadow + 0.74) * bank * bank * (3 - 2 * bank);
   if (radius < 1.02) return basin;
+  const laneOutside = Math.max(Math.abs(z - RACE_GATE.z) - 4.5, x - 32.1, 21.8 - x, 0);
+  if (laneOutside < 2.4 && x >= CAR_PARK.maxX) {
+    const t = laneOutside / 2.4;
+    return CAR_PARK.ground + (meadow - CAR_PARK.ground) * t * t * (3 - 2 * t);
+  }
   // The car park is levelled, easing back into the meadow over a few metres.
   const outside = Math.max(CAR_PARK.minX - x, x - CAR_PARK.maxX, CAR_PARK.minZ - z, z - CAR_PARK.maxZ, 0);
   if (outside < 3) {
@@ -80,6 +87,7 @@ export function furnitureKind(pose: WalkPose): LodgeFurnitureKind | undefined {
 }
 
 export function getPoseGround(pose: WalkPose) {
+  if (pose.race) return raceGround(pose.x, pose.z);
   return pose.floor === undefined ? getWalkingHeight(pose.x, pose.z) : lodgeFloorY(pose.floor);
 }
 
@@ -119,8 +127,9 @@ function hitsCarPark(x: number, z: number) {
 
 export function canWalkAt(x: number, z: number, floor?: LodgeFloor): boolean {
   if (floor !== undefined) return canWalkInLodge(x, z, floor);
-  if ((Math.hypot(x, z + 1) > 24 && !inCarPark(x, z, -0.2) && carParkRoadDistance(x, z) > 1.6) || Math.hypot(x, z) < 1.23) return false;
+  if ((Math.hypot(x, z + 1) > 24 && !inCarPark(x, z, -0.2) && !inRaceApproach(x, z) && carParkRoadDistance(x, z) > 1.6) || Math.hypot(x, z) < 1.23) return false;
   if (hitsCarPark(x, z)) return false;
+  if (Math.hypot(x - RACE_GATE.x, Math.abs(z - RACE_GATE.z) - 4.28) < 0.33) return false;
   if (Math.abs(x) < 3.5 && z > -9.75 && z < -3.4) return false;
   if (withinBulletinBoard(x, z)) return false;
   if (hitsLandmark(x, z) || hitsLodge(x, z)) return false;
@@ -187,11 +196,16 @@ export function isRidePosition(position: unknown): position is RidePosition {
 
 export function isWalkPose(pose: unknown): pose is WalkPose {
   if (!isRidePosition(pose)) return false;
-  const { x, z, yaw, moving, height, gesture, ride, floor, furniture, lift } = pose as WalkPose;
+  const { x, z, yaw, moving, height, gesture, ride, floor, furniture, lift, race } = pose as WalkPose;
   const valid = typeof moving === 'boolean'
     && (height === undefined || (typeof height === 'number' && height >= 0 && height <= 0.9))
     && (gesture === undefined || isStandingGesture(gesture));
   if (!valid) return false;
+  if (race !== undefined) {
+    return isRaceId(race) && floor === undefined && furniture === undefined && lift === undefined && !gesture && !height &&
+      ride?.kind === 'car' && isCarId(ride.id) && typeof ride.speed === 'number' && ride.speed >= -RACE_SPEED.reverse && ride.speed <= RACE_SPEED.boosted &&
+      typeof ride.steer === 'number' && Math.abs(ride.steer) <= 1 && inRaceRoad(x, z);
+  }
   if (floor !== undefined) {
     if (!isLodgeFloor(floor) || ride !== undefined) return false;
     const room = lodgeLocal(x, z);

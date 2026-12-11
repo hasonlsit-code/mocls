@@ -16,6 +16,8 @@ import {
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useCampfireStore } from '../../stores/useCampfireStore';
 import { useUIStore } from '../../stores/useUIStore';
+import { raceStep, raceTouch, resetRaceCar } from '../../stores/useRaceStore';
+import { raceGround } from '../../config/raceTrack';
 import { CAR_MODELS, SWING } from '../../config/mapRides';
 import { lodgeCameraBlocked } from '../../config/lodge';
 import { furnitureKind, getPoseGround, getWalkingHeight, stepVehicle, stepJump, stepWalk, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
@@ -45,6 +47,7 @@ export function CameraRig() {
   const walkPose = useRef<WalkPose | null>(null);
   const lastWalkPublish = useRef(0);
   const walkKeys = useRef(new Set<string>());
+  const boostKeys = useRef(new Set<string>());
   const jumpVelocity = useRef(0);
   const swing = useRef({ time: 0, amplitude: 0 });
   const wideDistance = useRef(7.4);
@@ -107,13 +110,13 @@ export function CameraRig() {
     const aimX = pose.x + (wide ? widePan.current.x : 0);
     const aimZ = pose.z + (wide ? widePan.current.y : 0);
     const seatedKind = furnitureKind(pose);
-    const aimY = ground + (seatedKind === 'bed' || seatedKind === 'press' ? 0.7 : seatedKind === 'chair' || seatedKind === 'cycle' || ride?.kind === 'car' ? 0.94 : 1.02);
+    const aimY = ground + (pose.race ? 1.36 : seatedKind === 'bed' || seatedKind === 'press' ? 0.7 : seatedKind === 'chair' || seatedKind === 'cycle' || ride?.kind === 'car' ? 0.94 : 1.02);
     const rise = THREE.MathUtils.clamp((wide ? 0.50 : 0.29) - pitch, -0.06, wide ? 1.32 : 1.04);
     const backX = -Math.sin(yaw) * Math.cos(rise);
     const backZ = -Math.cos(yaw) * Math.cos(rise);
     const up = Math.sin(rise);
-    let distance = wide ? wideDistance.current : ride?.kind === 'bike' ? 3.75 : ride?.kind === 'car' && ride.id !== 'car' ? 5.6 : ride ? 4.45 : 3.4;
-    for (let sample = 0.40; sample < distance; sample += 0.25) {
+    let distance = pose.race ? (wide ? Math.max(10.2, wideDistance.current) : 6.25) : wide ? wideDistance.current : ride?.kind === 'bike' ? 3.75 : ride?.kind === 'car' && ride.id !== 'car' ? 5.6 : ride ? 4.45 : 3.4;
+    for (let sample = 0.40; !pose.race && sample < distance; sample += 0.25) {
       const x = aimX + backX * sample;
       const z = aimZ + backZ * sample;
       const y = aimY + up * sample;
@@ -126,7 +129,7 @@ export function CameraRig() {
     }
     const cameraX = aimX + backX * distance;
     const cameraZ = aimZ + backZ * distance;
-    const floor = pose.floor === undefined ? getWalkingHeight(cameraX, cameraZ) : getPoseGround(pose);
+    const floor = pose.race ? raceGround(cameraX, cameraZ) : pose.floor === undefined ? getWalkingHeight(cameraX, cameraZ) : getPoseGround(pose);
     camera.position.set(cameraX, Math.max(aimY + up * distance, floor + 0.27), cameraZ);
     camera.lookAt(aimX + Math.sin(yaw) * 0.22, aimY, aimZ + Math.cos(yaw) * 0.22);
   };
@@ -398,6 +401,10 @@ export function CameraRig() {
     if (phase !== 'ready') return;
     const keys = walkKeys.current;
     const down = (event: KeyboardEvent) => {
+      if (walkFrame.pose?.race && !walkInputBlocked() && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') { boostKeys.current.add(event.code); return; }
+        if (event.code === 'KeyR') { if (!event.repeat) resetRaceCar(); return; }
+      }
       if (!useWalkStore.getState().localPose || (!WALK_KEYS[event.code] && event.code !== 'Space' && event.code !== 'KeyV') ||
         event.altKey || event.ctrlKey || event.metaKey || walkInputBlocked()) return;
       if (event.code === 'Space' && event.target instanceof HTMLElement && event.target.matches('button:focus-visible, a:focus-visible')) return;
@@ -411,9 +418,11 @@ export function CameraRig() {
       }
       keys.add(event.code);
     };
-    const up = (event: KeyboardEvent) => { keys.delete(event.code); };
+    const up = (event: KeyboardEvent) => { keys.delete(event.code); boostKeys.current.delete(event.code); };
     const clear = () => {
       keys.clear();
+      boostKeys.current.clear();
+      raceTouch.boost = false;
       touchWalkDirections.clear();
       walkFrame.jumpQueued = false;
     };
@@ -469,7 +478,7 @@ export function CameraRig() {
       const timeStep = Math.min(delta, 0.05);
       const activeRide = previous.ride;
       // Arriving at another floor keeps the view of a player who stays in the lift.
-      if ((activeRide?.kind !== walkPose.current.ride?.kind || previous.floor !== walkPose.current.floor ||
+      if ((previous.race !== walkPose.current.race || activeRide?.kind !== walkPose.current.ride?.kind || previous.floor !== walkPose.current.floor ||
         previous.furniture !== walkPose.current.furniture || previous.lift !== walkPose.current.lift) &&
         !(previous.lift && walkPose.current.lift)) {
         seatAngles.current.yaw = furnitureKind(previous) === 'bed' ? previous.yaw + 1.23 : previous.yaw;
@@ -485,7 +494,11 @@ export function CameraRig() {
         // The store moved the player; the next frame picks up the new pose and resets the view.
         return;
       }
-      if (previous.furniture || previous.lift) {
+      if (previous.race && activeRide?.kind === 'car') {
+        pose = raceStep({ ...previous, ride: activeRide, race: previous.race }, forward, right, !blocked && boostKeys.current.size > 0, timeStep);
+      } else if (walkFrame.raceWaiting && activeRide?.kind === 'car') {
+        pose = { ...previous, moving: false, ride: { ...activeRide, speed: 0, steer: 0 } };
+      } else if (previous.furniture || previous.lift) {
         pose = previous;
       } else if (activeRide && activeRide.kind !== 'swing') {
         pose = stepVehicle({ ...previous, ride: activeRide }, forward, right, timeStep);

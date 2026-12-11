@@ -11,6 +11,7 @@ import { ShootingRange } from '../components/environment/ShootingRange';
 import { ClearingDetails } from '../components/environment/ClearingDetails';
 import { CampfireLandmarks } from '../components/environment/CampfireLandmarks';
 import { RideLandmarks } from '../components/environment/MapRides';
+import { RaceCourse, RaceEntrance } from '../components/environment/RaceCourse';
 import { isLodgeExterior } from '../config/lodge';
 import { LodgeBuilding } from '../components/environment/LodgeBuilding';
 import { Landscape } from '../components/environment/Landscape';
@@ -41,6 +42,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
   const walking = useWalkStore((s) => s.localPose !== null);
   const riding = useWalkStore((s) => Boolean(s.localPose?.ride));
   const lodgeFloor = useWalkStore((s) => s.localPose?.floor);
+  const raceId = useWalkStore((s) => s.localPose?.race);
   const walkView = useWalkStore((s) => s.view);
   const peerWalkers = useWalkStore((s) => s.peers);
   const firstPerson = phase === 'ready' && Boolean(currentMember) && (walking ? walkView === 'first' : cameraPreset === 'my_seat');
@@ -85,19 +87,19 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
 
   return (
     <>
-      <color attach="background" args={[preset.fogColor]} />
-      <fogExp2 attach="fog" args={[preset.fogColor, preset.fogDensity]} />
+      <color attach="background" args={[raceId ? '#9ab6b5' : preset.fogColor]} />
+      <fogExp2 attach="fog" args={raceId ? ['#9ab6b5', 0.007] : [preset.fogColor, preset.fogDensity]} />
 
       {/* Atmospheric Environmental Lighting */}
-      <ambientLight color={preset.ambientColor} intensity={preset.ambientIntensity + (quality === 'high' ? 0.055 : 0)} />
+      <ambientLight color={raceId ? '#e0e9dd' : preset.ambientColor} intensity={raceId ? 0.62 : preset.ambientIntensity + (quality === 'high' ? 0.055 : 0)} />
       <hemisphereLight
-        args={[preset.hemiSkyColor, preset.hemiGroundColor, preset.hemiIntensity]}
+        args={raceId ? ['#e2efe9', '#7f9688', 1.02] : [preset.hemiSkyColor, preset.hemiGroundColor, preset.hemiIntensity]}
       />
       <directionalLight
-        position={preset.celestialPosition}
-        color={preset.directionalColor}
-        intensity={preset.directionalIntensity}
-        castShadow={quality === 'high'}
+        position={raceId ? [35, 62, -22] : preset.celestialPosition}
+        color={raceId ? '#fff1d1' : preset.directionalColor}
+        intensity={raceId ? 1.78 : preset.directionalIntensity}
+        castShadow={quality === 'high' && !raceId}
         shadow-mapSize-width={quality === 'high' ? 2048 : 1024}
         shadow-mapSize-height={quality === 'high' ? 2048 : 1024}
         shadow-normalBias={0.027}
@@ -110,6 +112,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
         shadow-camera-bottom={-18}
       />
 
+      {raceId ? <RaceCourse /> : <>
       {/* Sky, Stars, Moon/Sun, Clouds, Fireflies & Rain */}
       <SkyAndAtmosphere
         preset={preset}
@@ -132,6 +135,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
       <ClearingDetails quality={quality} />
       <CampfireLandmarks preset={preset} quality={quality} reducedMotion={reducedMotion} />
       <RideLandmarks quality={quality} snow={preset.snowDepth > 0} />
+      <RaceEntrance />
       <LodgeBuilding floor={lodgeFloor} quality={quality} night={preset.celestialType === 'moon'} />
       <MeadowDetails quality={quality} weather={preset.weather} />
       <MeadowWildlife quality={quality} weather={preset.weather} reducedMotion={reducedMotion} />
@@ -195,19 +199,20 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
           />
         );
       })}
+      </>}
 
-      {walking && (walkView !== 'first' || riding) && currentMember && <LocalWalker member={currentMember} quality={quality} reducedMotion={reducedMotion} firstPerson={walkView === 'first'} />}
+      {walking && (walkView !== 'first' || riding) && currentMember && <LocalWalker key={raceId ?? 'meadow'} member={currentMember} quality={quality} reducedMotion={reducedMotion} firstPerson={walkView === 'first'} />}
 
       {isAuthenticatedScene && seats.map((member) => {
         const peer = peerWalkers[member.id];
-        if (!peer || !onlinePresence[member.id] || member.id === currentMember?.id) return null;
+        if (!peer || peer.pose.race !== raceId || !onlinePresence[member.id] || member.id === currentMember?.id) return null;
         // Rooms only show the people inside them; anyone outdoors, on a balcony or on the roof can be seen from everywhere.
         const { floor: peerFloor, x: peerX, z: peerZ } = peer.pose;
         const outside = peerFloor === undefined || isLodgeExterior(peerX, peerZ, peerFloor);
         if (peerFloor !== lodgeFloor && !outside) return null;
         return (
           <WalkingMember
-            key={member.id}
+            key={`${member.id}-${raceId ?? 'meadow'}`}
             member={member}
             pose={peer.pose}
             reducedMotion={reducedMotion}

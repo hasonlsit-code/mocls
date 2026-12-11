@@ -48,11 +48,15 @@ export async function actOnRide(store: RideStore, memberId: string, input: unkno
   return { leaseId: lease.id, duration: leaseMilliseconds };
 }
 
-export function createLocalRideStore(): RideStore {
+export function createLocalRideStore(): RideStore & { ownsCar(member: string, car: RideId, lease: string, now: number): Promise<boolean> } {
   const active = new Map<RideId, Lease>();
   const parked = new Map<RideId, RidePosition>();
   const matches = (existing: Lease | undefined, next: Lease) => existing?.id === next.id && existing.memberId === next.memberId;
   return {
+    async ownsCar(member, car, lease, now) {
+      const existing = active.get(car);
+      return !!existing && existing.memberId === member && existing.id === lease && existing.expiresAt > now;
+    },
     async list(now) {
       return Object.fromEntries(RIDE_IDS.map((id) => [id, {
         position: savedRidePosition(id, parked.get(id)), occupied: (active.get(id)?.expiresAt ?? 0) > now,

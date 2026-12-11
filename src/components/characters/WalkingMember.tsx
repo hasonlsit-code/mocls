@@ -3,6 +3,7 @@ import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BICYCLE_PEDALS, CAR_MODELS } from '../../config/mapRides';
+import { raceGround } from '../../config/raceTrack';
 import { furnitureKind, getPoseGround, getWalkingHeight, type WalkPose } from '../../config/world';
 import { workoutPhase } from '../../config/workout';
 import { STANDING_GESTURES } from '../../config/standingGestures';
@@ -53,14 +54,22 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
       const frame = walkFrame.pose ?? pose;
       group.position.set(frame.x, getPoseGround(frame) + (frame.height ?? 0), frame.z);
       group.rotation.y = frame.yaw;
-      return;
+    } else {
+      group.position.x = THREE.MathUtils.damp(group.position.x, pose.x, 15, delta);
+      group.position.z = THREE.MathUtils.damp(group.position.z, pose.z, 15, delta);
+      visibleHeight.current = THREE.MathUtils.damp(visibleHeight.current, pose.height ?? 0, 19, delta);
+      const { x, z } = group.position;
+      group.position.y = (pose.race ? raceGround(x, z) : pose.floor === undefined ? getWalkingHeight(x, z) : getPoseGround(pose)) + visibleHeight.current;
+      const turn = THREE.MathUtils.euclideanModulo(pose.yaw - group.rotation.y + Math.PI, 2 * Math.PI) - Math.PI;
+      group.rotation.y += turn * (1 - Math.exp(-16 * delta));
     }
-    group.position.x = THREE.MathUtils.damp(group.position.x, pose.x, 15, delta);
-    group.position.z = THREE.MathUtils.damp(group.position.z, pose.z, 15, delta);
-    visibleHeight.current = THREE.MathUtils.damp(visibleHeight.current, pose.height ?? 0, 19, delta);
-    group.position.y = (pose.floor === undefined ? getWalkingHeight(group.position.x, group.position.z) : getPoseGround(pose)) + visibleHeight.current;
-    const turn = THREE.MathUtils.euclideanModulo(pose.yaw - group.rotation.y + Math.PI, 2 * Math.PI) - Math.PI;
-    group.rotation.y += turn * (1 - Math.exp(-16 * delta));
+    if (pose.race) {
+      const { x, z } = group.position;
+      const dx = 1.18 * Math.sin(group.rotation.y);
+      const dz = 1.18 * Math.cos(group.rotation.y);
+      group.rotation.order = 'YXZ';
+      group.rotation.x = -Math.atan2(raceGround(x + dx, z + dz) - raceGround(x - dx, z - dz), 2.36);
+    }
   });
 
   const avatar = !firstPerson && <StylizedChibiCharacter
@@ -98,7 +107,7 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
           : kind === 'treadmill' ? <group position={[0, 0.19, 0]}>{avatar}</group>
             : kind === 'cycle' ? <group position={[0, BICYCLE_PEDALS.riderY, 0]}>{avatar}</group>
               : kind === 'chair' ? <group position={[0, -0.07, 0]}>{avatar}</group> : avatar}
-      {!local && actionLabel && <Html position={[0, 2.16, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+      {!local && !pose.race && actionLabel && <Html position={[0, 2.16, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
         <span className="whitespace-nowrap rounded-full border border-campfire/60 bg-[#192c28] px-2.5 py-1 text-xs font-semibold text-campfire-glow shadow-hearth">{actionLabel}</span>
       </Html>}
       {!local && <Html position={[0, 1.91, 0]} center distanceFactor={8.5} zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>

@@ -3,6 +3,8 @@ import { Armchair, Bike, Camera, CarFront, ChevronDown, ChevronLeft, ChevronRigh
 import { getRideId, MAP_RIDES } from '../../config/mapRides';
 import { interactWithRide, isRideOccupied, nearbyRide, standUp, toggleSwingPush, toggleWalkView, touchWalkDirections, useWalkStore, WALK_VIEW_LABELS, type WalkDirection } from '../../stores/useWalkStore';
 import { LodgeControls } from './LodgeControls';
+import { useAuthStore } from '../../stores/useAuthStore';
+import { useRaceStore } from '../../stores/useRaceStore';
 
 const DIRECTIONS = [
   { id: 'forward', label: 'Đi tới', Icon: ChevronUp, cell: 'col-start-2 row-start-1' },
@@ -14,6 +16,9 @@ const DIRECTIONS = [
 const VEHICLE_LABELS = { forward: 'Tiến xe', back: 'Lùi xe', left: 'Rẽ trái', right: 'Rẽ phải' };
 
 function RideControls() {
+  const racing = useWalkStore((state) => Boolean(state.localPose?.race));
+  const memberId = useAuthStore((state) => state.currentMember?.id);
+  const waiting = useRaceStore((state) => state.view?.room?.phase === 'waiting' && state.view.room.drivers.some((driver) => driver.memberId === memberId));
   const ride = useWalkStore((state) => state.localPose?.ride ? getRideId(state.localPose.ride) : null);
   const nearby = useWalkStore((state) => nearbyRide(state.localPose, state));
   const pending = useWalkStore((state) => state.ridePending);
@@ -21,7 +26,7 @@ function RideControls() {
   const view = useWalkStore((state) => state.view);
   const occupied = useWalkStore((state) => nearby !== null && isRideOccupied(nearby, state));
   const id = ride ?? nearby;
-  if (!id) return null;
+  if (!id || racing || (ride && waiting)) return null;
   const { kind, label, exit } = MAP_RIDES[id];
   const Icon = kind === 'car' ? CarFront : kind === 'bike' ? Bike : Armchair;
   const text = pending ? 'Đang giữ chỗ…' : occupied ? 'Đang có người dùng' : ride ? exit : label;
