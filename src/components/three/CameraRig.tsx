@@ -19,7 +19,7 @@ import { useUIStore } from '../../stores/useUIStore';
 import { SWING } from '../../config/mapRides';
 import { lodgeCameraBlocked } from '../../config/lodge';
 import { getPoseGround, getWalkingHeight, stepVehicle, stepJump, stepWalk, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
-import { checkRideExpiry, requestWalkJump, toggleWalkView, touchWalkDirections, useWalkStore, walkFrame, type WalkDirection } from '../../stores/useWalkStore';
+import { checkRideExpiry, lodgeLiftSway, requestWalkJump, toggleWalkView, touchWalkDirections, useWalkStore, walkFrame, walksIntoLodgeLift, walksOutOfLodgeLift, type WalkDirection } from '../../stores/useWalkStore';
 import { bindCharacterCamera } from './characterCameraInput';
 
 const WALK_KEYS: Record<string, WalkDirection> = {
@@ -92,7 +92,7 @@ export function CameraRig() {
         camera.position.set(pose.x + side * cosine + forward * sine, ground + eyeY, pose.z - side * sine + forward * cosine);
       } else {
         const eye = pose.furniture === 'bed' ? 0.88 : pose.furniture ? 1.09 : WALK_EYE_HEIGHT;
-        camera.position.set(pose.x, ground + eye, pose.z);
+        camera.position.set(pose.x, ground + eye + (pose.lift ? lodgeLiftSway(performance.now()) : 0), pose.z);
       }
       applySeatLook(yaw, pose.furniture === 'bed' ? Math.max(0.14, pitch) : pitch);
       return;
@@ -462,16 +462,23 @@ export function CameraRig() {
       const now = performance.now();
       const timeStep = Math.min(delta, 0.05);
       const activeRide = previous.ride;
-      if (activeRide?.kind !== walkPose.current.ride?.kind || previous.floor !== walkPose.current.floor ||
-        previous.furniture !== walkPose.current.furniture || previous.lift !== walkPose.current.lift) {
+      // Arriving at another floor keeps the view of a player who stays in the lift.
+      if ((activeRide?.kind !== walkPose.current.ride?.kind || previous.floor !== walkPose.current.floor ||
+        previous.furniture !== walkPose.current.furniture || previous.lift !== walkPose.current.lift) &&
+        !(previous.lift && walkPose.current.lift)) {
         seatAngles.current.yaw = previous.furniture === 'bed' ? previous.yaw + 1.23 : previous.yaw;
-        seatAngles.current.pitch = -0.07;
+        seatAngles.current.pitch = previous.lift ? -0.15 : -0.07;
         rideAngles.current = { yaw: 0, pitch: -0.06 };
         widePan.current.set(0, 0);
         jumpVelocity.current = 0;
         swing.current = { time: 0, amplitude: 0 };
       }
       let pose: WalkPose;
+      if (!blocked && (walksOutOfLodgeLift(previous, seatAngles.current.yaw, forward) ||
+        (forward > 0 && walksIntoLodgeLift(previous, seatAngles.current.yaw, forward, right)))) {
+        // The store moved the player; the next frame picks up the new pose and resets the view.
+        return;
+      }
       if (previous.furniture || previous.lift) {
         pose = previous;
       } else if (activeRide && activeRide.kind !== 'swing') {

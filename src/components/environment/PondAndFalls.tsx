@@ -56,42 +56,18 @@ function createFallGeometry() {
   return geometry;
 }
 
-function createTrailSign() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 208;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = '#3f2a1c';
-    ctx.fillRect(0, 0, 512, 208);
-    ctx.strokeStyle = '#bc9360';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(12, 12, 488, 184);
-    ctx.fillStyle = '#f1d7ac';
-    ctx.font = 'bold 49px Georgia';
-    ctx.textAlign = 'center';
-    ctx.fillText('Hồ cá & thác nước', 256, 91);
-    ctx.font = 'bold 70px Georgia';
-    ctx.fillText('→', 256, 157);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
 export function PondAndFalls({ quality, reducedMotion }: { quality: GraphicsQuality; reducedMotion: boolean }) {
   const fish = useRef<THREE.Group>(null);
   const streaks = useRef<THREE.InstancedMesh>(null);
   const rocks = useRef<THREE.InstancedMesh>(null);
   const rings = useRef<THREE.Group>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
-  const sign = useMemo(createTrailSign, []);
   const fallGeometry = useMemo(createFallGeometry, []);
   const low = quality === 'low';
   const streakCount = low ? 16 : 30;
   const bankCount = low ? 22 : 36;
 
-  useEffect(() => () => { sign.dispose(); fallGeometry.dispose(); }, [sign, fallGeometry]);
+  useEffect(() => () => fallGeometry.dispose(), [fallGeometry]);
 
   useEffect(() => {
     const mesh = rocks.current;
@@ -236,20 +212,6 @@ export function PondAndFalls({ quality, reducedMotion }: { quality: GraphicsQual
           </mesh>
         );
       })}
-      <group position={[5.06, getTerrainHeight(5.06, 0.00), 0.00]} rotation={[0, -0.55, 0]}>
-        <mesh position={[0, 0.57, 0]}>
-          <boxGeometry args={[0.13, 1.14, 0.14]} />
-          <meshStandardMaterial color="#5d412a" />
-        </mesh>
-        <mesh position={[0, 1.0, 0.035]}>
-          <boxGeometry args={[1.49, 0.61, 0.12]} />
-          <meshStandardMaterial color="#734f2f" />
-        </mesh>
-        <mesh position={[0, 1.0, 0.097]}>
-          <planeGeometry args={[1.44, 0.585]} />
-          <meshBasicMaterial map={sign} />
-        </mesh>
-      </group>
     </>
   );
 }

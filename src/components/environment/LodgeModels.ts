@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { LODGE, LODGE_ENTRY, LODGE_FLOORS, LODGE_FURNITURE, LODGE_FURNITURE_IDS, LODGE_LIFT, LODGE_ROOMS, LODGE_TABLE, type LodgeFloor } from '../../config/lodge';
+import { LODGE, LODGE_ENTRY, LODGE_FLOORS, LODGE_FURNITURE, LODGE_FURNITURE_IDS, LODGE_ROOMS, LODGE_TABLE, type LodgeFloor } from '../../config/lodge';
 import { mergeColoredParts, type ColoredPart, type Point3 } from '../../utils/coloredGeometry';
 import { box } from './LandmarkModels';
 
@@ -364,18 +364,6 @@ export function buildLodgeRoom(floor: LodgeFloor) {
     parts.push(round(0.35, 0.095, [x, H - 0.48, z], oak));
     glow.push(round(0.28, 0.049, [x, H - 0.545, z], '#f8d3a4'));
   }
-  const { x: liftX, z: liftZ, width, depth, doorZ } = LODGE_LIFT;
-  parts.push(box([width + 0.33, 0.07, depth + 0.21], [liftX, 0.036, liftZ], '#a89172'));
-  parts.push(box([width + 0.27, 2.88, 0.14], [liftX, 1.46, liftZ - depth / 2], '#5b6b66'));
-  for (const side of [-1, 1]) {
-    parts.push(box([0.15, 2.88, depth], [liftX + side * width / 2, 1.46, liftZ], '#61726a'));
-    parts.push(box([0.23, 2.62, 0.23], [liftX + side * width / 2, 1.32, doorZ], brass));
-    parts.push(box([0.075, 0.058, depth * 0.72], [liftX + side * (width / 2 - 0.12), 0.89, liftZ], brass));
-  }
-  parts.push(box([width + 0.34, 0.35, 0.24], [liftX, 2.74, doorZ], slate));
-  parts.push(box([0.17, 0.38, 0.14], [liftX + width / 2 + 0.18, 1.22, doorZ + 0.02], iron));
-  glow.push(round(0.041, 0.027, [liftX + width / 2 + 0.18, 1.27, doorZ + 0.105], '#ffcb77', [Math.PI / 2, 0, 0]));
-  glow.push(box([1.36, 0.041, 0.85], [liftX, 2.61, liftZ], '#f6d8ae'));
   if (floor === 1) kitchen(parts, glow, wood);
   if (floor === 2) library(parts, wood, accent);
   if (floor === 3) arcade(parts, glow, wood, accent);

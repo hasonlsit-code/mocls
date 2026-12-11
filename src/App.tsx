@@ -6,7 +6,6 @@ import { BottomControls } from './components/ui/BottomControls';
 import { TopBar } from './components/ui/TopBar';
 import { WelcomeAndToast } from './components/ui/WelcomeAndToast';
 import { WalkControls } from './components/ui/WalkControls';
-import { LodgeLiftDialog } from './components/ui/LodgeControls';
 import { ShortcutGuide } from './components/ui/ShortcutGuide';
 import { useSessionHeartbeat } from './hooks/useSessionHeartbeat';
 import { useAmbientAudioSync } from './hooks/useAmbientAudio';
@@ -15,7 +14,8 @@ import { useWebGLSupport } from './hooks/useWebGLSupport';
 import { useAuthStore } from './stores/useAuthStore';
 import { useUIStore } from './stores/useUIStore';
 import { useChatStore } from './stores/useChatStore';
-import { interactWithLodge, interactWithRide, releaseRideOnPageHide, returnToSeat, selectCampfireMember, spawnStanding, standUp, walkFrame, watchRidePlacements } from './stores/useWalkStore';
+import type { LodgeFloor } from './config/lodge';
+import { chooseLodgeFloor, interactWithLodge, interactWithRide, releaseRideOnPageHide, returnToSeat, selectCampfireMember, spawnStanding, standUp, walkFrame, watchRidePlacements } from './stores/useWalkStore';
 import { SHOOTING_RANGE, BULLETIN_BOARD } from './config/world';
 import { getSeatTransform } from './config/constants';
 import type { BulletinTab } from './types/bulletin';
@@ -103,6 +103,13 @@ export function App() {
       if (auth.phase !== 'ready' || !auth.currentMember || e.repeat || e.altKey || e.ctrlKey || e.metaKey || ui.chillMode || ui.isSettingsOpen ||
         document.activeElement?.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('dialog[open]')) return;
 
+      const liftFloor = /^(?:Digit|Numpad)([1-8])$/.exec(e.code);
+      if (liftFloor && walkFrame.pose?.lift) {
+        e.preventDefault();
+        chooseLodgeFloor(Number(liftFloor[1]) as LodgeFloor);
+        return;
+      }
+
       switch (e.code) {
         case 'KeyQ': if (webglSupported) standUp(); break;
         case 'KeyG': setCardsOpen(true); break;
@@ -162,7 +169,6 @@ export function App() {
           <TopBar onOpenCards={() => setCardsOpen(true)} onOpenSpy={() => setSpyOpen(true)} onOpenWardrobe={() => setWardrobeOpen(true)} onOpenGuide={() => setGuideOpen(true)} onOpenShooting={webglSupported ? undefined : openShooting} onOpenBulletin={webglSupported ? undefined : () => setBulletinTab('news')} />
           <BottomControls />
           {webglSupported && <WalkControls />}
-          {webglSupported && <LodgeLiftDialog />}
           <ChatPanel />
           <Suspense fallback={null}>
             <SettingsModal />

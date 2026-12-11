@@ -345,6 +345,61 @@ class CampfireAudioEngine {
     this.masterMusicGain.gain.setTargetAtTime(targetMusic, now, 0.15);
   }
 
+  /** Short synthesized elevator cues: a button click, the arrival chime, and a soft motor hum while the car travels. */
+  public playLiftCue(kind: 'button' | 'chime' | 'travel', delaySeconds = 0, seconds = 0): void {
+    const ctx = this.ctx;
+    if (!ctx || this.isMuted || ctx.state !== 'running') return;
+    try {
+      const level = Math.max(0.2, this.ambientVolume);
+      const start = ctx.currentTime + Math.max(0, delaySeconds);
+      const tone = (frequency: number, at: number, peak: number, decay: number, type: OscillatorType = 'sine') => {
+        const oscillator = ctx.createOscillator();
+        const gain = ctx.createGain();
+        oscillator.type = type;
+        oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(0.0001, at);
+        gain.gain.exponentialRampToValueAtTime(peak * level, at + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + decay);
+        oscillator.connect(gain);
+        gain.connect(ctx.destination);
+        oscillator.start(at);
+        oscillator.stop(at + decay + 0.05);
+      };
+      if (kind === 'button') {
+        tone(2350, start, 0.035, 0.06, 'triangle');
+        return;
+      }
+      if (kind === 'chime') {
+        for (const [frequency, offset] of [[1318.5, 0], [1046.5, 0.34]] as const) {
+          tone(frequency, start + offset, 0.075, 1.5);
+          tone(frequency * 2.01, start + offset, 0.012, 0.6);
+        }
+        return;
+      }
+      const length = Math.max(0.6, seconds);
+      const hum = ctx.createGain();
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 220;
+      hum.gain.setValueAtTime(0.0001, start);
+      hum.gain.exponentialRampToValueAtTime(0.05 * level, start + 0.45);
+      hum.gain.setValueAtTime(0.05 * level, start + length - 0.5);
+      hum.gain.exponentialRampToValueAtTime(0.0001, start + length);
+      filter.connect(hum);
+      hum.connect(ctx.destination);
+      for (const [frequency, type] of [[57, 'sine'], [114, 'triangle'], [171, 'sine']] as const) {
+        const oscillator = ctx.createOscillator();
+        oscillator.type = type;
+        oscillator.frequency.value = frequency;
+        oscillator.connect(filter);
+        oscillator.start(start);
+        oscillator.stop(start + length + 0.05);
+      }
+    } catch {
+      // Cues are decorative; ignore audio failures.
+    }
+  }
+
   public dispose(): void {
     if (this.crackleTimer) window.clearTimeout(this.crackleTimer);
     if (this.insectTimer) window.clearTimeout(this.insectTimer);

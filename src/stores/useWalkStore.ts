@@ -3,6 +3,7 @@ import { canWalkAt, chooseArrival, getStandingPose, type WalkPose } from '../con
 import { lodgeDoorway, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE_ENTRY, LODGE_FURNITURE, LODGE_FURNITURE_IDS, LODGE_LIFT, type LodgeFloor, type LodgeFurnitureId } from '../config/lodge';
 import { getRideId, getRidePosition, isBikeId, MAP_RIDES, RIDE_IDS, type MapRide, type RideId, type RidePlacements, type RidePosition } from '../config/mapRides';
 import { STANDING_GESTURES, type StandingAction } from '../config/standingGestures';
+import { campfireAudio } from '../services/audioEngine';
 import { requestRide, RideRequestError } from '../services/rideService';
 import type { BackendMode } from '../types';
 import { useAuthStore } from './useAuthStore';
@@ -14,13 +15,19 @@ const WALK_VIEWS = ['first', 'third', 'wide'] as const;
 type WalkView = (typeof WALK_VIEWS)[number];
 export const WALK_VIEW_LABELS: Record<WalkView, string> = { first: 'Góc thứ nhất', third: 'Góc thứ ba', wide: 'Góc rộng' };
 
-interface LodgeLiftTrip {
-  from: LodgeFloor;
-  to?: LodgeFloor;
-  duration: number;
+export interface LodgeLiftTrip {
+  /** The floor where the car stands, or the floor it left while travelling. */
+  floor: LodgeFloor;
+  /** Set while the doors close and the car travels. */
+  target?: LodgeFloor;
+  /** performance.now() times: the car starts moving once the doors have closed, and opens them again on arrival. */
+  departAt: number;
+  arriveAt: number;
+  /** The close-door button keeps the doors shut until a floor or the open button is pressed. */
+  shut: boolean;
 }
 
-type LodgeInteraction = 'enter' | 'exit' | 'lift' | 'stand' | LodgeFurnitureId;
+type LodgeInteraction = 'enter' | 'exit' | 'lift' | 'leave' | 'stand' | LodgeFurnitureId;
 
 interface WalkState {
   localPose: WalkPose | null;
@@ -171,7 +178,14 @@ function cancelRideLease() {
   useWalkStore.setState({ ridePending: false, swingPush: false });
 }
 
+// Any pose outside the car ends the local lift trip, so a later visit never finds the doors stuck shut.
+function clearLodgeLift() {
+  window.clearTimeout(lodgeLiftTimer);
+  if (useWalkStore.getState().lodgeLift) useWalkStore.setState({ lodgeLift: null });
+}
+
 function setWorldPose(pose: WalkPose, view: WalkView) {
+  if (!pose.lift) clearLodgeLift();
   touchWalkDirections.clear();
   walkFrame.jumpQueued = false;
   walkFrame.gestureUntil = 0;
@@ -180,7 +194,8 @@ function setWorldPose(pose: WalkPose, view: WalkView) {
 }
 
 export function nearbyLodge(pose: WalkPose | null, state = useWalkStore.getState()): LodgeInteraction | null {
-  if (!pose || pose.ride || pose.lift || (pose.height ?? 0) > 0.12) return null;
+  if (pose?.lift) return state.lodgeLift && state.lodgeLift.target === undefined ? 'leave' : null;
+  if (!pose || pose.ride || (pose.height ?? 0) > 0.12) return null;
   const position = lodgeLocal(pose.x, pose.z);
   const door = lodgeDoorway(position.x) && Math.abs(position.z - LODGE_ENTRY.z) < 1.33;
   if (pose.floor === undefined) return door ? 'enter' : null;
@@ -214,29 +229,110 @@ export function standFromLodgeFurniture() {
   return true;
 }
 
-function leaveLodgeLift(floor: LodgeFloor) {
-  window.clearTimeout(lodgeLiftTimer);
-  setWorldPose({ ...lodgeWorld(LODGE_LIFT.x, LODGE_LIFT.landingZ + 0.13), floor, yaw: lodgeWorldYaw(0), moving: false }, 'first');
-  useWalkStore.setState({ lodgeLift: null });
+// Facing the button panel on the side wall, with the doors just out of view to the right.
+const LIFT_VIEW_YAW = 1.15;
+export const LODGE_LIFT_DOOR_SECONDS = 1.05;
+
+function liftPose(floor: LodgeFloor): WalkPose {
+  return { ...lodgeWorld(LODGE_LIFT.x, LODGE_LIFT.cabinZ), floor, yaw: lodgeWorldYaw(LIFT_VIEW_YAW), moving: false, lift: true };
 }
 
-export function closeLodgeLift() {
+// Holding forward while stepping in must not carry the player straight back out.
+let liftExitArmed = false;
+
+function enterLodgeLift(floor: LodgeFloor) {
+  window.clearTimeout(lodgeLiftTimer);
+  liftExitArmed = false;
+  setWorldPose(liftPose(floor), 'first');
+  useWalkStore.setState({ lodgeLift: { floor, departAt: 0, arriveAt: 0, shut: false } });
+  campfireAudio.playLiftCue('chime');
+}
+
+function leaveLodgeLift() {
   const trip = useWalkStore.getState().lodgeLift;
-  if (trip && trip.to === undefined) leaveLodgeLift(trip.from);
+  if (!trip || trip.target !== undefined) return false;
+  setWorldPose({ ...lodgeWorld(LODGE_LIFT.x, LODGE_LIFT.landingZ + 0.13), floor: trip.floor, yaw: lodgeWorldYaw(0), moving: false }, 'first');
+  return true;
+}
+
+/** True while the local car is idle with its doors open, so the player may step out. */
+export function lodgeLiftDoorsOpen(trip = useWalkStore.getState().lodgeLift) {
+  return Boolean(trip && trip.target === undefined && !trip.shut);
+}
+
+export function setLodgeLiftDoors(open: boolean) {
+  const trip = useWalkStore.getState().lodgeLift;
+  if (!trip || trip.target !== undefined || trip.shut === !open) return;
+  useWalkStore.setState({ lodgeLift: { ...trip, shut: !open } });
 }
 
 export function chooseLodgeFloor(floor: LodgeFloor) {
   const trip = useWalkStore.getState().lodgeLift;
-  if (!trip || trip.to !== undefined) return;
-  if (floor === trip.from) {
-    leaveLodgeLift(floor);
+  if (!trip || trip.target !== undefined || !walkFrame.pose?.lift) return;
+  if (floor === trip.floor) {
+    setLodgeLiftDoors(true);
     return;
   }
-  const duration = useUIStore.getState().reducedMotion ? 330 : 860 + 95 * Math.abs(trip.from - floor);
-  useWalkStore.setState({ lodgeLift: { ...trip, to: floor, duration } });
+  const reduced = useUIStore.getState().reducedMotion;
+  const now = performance.now();
+  // The doors finish closing before the car moves; longer trips cruise a little longer between floors.
+  const departAt = now + (trip.shut ? 250 : reduced ? 320 : LODGE_LIFT_DOOR_SECONDS * 1000 + 150);
+  const arriveAt = departAt + (reduced ? 450 : 1250 + 520 * Math.abs(floor - trip.floor));
+  useWalkStore.setState({ lodgeLift: { floor: trip.floor, target: floor, departAt, arriveAt, shut: false } });
+  campfireAudio.playLiftCue('travel', (departAt - now) / 1000, (arriveAt - departAt) / 1000);
+  window.clearTimeout(lodgeLiftTimer);
   lodgeLiftTimer = window.setTimeout(() => {
-    if (useWalkStore.getState().lodgeLift?.to === floor && walkFrame.pose?.lift) leaveLodgeLift(floor);
-  }, duration);
+    if (useWalkStore.getState().lodgeLift?.target !== floor || !walkFrame.pose?.lift) return;
+    setWorldPose(liftPose(floor), useWalkStore.getState().view);
+    useWalkStore.setState({ lodgeLift: { floor, departAt: 0, arriveAt: 0, shut: false } });
+    campfireAudio.playLiftCue('chime');
+  }, arriveAt - now);
+}
+
+/** Displayed floor and travel direction of the local car at a moment in time. */
+export function lodgeLiftReadout(trip: LodgeLiftTrip, now: number) {
+  if (trip.target === undefined) return { floor: trip.floor, direction: 0 };
+  const direction = Math.sign(trip.target - trip.floor);
+  const progress = smoothStep(Math.max(0, Math.min(1, (now - trip.departAt) / (trip.arriveAt - trip.departAt))));
+  return { floor: Math.round(trip.floor + (trip.target - trip.floor) * progress) as LodgeFloor, direction };
+}
+
+function smoothStep(t: number) {
+  return t * t * (3 - 2 * t);
+}
+
+/** Small vertical camera offset that sells the car starting, cruising and braking. */
+export function lodgeLiftSway(now: number) {
+  const trip = useWalkStore.getState().lodgeLift;
+  if (!trip || trip.target === undefined || now < trip.departAt || now > trip.arriveAt || useUIStore.getState().reducedMotion) return 0;
+  const t = (now - trip.departAt) / (trip.arriveAt - trip.departAt);
+  const direction = Math.sign(trip.target - trip.floor);
+  const kick = Math.exp(-(((t - 0.05) / 0.05) ** 2)) - Math.exp(-(((t - 0.95) / 0.05) ** 2));
+  return -kick * 0.014 * direction + Math.sin(now * 0.083) * 0.0011 * Math.sin(t * Math.PI);
+}
+
+/** Walking forward into the open doors from the landing steps into the car. */
+export function walksIntoLodgeLift(pose: WalkPose, yaw: number, forward: number, right: number) {
+  if (pose.floor === undefined || pose.lift || pose.furniture || pose.ride || (pose.height ?? 0) > 0.12 || useWalkStore.getState().lodgeLift) return false;
+  const here = lodgeLocal(pose.x, pose.z);
+  if (Math.abs(here.x - LODGE_LIFT.x) > 0.62 || here.z > LODGE_LIFT.doorZ + 0.4) return false;
+  const dx = Math.sin(yaw) * forward - Math.cos(yaw) * right;
+  const dz = Math.cos(yaw) * forward + Math.sin(yaw) * right;
+  // The building faces east, so a westward step (world -x) heads into the car.
+  if (dx > -0.6 * Math.hypot(dx, dz)) return false;
+  enterLodgeLift(pose.floor);
+  return true;
+}
+
+/** Walking forward through the open doors leaves the car. */
+export function walksOutOfLodgeLift(pose: WalkPose, yaw: number, forward: number) {
+  if (!pose.lift) return false;
+  if (forward <= 0) {
+    liftExitArmed = true;
+    return false;
+  }
+  // Facing roughly toward the doors (world +x).
+  return liftExitArmed && lodgeLiftDoorsOpen() && Math.sin(yaw) > 0.35 && leaveLodgeLift();
 }
 
 export function interactWithLodge() {
@@ -252,10 +348,10 @@ export function interactWithLodge() {
   if (interaction === 'stand') return standFromLodgeFurniture();
   if (pose.floor === undefined) return false;
   if (interaction === 'lift') {
-    setWorldPose({ ...lodgeWorld(LODGE_LIFT.x, LODGE_LIFT.cabinZ), floor: pose.floor, yaw: lodgeWorldYaw(0), moving: false, lift: true }, 'first');
-    useWalkStore.setState({ lodgeLift: { from: pose.floor, duration: 0 } });
+    enterLodgeLift(pose.floor);
     return true;
   }
+  if (interaction === 'leave') return leaveLodgeLift();
   const spot = LODGE_FURNITURE[interaction];
   setWorldPose({ ...lodgeWorld(spot.x, spot.z), floor: pose.floor, yaw: lodgeWorldYaw(spot.yaw), moving: false, furniture: interaction }, 'third');
   return true;
@@ -386,6 +482,7 @@ export function performStandingAction(type: StandingAction) {
 }
 
 function beginWalking(pose: WalkPose, view: WalkView) {
+  clearLodgeLift();
   useCampfireStore.getState().setFocusedMember(null);
   useUIStore.getState().setCameraPreset('my_seat');
   walkFrame.pose = pose;
@@ -412,10 +509,7 @@ export function spawnStanding(memberId: string) {
 
 export function returnToSeat() {
   if (rideLease || useWalkStore.getState().ridePending) cancelRideLease();
-  if (useWalkStore.getState().lodgeLift) {
-    window.clearTimeout(lodgeLiftTimer);
-    useWalkStore.setState({ lodgeLift: null });
-  }
+  clearLodgeLift();
   touchWalkDirections.clear();
   walkFrame.pose = null;
   walkFrame.jumpQueued = false;

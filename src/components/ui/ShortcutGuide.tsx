@@ -34,9 +34,9 @@ export function ShortcutGuide({ onClose }: { onClose: () => void }) {
         <section className="space-y-2 rounded-xl border border-ivory/10 bg-[#1d2b34] p-3.5">
           <h3 className="flex items-center gap-2 font-semibold"><MapPin size={17} className="text-campfire" aria-hidden="true" /> Khám phá bản đồ</h3>
           <p className="text-sm text-ivory/85">Bấm ghế có tên bạn để ngồi lại. Bảng tin nằm bên trái hiên nhà gỗ. Sân bắn súng nằm bên phải lối vào khi bạn nhìn về phía nhà.</p>
-          <p className="text-sm text-ivory/85">Theo lối đá về phía trái đống lửa để đến quầy trà và cối xay gió. Cầu gỗ và chòi ngắm thác nằm bên hồ cá.</p>
-          <p className="text-sm text-ivory/85">Bãi xe đạp và xe mui trần ở gần cổng. Dùng W/S để tiến hoặc lùi và A/D để rẽ. Xe giữ nguyên chỗ bạn xuống. Khi ngồi trên xe hoặc xích đu, bấm V hoặc nút đổi góc nhìn. Xích đu nằm cạnh quầy trà.</p>
-          <p className="text-sm text-ivory/85">Theo lối đá qua quầy trà đến Nhà Tám Tầng. Vào sảnh tầng 1 rồi đến gần thang máy để chọn tầng. Đến gần ghế hoặc giường và bấm E hay nút tương tác. Bấm Q để đứng dậy.</p>
+          <p className="text-sm text-ivory/85">Theo lối đá về phía trái đống lửa để đến cối xay gió. Quầy trà nằm ngay sau bãi xe đạp gần cổng. Cầu gỗ và chòi ngắm thác nằm bên hồ cá.</p>
+          <p className="text-sm text-ivory/85">Bãi xe đạp và xe mui trần ở gần cổng. Dùng W/S để tiến hoặc lùi và A/D để rẽ. Xe giữ nguyên chỗ bạn xuống. Khi ngồi trên xe hoặc xích đu, bấm V hoặc nút đổi góc nhìn. Xích đu nằm trên lối đá phía trái đống lửa.</p>
+          <p className="text-sm text-ivory/85">Theo lối đá phía trái đống lửa đến Nhà Tám Tầng. Đến gần thang máy thì cửa tự mở. Bước vào hoặc bấm E, rồi click chuột vào nút tầng trên bảng điều khiển trong cabin (hoặc bấm phím 1–8). Đi thẳng ra hoặc bấm E để rời thang máy. Đến gần ghế hoặc giường và bấm E hay nút tương tác. Bấm Q để đứng dậy.</p>
           <p className="text-sm text-ivory/75">Ở góc rộng, cuộn chuột để thu phóng và giữ chuột phải rồi kéo để dời góc máy. Trên điện thoại, chạm hai ngón để đổi góc, chụm hoặc mở để thu phóng và chạm đúp để nhảy.</p>
         </section>
       </div>

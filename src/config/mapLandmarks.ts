@@ -5,7 +5,8 @@ type MapPoint = readonly [x: number, z: number];
 
 export const LANDMARKS = {
   gate: { x: 3.15, z: 10.95, yaw: 0.06, clearing: 2.5 },
-  tea: { x: -6.89, z: 5.2, yaw: 0.62, clearing: 2.5 },
+  // Behind the bicycle rack, facing the bikes and the gate path.
+  tea: { x: -2.65, z: 16.5, yaw: Math.PI, clearing: 2.5 },
   mill: { x: -10.35, z: -6.8, yaw: 0.48, clearing: 2.9 },
   pavilion: { x: 12.88, z: 0.31, yaw: -0.23, clearing: 2.65 },
 } as const;
@@ -24,13 +25,8 @@ export const LANDMARK_PATHS = [
   [[3.15, 11.65], [4.19, 12.42], [5.54, 13.32]],
   [[2.61, 11.03], [1.01, 11.67], [-2.61, 11.7], [-5.38, 11.74]],
   [[-5.20, 3.72], [-7.16, 3.27], [-8.99, 3.62], [-10.33, 4.05]],
+  [[1.01, 11.67], [1.92, 12.86], [2.02, 14.62], [0.82, 15.42], [-0.86, 15.56], [-2.65, 15.42]],
 ] as const satisfies readonly (readonly MapPoint[])[];
-
-export const LANDMARK_SIGNS = [
-  { x: -1.31, z: 5.12, yaw: 0.31, direction: -1, text: 'Quầy trà · Cối xay gió' },
-  { x: 7.66, z: 0.17, yaw: -0.20, direction: 1, text: 'Cầu gỗ · Chòi ngắm thác' },
-  { x: -8.65, z: 4.76, yaw: 0.45, direction: -1, text: 'Nhà Tám Tầng' },
-] as const;
 
 export function pierHalfWidth(depth: number) {
   return depth >= POND_PIER.landingStart ? POND_PIER.halfLanding : POND_PIER.halfWidth;
@@ -65,7 +61,6 @@ export function isPavilionDeck(x: number, z: number) {
 export function hitsLandmark(x: number, z: number) {
   if (Math.hypot(x - LANDMARKS.mill.x, z - LANDMARKS.mill.z) < 1.4) return true;
   if (localBox(x, z, LANDMARKS.tea, 0, -0.19, 1.12, 0.72)) return true;
-  if (LANDMARK_SIGNS.some((sign) => Math.hypot(x - sign.x, z - sign.z) < 0.20)) return true;
   if (localBox(x, z, LANDMARKS.pavilion, 0, -0.93, 1, 0.24)) return true;
   for (const side of [-1, 1]) {
     if (localBox(x, z, LANDMARKS.gate, side * 1.37, 0, 0.31, 0.38)) return true;

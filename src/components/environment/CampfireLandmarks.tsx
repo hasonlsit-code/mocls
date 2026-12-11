@@ -2,11 +2,11 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { EnvironmentPresetConfig } from '../../config/environments';
-import { isPierDeck, LANDMARKS, LANDMARK_PATHS, LANDMARK_SIGNS, POND_PIER } from '../../config/mapLandmarks';
+import { isPierDeck, LANDMARKS, LANDMARK_PATHS, POND_PIER } from '../../config/mapLandmarks';
 import { canWalkAt, getTerrainHeight, pavilionFloorHeight, pierHeight } from '../../config/world';
 import type { GraphicsQuality } from '../../types';
 import { mergeColoredParts, type ColoredPart, type Point3 } from '../../utils/coloredGeometry';
-import { box, gateModel, millModel, pavilionModel, pierModel, sailsModel, teaModel } from './LandmarkModels';
+import { gateModel, millModel, pavilionModel, pierModel, sailsModel, teaModel } from './LandmarkModels';
 
 const trailColors = ['#756953', '#87775e', '#716857', '#958066', '#797a66'];
 
@@ -30,7 +30,7 @@ function trailModel(snow: boolean) {
   return mergeColoredParts(parts);
 }
 
-function carving(text: string, direction?: number) {
+function carving(text: string) {
   const canvas = document.createElement('canvas');
   canvas.width = 640;
   canvas.height = 144;
@@ -55,13 +55,8 @@ function carving(text: string, direction?: number) {
     ctx.fillStyle = '#f7dfb5';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = direction ? 'bold 46px Georgia, serif' : 'bold 67px Georgia, serif';
-    const x = direction ? canvas.width / 2 - direction * 31 : canvas.width / 2;
-    ctx.fillText(text, x, canvas.height / 2 + 2, direction ? 466 : 552);
-    if (direction) {
-      ctx.font = 'bold 68px Georgia, serif';
-      ctx.fillText(direction > 0 ? '→' : '←', direction > 0 ? 566 : 74, 69);
-    }
+    ctx.font = 'bold 67px Georgia, serif';
+    ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 2, 552);
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -69,8 +64,8 @@ function carving(text: string, direction?: number) {
   return texture;
 }
 
-function CarvedSign({ text, at, width, height, direction, back = false }: { text: string; at: Point3; width: number; height: number; direction?: number; back?: boolean }) {
-  const texture = useMemo(() => carving(text, direction), [text, direction]);
+function CarvedSign({ text, at, width, height, back = false }: { text: string; at: Point3; width: number; height: number; back?: boolean }) {
+  const texture = useMemo(() => carving(text), [text]);
   useEffect(() => () => texture.dispose(), [texture]);
   return <mesh position={at} rotation={[0, back ? Math.PI : 0, 0]}>
     <planeGeometry args={[width, height]} />
@@ -99,6 +94,19 @@ function location(landmark: { x: number; z: number }, snow: boolean): Point3 {
   return [landmark.x, getTerrainHeight(landmark.x, landmark.z) + (snow ? 0.16 : 0), landmark.z];
 }
 
+// Sits a footprint on the lowest ground under it, so a sloped meadow never shows a gap below the floor.
+function seatedLocation(landmark: { x: number; z: number; yaw: number }, halfX: number, halfZ: number, snow: boolean): Point3 {
+  const cos = Math.cos(landmark.yaw);
+  const sin = Math.sin(landmark.yaw);
+  let ground = Infinity;
+  for (const side of [-halfX, 0, halfX]) {
+    for (const front of [-halfZ, 0, halfZ]) {
+      ground = Math.min(ground, getTerrainHeight(landmark.x + side * cos + front * sin, landmark.z - side * sin + front * cos));
+    }
+  }
+  return [landmark.x, ground + (snow ? 0.16 : 0), landmark.z];
+}
+
 export function CampfireLandmarks({ preset, quality, reducedMotion }: {
   preset: EnvironmentPresetConfig; quality: GraphicsQuality; reducedMotion: boolean;
 }) {
@@ -109,12 +117,8 @@ export function CampfireLandmarks({ preset, quality, reducedMotion }: {
   const structures = useMemo(() => ({ gate: gateModel(snow), tea: teaModel(snow), mill: millModel(snow), pavilion: pavilionModel(snow), trail: trailModel(snow) }), [snow]);
   const sailsGeometry = useMemo(sailsModel, []);
   const pier = useMemo(pierModel, []);
-  const signpost = useMemo(() => mergeColoredParts([
-    box([0.11, 1.36, 0.11], [0, 0.66, 0], '#684936'),
-    box([1.48, 0.32, 0.09], [0, 1.15, 0.045], '#4e382c'),
-  ]), []);
   useEffect(() => () => Object.values(structures).forEach((geometry) => geometry.dispose()), [structures]);
-  useEffect(() => () => { sailsGeometry.dispose(); pier.dispose(); signpost.dispose(); }, [sailsGeometry, pier, signpost]);
+  useEffect(() => () => { sailsGeometry.dispose(); pier.dispose(); }, [sailsGeometry, pier]);
 
   useFrame((_, delta) => {
     if (sails.current && !reducedMotion) {
@@ -126,11 +130,6 @@ export function CampfireLandmarks({ preset, quality, reducedMotion }: {
     <mesh name="Branching stone paths" geometry={structures.trail} receiveShadow>
       <meshStandardMaterial vertexColors roughness={0.94} />
     </mesh>
-    {LANDMARK_SIGNS.map((sign) => <group key={sign.text} position={location(sign, snow)} rotation={[0, sign.yaw, 0]}>
-      <mesh geometry={signpost} receiveShadow><meshStandardMaterial vertexColors roughness={0.88} /></mesh>
-      <CarvedSign text={sign.text} direction={sign.direction} at={[0, 1.15, 0.093]} width={1.42} height={0.27} />
-    </group>)}
-
     <group name="Bình Nguyên entrance gate" position={location(LANDMARKS.gate, snow)} rotation={[0, LANDMARKS.gate.yaw, 0]}>
       <mesh geometry={structures.gate} castShadow={cast} receiveShadow><meshStandardMaterial vertexColors roughness={0.87} /></mesh>
       <CarvedSign text="Bình Nguyên" at={[0, 2.48, 0.224]} width={2.05} height={0.374} />
@@ -138,7 +137,7 @@ export function CampfireLandmarks({ preset, quality, reducedMotion }: {
       {[-1, 1].map((side) => <Lantern key={side} at={[side * 1.03, 1.99, 0.08]} size={0.81} glow={glow} />)}
     </group>
 
-    <group name="Meadow tea stall" position={location(LANDMARKS.tea, snow)} rotation={[0, LANDMARKS.tea.yaw, 0]}>
+    <group name="Meadow tea stall" position={seatedLocation(LANDMARKS.tea, 1.16, 0.72, snow)} rotation={[0, LANDMARKS.tea.yaw, 0]}>
       <mesh geometry={structures.tea} castShadow={cast} receiveShadow><meshStandardMaterial vertexColors roughness={0.82} /></mesh>
       <CarvedSign text="Quầy trà" at={[0, 2.12, 0.855]} width={0.93} height={0.23} />
       <Lantern at={[-0.87, 1.63, 0.53]} size={0.75} glow={glow} />
