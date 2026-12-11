@@ -48,6 +48,7 @@ function PreviewLantern({ x }: { x: number }) {
 function WardrobePreview({ member, style, webgl }: { member: Member; style: AvatarStyle; webgl: boolean }) {
   const [angle, setAngle] = useState(0);
   const reducedMotion = useUIStore((state) => state.reducedMotion);
+  const quality = useUIStore((state) => state.graphicsQuality);
   const palette = OUTFITS[style.outfit];
   const previewMember = { ...member, avatar_config: { ...member.avatar_config, style } };
 
@@ -67,7 +68,7 @@ function WardrobePreview({ member, style, webgl }: { member: Member; style: Avat
             <PreviewLantern x={-0.61} />
             <PreviewLantern x={0.59} />
             <group position={[0, 0.012, 0]}>
-              <StylizedChibiCharacter member={previewMember} seatAngle={0} targetLookAngle={null} isSpeaking={false} isArriving={false} latestReaction={null} quality="low" reducedMotion={reducedMotion} standing />
+              <StylizedChibiCharacter member={previewMember} seatAngle={0} targetLookAngle={null} isSpeaking={false} isArriving={false} latestReaction={null} quality={quality} reducedMotion={reducedMotion} standing />
             </group>
             <PreviewOrbit angle={angle} />
           </Canvas>

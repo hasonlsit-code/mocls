@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getMemberActivity } from '../../config/statuses';
@@ -6,7 +6,8 @@ import { getAvatarStyle, OUTFITS } from '../../config/avatarStyles';
 import { STANDING_GESTURES, type StandingGesture } from '../../config/standingGestures';
 import type { ActiveReaction, GraphicsQuality, Member } from '../../types';
 import { LapActivityProp, SpoonProp, Tears } from './ActivityProps';
-import { AvatarHair, AvatarHat, AvatarOutfitDetails, ShoeDetails, SleeveTrim } from './AvatarClothes';
+import { AvatarHair, AvatarHat, AvatarOutfitDetails, SleeveTrim } from './AvatarClothes';
+import { AvatarBoot, AvatarLimb, Sweater } from './AvatarRig';
 
 interface StylizedChibiCharacterProps {
   member: Member;
@@ -42,12 +43,18 @@ export function StylizedChibiCharacter({
   const headRef = useRef<THREE.Group>(null);
   const leftArmRef = useRef<THREE.Group>(null);
   const rightArmRef = useRef<THREE.Group>(null);
-  const leftEyeRef = useRef<THREE.Mesh>(null);
-  const rightEyeRef = useRef<THREE.Mesh>(null);
+  const leftElbowRef = useRef<THREE.Bone>(null);
+  const rightElbowRef = useRef<THREE.Bone>(null);
+  const leftEyeRef = useRef<THREE.Group>(null);
+  const rightEyeRef = useRef<THREE.Group>(null);
   const mouthRef = useRef<THREE.Mesh>(null);
   const saltMeshRef = useRef<THREE.InstancedMesh>(null);
   const leftLegRef = useRef<THREE.Group>(null);
   const rightLegRef = useRef<THREE.Group>(null);
+  const leftKneeRef = useRef<THREE.Bone>(null);
+  const rightKneeRef = useRef<THREE.Bone>(null);
+  const leftBootRef = useRef<THREE.Group>(null);
+  const rightBootRef = useRef<THREE.Group>(null);
   const stride = useRef(0);
   const gestureStart = useRef({ id: 0, time: 0 });
 
@@ -80,6 +87,12 @@ export function StylizedChibiCharacter({
 
   const arrivalScaleRef = useRef(isArriving && !reducedMotion ? 0.2 : 1);
 
+  useLayoutEffect(() => {
+    if (standing) return;
+    for (const upper of [leftLegRef, rightLegRef]) if (upper.current) upper.current.rotation.x = -1.35;
+    for (const knee of [leftKneeRef, rightKneeRef]) if (knee.current) knee.current.rotation.x = 1.35;
+  }, [standing]);
+
   useFrame(({ clock }, delta) => {
     const t = clock.getElapsedTime() + seedOffset;
     const motion = reducedMotion ? 0.15 : 1;
@@ -110,13 +123,21 @@ export function StylizedChibiCharacter({
     const gait = standing && moving && !reducedMotion;
     if (gait) stride.current += delta * 12.5;
     const swing = gait ? Math.sin(stride.current) * 0.52 : 0;
-    if (leftLegRef.current && rightLegRef.current) {
-      const step = dancing ? Math.sin(beat) * 0.31 * gestureWeight : swing;
-      const spread = dancing ? 0.13 * gestureWeight : 0;
-      leftLegRef.current.rotation.x = THREE.MathUtils.damp(leftLegRef.current.rotation.x, airborne ? -0.37 : step, 16, delta);
-      rightLegRef.current.rotation.x = THREE.MathUtils.damp(rightLegRef.current.rotation.x, airborne ? 0.22 : -step, 16, delta);
-      leftLegRef.current.rotation.z = THREE.MathUtils.damp(leftLegRef.current.rotation.z, -spread, 16, delta);
-      rightLegRef.current.rotation.z = THREE.MathUtils.damp(rightLegRef.current.rotation.z, spread, 16, delta);
+    const step = dancing ? Math.sin(beat) * 0.31 * gestureWeight : swing;
+    const spread = dancing ? 0.12 * gestureWeight : 0;
+    const legs = [
+      { upper: leftLegRef.current, knee: leftKneeRef.current, boot: leftBootRef.current, step, spread: -spread, tuck: -0.44 },
+      { upper: rightLegRef.current, knee: rightKneeRef.current, boot: rightBootRef.current, step: -step, spread, tuck: -0.17 },
+    ];
+    for (const leg of legs) {
+      if (!leg.upper || !leg.knee || !leg.boot) continue;
+      const thighPitch = !standing ? -1.35 : airborne ? leg.tuck : leg.step;
+      const kneePitch = !standing ? 1.35 : airborne ? 0.74 + leg.tuck * -0.32 : 0.045 + Math.max(-leg.step, 0) * 0.75;
+      leg.upper.rotation.x = THREE.MathUtils.damp(leg.upper.rotation.x, thighPitch, 18, delta);
+      leg.upper.rotation.z = THREE.MathUtils.damp(leg.upper.rotation.z, leg.spread, 16, delta);
+      leg.knee.rotation.x = THREE.MathUtils.damp(leg.knee.rotation.x, kneePitch, 19, delta);
+      leg.boot.rotation.x = -(leg.upper.rotation.x + leg.knee.rotation.x) * (airborne ? 0.52 : 1);
+      leg.boot.rotation.z = -leg.upper.rotation.z;
     }
 
     // 1. Subtle breathing & reaction body motion
@@ -153,7 +174,7 @@ export function StylizedChibiCharacter({
 
       torsoRef.current.scale.set(1 - breath * 0.3, 1 + breath, 1 - breath * 0.3);
       const stepRise = gait ? Math.abs(swing) * 0.055 : 0;
-      torsoRef.current.position.y = (standing ? 0.91 : 0.72) + bounceY + stepRise;
+      torsoRef.current.position.y = (standing ? 0.762 : 0.572) + bounceY + stepRise;
       torsoRef.current.rotation.x = THREE.MathUtils.damp(torsoRef.current.rotation.x, leanX, 7, delta);
       torsoRef.current.rotation.z = THREE.MathUtils.damp(torsoRef.current.rotation.z, tiltZ, 7, delta);
     }
@@ -230,7 +251,7 @@ export function StylizedChibiCharacter({
           : activeReactionType === 'laugh'
             ? 1.9
             : 0.75;
-      mouthRef.current.scale.y = THREE.MathUtils.lerp(mouthRef.current.scale.y, talkOpen, 0.35);
+      mouthRef.current.scale.y = THREE.MathUtils.lerp(mouthRef.current.scale.y, talkOpen * 0.39, 0.35);
     }
 
     // 5. Expressive Arm Animations (idle warming hands, wave, clap, salt sprinkle)
@@ -239,23 +260,29 @@ export function StylizedChibiCharacter({
       let leftRotZ = 0.24;
       let rightRotX = -0.58 + Math.cos(t * 1.6) * 0.04 * motion;
       let rightRotZ = -0.24;
+      let leftBend = -0.30;
+      let rightBend = -0.30;
 
       if (standing) {
         leftRotX = -0.10 - swing * 0.85;
         rightRotX = -0.10 + swing * 0.85;
-        leftRotZ = 0.12;
-        rightRotZ = -0.12;
+        leftRotZ = -0.13;
+        rightRotZ = 0.13;
+        leftBend = -0.16 - Math.max(swing, 0) * 0.45;
+        rightBend = -0.16 - Math.max(-swing, 0) * 0.45;
       }
 
       if (activity === 'working') {
-        leftRotX = -1.15 + Math.sin(t * 16) * 0.135 * motion;
-        rightRotX = -1.12 + Math.sin(t * 17 + 1.8) * 0.135 * motion;
+        leftRotX = -0.93 + Math.sin(t * 16) * 0.135 * motion;
+        rightRotX = -0.92 + Math.sin(t * 17 + 1.8) * 0.135 * motion;
         leftRotZ = 0.39;
         rightRotZ = -0.39;
       } else if (activity === 'eating') {
         leftRotX = -1.33;
         leftRotZ = 0.37;
-        rightRotX = -1.10 - 1.22 * bite;
+        leftBend = -0.24;
+        rightRotX = -0.99 - 0.62 * bite;
+        rightBend = -0.18 - 0.74 * bite;
         rightRotZ = -0.49;
       } else if (activity === 'listening') {
         rightRotX = -2.48;
@@ -273,8 +300,9 @@ export function StylizedChibiCharacter({
       }
 
       if ((activeReactionType === 'wave' || isArriving) && !reducedMotion) {
-        rightRotX = -2.35;
+        rightRotX = -1.93;
         rightRotZ = -0.45 + Math.sin(t * 11) * 0.34;
+        rightBend = -0.56;
       } else if (activeReactionType === 'fire' && !reducedMotion) {
         // Clapping hands
         const clap = Math.abs(Math.sin(t * 13)) * 0.36;
@@ -298,20 +326,26 @@ export function StylizedChibiCharacter({
         rightRotX = -1.12;
         leftRotZ = -0.39;
         rightRotZ = 0.44;
+        leftBend = rightBend = -0.61;
       } else if (gestureType === 'wave') {
-        rightRotX = THREE.MathUtils.lerp(rightRotX, -2.65, gestureWeight);
-        rightRotZ += (0.46 + Math.sin(beat * 1.55) * 0.28) * gestureWeight;
+        rightRotX = THREE.MathUtils.lerp(rightRotX, -1.82, gestureWeight);
+        rightRotZ += (0.46 + Math.sin(beat * 1.55) * 0.18) * gestureWeight;
+        rightBend -= (0.66 + Math.sin(beat * 1.55) * 0.24) * gestureWeight;
       } else if (dancing) {
         leftRotX -= (1.25 + Math.sin(beat) * 0.65) * gestureWeight;
         rightRotX -= (1.25 - Math.sin(beat) * 0.65) * gestureWeight;
         leftRotZ -= 0.72 * gestureWeight;
         rightRotZ += 0.72 * gestureWeight;
+        leftBend -= (0.48 + Math.cos(beat) * 0.26) * gestureWeight;
+        rightBend -= (0.48 - Math.cos(beat) * 0.26) * gestureWeight;
       } else if (gestureType === 'clap') {
         const close = (0.39 + Math.cos(beat * 1.4) * 0.31) * gestureWeight;
-        leftRotX -= 1.4 * gestureWeight;
-        rightRotX -= 1.4 * gestureWeight;
+        leftRotX -= 1.12 * gestureWeight;
+        rightRotX -= 1.12 * gestureWeight;
         leftRotZ += close;
         rightRotZ -= close;
+        leftBend -= 0.47 * gestureWeight;
+        rightBend -= 0.47 * gestureWeight;
       } else if (gestureType === 'bow') {
         leftRotX -= dip * 0.52;
         rightRotX -= dip * 0.52;
@@ -321,19 +355,16 @@ export function StylizedChibiCharacter({
       leftArmRef.current.rotation.z = THREE.MathUtils.lerp(leftArmRef.current.rotation.z, leftRotZ, 0.22);
       rightArmRef.current.rotation.x = THREE.MathUtils.lerp(rightArmRef.current.rotation.x, rightRotX, 0.22);
       rightArmRef.current.rotation.z = THREE.MathUtils.lerp(rightArmRef.current.rotation.z, rightRotZ, 0.22);
+      if (leftElbowRef.current) leftElbowRef.current.rotation.x = THREE.MathUtils.damp(leftElbowRef.current.rotation.x, leftBend, 15, delta);
+      if (rightElbowRef.current) rightElbowRef.current.rotation.x = THREE.MathUtils.damp(rightElbowRef.current.rotation.x, rightBend, 15, delta);
     }
 
     // 6. Signature Salt Particles (🧂 Rắc muối)
     if (saltMeshRef.current) {
       const isSalting = activeReactionType === 'salt';
+      saltMeshRef.current.visible = isSalting;
+      if (!isSalting) return;
       for (let i = 0; i < saltCount; i += 1) {
-        if (!isSalting) {
-          dummy.position.set(0, -10, 0);
-          dummy.scale.setScalar(0.001);
-          dummy.updateMatrix();
-          saltMeshRef.current.setMatrixAt(i, dummy.matrix);
-          continue;
-        }
         const s = saltSeeds[i];
         const p = reducedMotion ? s.offset : (s.offset + t * s.speed) % 1;
         const a = s.angle + t * 1.8;
@@ -355,156 +386,125 @@ export function StylizedChibiCharacter({
 
   return (
     <group ref={rootRef}>
-      {/* Sitting Hips & Cozy Autumn Trousers */}
-      <mesh position={[0, standing ? 0.70 : 0.53, -0.02]} castShadow={quality !== 'low'}>
-        <boxGeometry args={[0.38, 0.16, 0.32]} />
-        <meshStandardMaterial color={clothes.pants} roughness={0.9} flatShading />
+      <mesh position={[0, standing ? 0.704 : 0.545, -0.022]} scale={[0.194, 0.123, 0.157]} castShadow={quality !== 'low'}>
+        <sphereGeometry args={[1, quality === 'high' ? 24 : 14, 12]} />
+        <meshStandardMaterial color={clothes.pants} roughness={0.86} />
       </mesh>
 
-      {/* Left & Right Sitting Thighs + Lower Legs + Boots */}
-      {standing ? [leftLegRef, rightLegRef].map((leg, idx) => (
-        <group key={idx} ref={leg} position={[idx === 0 ? -0.105 : 0.105, 0.70, 0]}>
-          <mesh position={[0, -0.31, 0]} castShadow={quality === 'high'}>
-            <capsuleGeometry args={[0.074, 0.49, 4, 8]} />
-            <meshStandardMaterial color={clothes.pants} roughness={0.9} />
-          </mesh>
-          <mesh position={[0, -0.645, 0.035]}>
-            <boxGeometry args={[0.15, 0.11, 0.23]} />
-            <meshStandardMaterial color={clothes.shoe} roughness={0.88} flatShading />
-          </mesh>
-          <ShoeDetails outfit={style.outfit} at={[0, -0.645, 0.035]} />
-        </group>
-      )) : [-0.11, 0.11].map((lx, idx) => (
-        <group key={idx} position={[lx, 0.51, 0.14]}>
-          {/* Thigh extending forward on bench */}
-          <mesh rotation={[Math.PI / 2, 0, 0]} castShadow={quality === 'high'}>
-            <capsuleGeometry args={[0.072, 0.18, 4, 8]} />
-            <meshStandardMaterial color={clothes.pants} roughness={0.9} />
-          </mesh>
-          {/* Lower leg hanging down */}
-          <mesh position={[0, -0.16, 0.13]}>
-            <capsuleGeometry args={[0.064, 0.18, 4, 8]} />
-            <meshStandardMaterial color={clothes.pants} roughness={0.9} />
-          </mesh>
-          {/* Cozy Rounded Autumn Boot */}
-          <mesh position={[0, -0.31, 0.17]}>
-            <boxGeometry args={[0.13, 0.1, 0.19]} />
-            <meshStandardMaterial color={clothes.shoe} roughness={0.88} flatShading />
-          </mesh>
-          <ShoeDetails outfit={style.outfit} at={[0, -0.31, 0.17]} />
-        </group>
-      ))}
+      <AvatarLimb kind="leg" at={[-0.104, standing ? 0.725 : 0.549, 0.008]} upper={leftLegRef} hinge={leftKneeRef} tip={leftBootRef} color={clothes.pants} quality={quality}>
+        <AvatarBoot color={clothes.shoe} outfit={style.outfit} />
+      </AvatarLimb>
+      <AvatarLimb kind="leg" at={[0.104, standing ? 0.725 : 0.549, 0.008]} upper={rightLegRef} hinge={rightKneeRef} tip={rightBootRef} color={clothes.pants} quality={quality}>
+        <AvatarBoot color={clothes.shoe} outfit={style.outfit} />
+      </AvatarLimb>
 
-      {/* Upper Body & Cozy Autumn Outfit */}
-      <group ref={torsoRef} position={[0, standing ? 0.91 : 0.72, 0]}>
-        {/* Sweater Torso */}
-        <mesh position={[0, 0.08, 0]} castShadow={quality !== 'low'} receiveShadow>
-          <cylinderGeometry args={[original ? 0.17 : 0.185, original ? 0.22 : 0.225, 0.42, 10]} />
-          <meshStandardMaterial color={outfitColor} roughness={0.86} flatShading />
-        </mesh>
+      <group ref={torsoRef} position={[0, standing ? 0.762 : 0.572, 0]}>
+        <group position={[0, 0.148, 0]}>
+          <Sweater color={outfitColor} quality={quality} />
+          <mesh position={[0, 0.298, 0.014]} scale={[0.102, 0.114, 0.1]}>
+            <sphereGeometry args={[1, 14, 10]} />
+            <meshStandardMaterial color={skinColor} roughness={0.67} />
+          </mesh>
 
-        {/* Configurable Cozy Scarf / Collar / Hoodie Trim */}
-        <AvatarOutfitDetails outfit={style.outfit} standing={standing} />
-        {original && (accessory === 'scarf' || accessory === 'hoodie') && (
-          <group position={[0, 0.28, 0.01]}>
-            <mesh rotation={[Math.PI / 2, 0, 0]}>
-              <torusGeometry args={[0.155, 0.052, 7, 14]} />
-              <meshStandardMaterial color={scarfColor} roughness={0.85} flatShading />
-            </mesh>
-            {accessory === 'scarf' && (
-              <mesh position={[0.08, -0.11, 0.15]} rotation={[0.12, 0, -0.1]}>
-                <boxGeometry args={[0.075, 0.2, 0.04]} />
+          {/* Configurable Cozy Scarf / Collar / Hoodie Trim */}
+          <AvatarOutfitDetails outfit={style.outfit} standing={standing} />
+          {original && (accessory === 'scarf' || accessory === 'hoodie') && (
+            <group position={[0, 0.28, 0.01]}>
+              <mesh rotation={[Math.PI / 2, 0, 0]}>
+                <torusGeometry args={[0.155, 0.052, 7, 14]} />
                 <meshStandardMaterial color={scarfColor} roughness={0.85} flatShading />
               </mesh>
-            )}
+              {accessory === 'scarf' && (
+                <mesh position={[0.08, -0.11, 0.15]} rotation={[0.12, 0, -0.1]}>
+                  <boxGeometry args={[0.075, 0.2, 0.04]} />
+                  <meshStandardMaterial color={scarfColor} roughness={0.85} flatShading />
+                </mesh>
+              )}
+            </group>
+          )}
+
+          {original && accessory === 'collar' && (
+            <mesh position={[0, 0.28, 0]}>
+              <cylinderGeometry args={[0.165, 0.175, 0.07, 10]} />
+              <meshStandardMaterial color={scarfColor} roughness={0.85} flatShading />
+            </mesh>
+          )}
+
+          <AvatarLimb kind="arm" at={[-0.197, 0.207, 0.004]} upper={leftArmRef} hinge={leftElbowRef} color={sleeveColor} quality={quality}>
+            <SleeveTrim outfit={style.outfit} />
+            <mesh position={[0.002, -0.019, 0.002]} scale={[0.052, 0.064, 0.049]}>
+              <sphereGeometry args={[1, 14, 10]} />
+              <meshStandardMaterial color={skinColor} roughness={0.69} />
+            </mesh>
+            {activity === 'eating' && <SpoonProp />}
+          </AvatarLimb>
+
+          <LapActivityProp activity={activity} />
+
+          <AvatarLimb kind="arm" at={[0.197, 0.207, 0.004]} upper={rightArmRef} hinge={rightElbowRef} color={sleeveColor} quality={quality}>
+            <SleeveTrim outfit={style.outfit} />
+            <mesh position={[-0.002, -0.019, 0.002]} scale={[0.052, 0.064, 0.049]}>
+              <sphereGeometry args={[1, 14, 10]} />
+              <meshStandardMaterial color={skinColor} roughness={0.69} />
+            </mesh>
+          </AvatarLimb>
+
+          {/* Chibi Head & Simple Expressive Facial Features */}
+          <group ref={headRef} position={[0, 0.5, 0.01]}>
+            {/* Rounded Head */}
+            <mesh castShadow={quality !== 'low'}>
+              <sphereGeometry args={[0.235, quality === 'high' ? 32 : 20, quality === 'high' ? 24 : 15]} />
+              <meshStandardMaterial color={skinColor} roughness={0.67} />
+            </mesh>
+
+            {/* Ears */}
+            {[-0.22, 0.22].map((ex, idx) => (
+              <mesh key={idx} position={[ex, -0.01, 0]}>
+                <sphereGeometry args={[0.045, 8, 8]} />
+                <meshStandardMaterial color={skinColor} roughness={0.78} />
+              </mesh>
+            ))}
+
+            {[-1, 1].map((side) => <group key={side}>
+              <mesh position={[side * 0.084, 0.058, 0.217]} rotation={[0, side * 0.11, side * 0.15]} scale={[0.035, 0.008, 0.014]}>
+                <sphereGeometry args={[1, 10, 6]} />
+                <meshStandardMaterial color={style.hairColor} roughness={0.91} />
+              </mesh>
+              <group ref={side < 0 ? leftEyeRef : rightEyeRef} position={[side * 0.082, 0.015, 0.217]}>
+                <mesh scale={[0.024, 0.03, 0.015]}>
+                  <sphereGeometry args={[1, 12, 9]} />
+                  <meshStandardMaterial color="#26212b" roughness={0.34} />
+                </mesh>
+                <mesh position={[-0.007, 0.008, 0.014]}>
+                  <sphereGeometry args={[0.0065, 7, 5]} />
+                  <meshBasicMaterial color="#f8ede5" />
+                </mesh>
+              </group>
+            </group>)}
+
+            {/* Warm Rosy Cheeks */}
+            {[-0.125, 0.125].map((cx, idx) => (
+              <mesh key={idx} position={[cx, -0.035, 0.198]}>
+                <sphereGeometry args={[0.03, 8, 8]} />
+                <meshBasicMaterial color="#E59584" transparent opacity={0.62} />
+              </mesh>
+            ))}
+            {isCrying && <Tears reducedMotion={reducedMotion} offset={seedOffset} />}
+
+            {/* Gentle Mouth */}
+            <mesh ref={mouthRef} position={[0, -0.067, 0.221]} scale={[1, 0.29, 0.32]}>
+              <sphereGeometry args={[0.028, 12, 8]} />
+              <meshStandardMaterial color="#65403c" roughness={0.85} />
+            </mesh>
+
+            <AvatarHair style={style.hair} color={style.hairColor} underHat={style.hat !== 'none' && style.hat !== 'headphones'} detailed={quality === 'high'} />
+            <AvatarHat hat={style.hat} color={original ? scarfColor : clothes.base} trim={original ? outfitColor : clothes.trim} />
           </group>
-        )}
-
-        {original && accessory === 'collar' && (
-          <mesh position={[0, 0.28, 0]}>
-            <cylinderGeometry args={[0.165, 0.175, 0.07, 10]} />
-            <meshStandardMaterial color={scarfColor} roughness={0.85} flatShading />
-          </mesh>
-        )}
-
-        {/* Left Arm */}
-        <group ref={leftArmRef} position={[-0.22, 0.22, 0]}>
-          <mesh position={[0, -0.13, 0]}>
-            <capsuleGeometry args={[original ? 0.058 : 0.067, 0.18, 4, 8]} />
-            <meshStandardMaterial color={sleeveColor} roughness={0.86} />
-          </mesh>
-          <SleeveTrim outfit={style.outfit} />
-          {/* Little chibi hand */}
-          <mesh position={[0, -0.26, 0]}>
-            <sphereGeometry args={[0.055, 8, 8]} />
-            <meshStandardMaterial color={skinColor} roughness={0.78} />
-          </mesh>
-          {activity === 'eating' && <SpoonProp />}
-        </group>
-
-        <LapActivityProp activity={activity} />
-
-        {/* Right Arm */}
-        <group ref={rightArmRef} position={[0.22, 0.22, 0]}>
-          <mesh position={[0, -0.13, 0]}>
-            <capsuleGeometry args={[original ? 0.058 : 0.067, 0.18, 4, 8]} />
-            <meshStandardMaterial color={sleeveColor} roughness={0.86} />
-          </mesh>
-          <SleeveTrim outfit={style.outfit} />
-          <mesh position={[0, -0.26, 0]}>
-            <sphereGeometry args={[0.055, 8, 8]} />
-            <meshStandardMaterial color={skinColor} roughness={0.78} />
-          </mesh>
-        </group>
-
-        {/* Chibi Head & Simple Expressive Facial Features */}
-        <group ref={headRef} position={[0, 0.5, 0.01]}>
-          {/* Rounded Head */}
-          <mesh castShadow={quality !== 'low'}>
-            <sphereGeometry args={[0.235, 16, 14]} />
-            <meshStandardMaterial color={skinColor} roughness={0.76} />
-          </mesh>
-
-          {/* Ears */}
-          {[-0.22, 0.22].map((ex, idx) => (
-            <mesh key={idx} position={[ex, -0.01, 0]}>
-              <sphereGeometry args={[0.045, 8, 8]} />
-              <meshStandardMaterial color={skinColor} roughness={0.78} />
-            </mesh>
-          ))}
-
-          {/* Eyes */}
-          <mesh ref={leftEyeRef} position={[-0.082, 0.015, 0.215]}>
-            <sphereGeometry args={[0.026, 8, 8]} />
-            <meshBasicMaterial color="#1D1918" />
-          </mesh>
-          <mesh ref={rightEyeRef} position={[0.082, 0.015, 0.215]}>
-            <sphereGeometry args={[0.026, 8, 8]} />
-            <meshBasicMaterial color="#1D1918" />
-          </mesh>
-
-          {/* Warm Rosy Cheeks */}
-          {[-0.125, 0.125].map((cx, idx) => (
-            <mesh key={idx} position={[cx, -0.035, 0.198]}>
-              <sphereGeometry args={[0.03, 8, 8]} />
-              <meshBasicMaterial color="#E59584" transparent opacity={0.62} />
-            </mesh>
-          ))}
-          {isCrying && <Tears reducedMotion={reducedMotion} offset={seedOffset} />}
-
-          {/* Gentle Mouth */}
-          <mesh ref={mouthRef} position={[0, -0.068, 0.22]}>
-            <boxGeometry args={[0.048, 0.018, 0.018]} />
-            <meshBasicMaterial color="#59352C" />
-          </mesh>
-
-          <AvatarHair style={style.hair} color={style.hairColor} underHat={style.hat !== 'none' && style.hat !== 'headphones'} />
-          <AvatarHat hat={style.hat} color={original ? scarfColor : clothes.base} trim={original ? outfitColor : clothes.trim} />
         </group>
       </group>
 
       {/* Stylized Salt Particles (🧂 Rắc muối) */}
-      <instancedMesh ref={saltMeshRef} args={[undefined, undefined, saltCount]}>
+      <instancedMesh ref={saltMeshRef} args={[undefined, undefined, saltCount]} visible={false} frustumCulled={false}>
         <octahedronGeometry args={[1, 0]} />
         <meshBasicMaterial color="#FFFDF7" />
       </instancedMesh>

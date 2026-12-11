@@ -80,7 +80,7 @@ export function LapActivityProp({ activity }: { activity: MemberActivity }) {
 
 export function SpoonProp() {
   return (
-    <group position={[0, -0.275, -0.012]} rotation={[0.58, 0, 0.08]}>
+    <group position={[0, 0.004, -0.012]} rotation={[0.58, 0, 0.08]}>
       <Box position={[0, -0.054, 0]} size={[0.018, 0.13, 0.019]} color="#e4c6a1" />
       <mesh position={[0, -0.137, 0]} scale={[0.68, 1, 0.24]}>
         <sphereGeometry args={[0.037, 8, 6]} />

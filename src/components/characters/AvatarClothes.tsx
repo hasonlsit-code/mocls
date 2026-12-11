@@ -159,9 +159,9 @@ export function SleeveTrim({ outfit }: { outfit: OutfitId }) {
   if (outfit === 'original') return null;
   const { trim } = OUTFITS[outfit];
   const textured = outfit === 'shadow' || outfit === 'neon' || outfit === 'streamer';
-  return <>{[-0.202, -0.225].map((y) => (
+  return <>{[0.048, 0.026].map((y) => (
     <mesh key={y} position={[0, y, 0]}>
-      <cylinderGeometry args={[0.065, 0.064, 0.014, 9]} />
+      <cylinderGeometry args={[0.060, 0.058, 0.012, 14]} />
       <meshStandardMaterial color={trim} roughness={0.8} emissive={textured ? trim : '#000000'} emissiveIntensity={textured ? 0.25 : 0} />
     </mesh>
   ))}</>;
@@ -189,7 +189,7 @@ const HAIR_TUFTS: Record<HairStyleId, Point[]> = {
   messy: [[-0.155, 0.143, 0.154], [-0.084, 0.212, 0.180], [-0.021, 0.122, 0.218], [0.074, 0.240, 0.130], [0.162, 0.151, 0.111]],
 };
 
-export function AvatarHair({ style, color, underHat }: { style: HairStyleId; color: string; underHat: boolean }) {
+export function AvatarHair({ style, color, underHat, detailed }: { style: HairStyleId; color: string; underHat: boolean; detailed: boolean }) {
   const fluffy = style === 'fluffy';
   const short = style === 'short';
   const shape: ThreeElements['mesh']['scale'] = short ? [0.984, 0.75, 0.969] : [1, underHat ? 0.82 : 1, 1];
@@ -197,19 +197,19 @@ export function AvatarHair({ style, color, underHat }: { style: HairStyleId; col
   return (
     <>
       <mesh position={[0, short ? 0.076 : 0.051, -0.022]} scale={shape}>
-        <sphereGeometry args={[0.246, 14, 10, 0, Math.PI * 2, 0, Math.PI * (short ? 0.54 : 0.62)]} />
-        <meshStandardMaterial color={color} roughness={0.9} flatShading />
+        <sphereGeometry args={[0.246, detailed ? 26 : 14, detailed ? 16 : 10, 0, Math.PI * 2, 0, Math.PI * (short ? 0.54 : 0.62)]} />
+        <meshStandardMaterial color={color} roughness={0.82} flatShading={!detailed} />
       </mesh>
       {HAIR_TUFTS[style].map(([x, y, z], index) => (
         <mesh key={index} position={[x, underHat ? Math.min(y, 0.132) : y, z]} rotation={[0.3, 0, Math.sin(index * 2.45 + 0.7) * 0.65]} scale={[style === 'wavy' ? 1.35 : 1, style === 'neat' || underHat ? 0.61 : 1, 0.87]}>
-          <dodecahedronGeometry args={[tuftSize, 0]} />
-          <meshStandardMaterial color={color} roughness={0.87} flatShading />
+          <dodecahedronGeometry args={[tuftSize, detailed ? 1 : 0]} />
+          <meshStandardMaterial color={color} roughness={0.83} flatShading={!detailed} />
         </mesh>
       ))}
       {style === 'wavy' && [-1, 1].map((side) => (
         <mesh key={side} position={[side * 0.194, -0.033, -0.087]} rotation={[0.1, 0, side * 0.24]} scale={[0.7, 1.16, 0.88]}>
-          <dodecahedronGeometry args={[0.088, 0]} />
-          <meshStandardMaterial color={color} roughness={0.87} flatShading />
+          <dodecahedronGeometry args={[0.088, detailed ? 1 : 0]} />
+          <meshStandardMaterial color={color} roughness={0.83} flatShading={!detailed} />
         </mesh>
       ))}
     </>

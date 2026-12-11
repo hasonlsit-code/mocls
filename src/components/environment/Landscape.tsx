@@ -45,6 +45,36 @@ function createClearingTexture() {
   return texture;
 }
 
+function createMeadowTexture() {
+  const side = 128;
+  const pixels = new Uint8Array(side * side * 4);
+  for (let y = 0; y < side; y += 1) {
+    for (let x = 0; x < side; x += 1) {
+      const u = x / side * Math.PI * 2;
+      const v = y / side * Math.PI * 2;
+      const moss = Math.cos(3 * u + 2 * Math.sin(v * 2)) * Math.sin(v * 4 - u * 2);
+      const blade = Math.pow(0.5 + 0.5 * Math.sin(u * 22 - v * 8 + Math.cos(v * 3) * 2), 8);
+      const grain = seededRandom(y * side + x) - 0.5;
+      const shade = 227 + moss * 12 + blade * 9 + grain * 21;
+      const offset = (y * side + x) * 4;
+      pixels[offset] = shade - blade * 7;
+      pixels[offset + 1] = shade + moss * 4;
+      pixels[offset + 2] = shade - blade * 12;
+      pixels[offset + 3] = 255;
+    }
+  }
+  const texture = new THREE.DataTexture(pixels, side, side);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(40, 40);
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 function createPineTier(radius: number, height: number, lowQuality: boolean) {
   if (lowQuality) return new THREE.ConeGeometry(radius, height, 7);
   const profile = [
@@ -79,6 +109,7 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
 
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const clearingTexture = useMemo(createClearingTexture, []);
+  const meadowTexture = useMemo(createMeadowTexture, []);
   const lowQuality = quality === 'low';
   const snowDepth = preset.snowDepth;
   const autumn = preset.weather === 'autumn';
@@ -116,6 +147,7 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
 
   useEffect(() => () => terrainGeometry.dispose(), [terrainGeometry]);
   useEffect(() => () => clearingTexture.dispose(), [clearingTexture]);
+  useEffect(() => () => meadowTexture.dispose(), [meadowTexture]);
 
   // Winding dirt & stepping-stone path leading from meadow foreground to campfire & cabin porch
   const pathSegments = useMemo(() => {
@@ -391,7 +423,15 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
     <group>
       {/* Rolling Grass Meadow */}
       <mesh name={snowDepth ? 'Snow-covered meadow' : 'Meadow'} geometry={terrainGeometry} receiveShadow>
-        <meshStandardMaterial color={snowDepth ? '#deebf5' : preset.groundColor} roughness={0.96} vertexColors flatShading />
+        <meshStandardMaterial
+          color={snowDepth ? '#deebf5' : preset.groundColor}
+          map={lowQuality || snowDepth ? null : meadowTexture}
+          bumpMap={quality === 'high' && !snowDepth ? meadowTexture : null}
+          bumpScale={0.058}
+          roughness={0.96}
+          vertexColors
+          flatShading={lowQuality}
+        />
       </mesh>
 
       {/* Cozy Compacted Earth Circle Around Campfire & Seats */}

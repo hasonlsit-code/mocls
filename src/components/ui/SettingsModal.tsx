@@ -7,7 +7,7 @@ import type { GraphicsQuality } from '../../types';
 const QUALITY_OPTIONS: Array<{ id: GraphicsQuality; label: string; desc: string }> = [
   { id: 'low', label: 'Thấp', desc: 'Tiết kiệm pin, tắt bóng đổ & hiệu ứng hậu kỳ' },
   { id: 'medium', label: 'Vừa', desc: 'Cân bằng độ mượt và ánh sáng ấm' },
-  { id: 'high', label: 'Cao', desc: 'Đầy đủ bóng đổ mềm, đom đóm & ánh lửa Bloom' },
+  { id: 'high', label: 'Cao', desc: 'Nhân vật mịn hơn, nhiều động vật và bóng đổ chi tiết' },
 ];
 
 export function SettingsModal() {

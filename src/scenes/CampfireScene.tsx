@@ -10,6 +10,8 @@ import { CabinBulletinBoard } from '../components/environment/CabinBulletinBoard
 import { ShootingRange } from '../components/environment/ShootingRange';
 import { ClearingDetails } from '../components/environment/ClearingDetails';
 import { Landscape } from '../components/environment/Landscape';
+import { MeadowDetails } from '../components/environment/MeadowDetails';
+import { MeadowWildlife } from '../components/environment/MeadowWildlife';
 import { PondAndFalls } from '../components/environment/PondAndFalls';
 import { SkyAndAtmosphere } from '../components/environment/SkyAndAtmosphere';
 import { WoodenCabin } from '../components/environment/WoodenCabin';
@@ -80,7 +82,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
       <fogExp2 attach="fog" args={[preset.fogColor, preset.fogDensity]} />
 
       {/* Atmospheric Environmental Lighting */}
-      <ambientLight color={preset.ambientColor} intensity={preset.ambientIntensity} />
+      <ambientLight color={preset.ambientColor} intensity={preset.ambientIntensity + (quality === 'high' ? 0.055 : 0)} />
       <hemisphereLight
         args={[preset.hemiSkyColor, preset.hemiGroundColor, preset.hemiIntensity]}
       />
@@ -89,8 +91,10 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
         color={preset.directionalColor}
         intensity={preset.directionalIntensity}
         castShadow={quality === 'high'}
-        shadow-mapSize-width={1024}
-        shadow-mapSize-height={1024}
+        shadow-mapSize-width={quality === 'high' ? 2048 : 1024}
+        shadow-mapSize-height={quality === 'high' ? 2048 : 1024}
+        shadow-normalBias={0.027}
+        shadow-bias={-0.00018}
         shadow-camera-near={5}
         shadow-camera-far={70}
         shadow-camera-left={-18}
@@ -119,6 +123,8 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
       <CabinBulletinBoard quality={quality} active={phase === 'ready'} onOpen={onOpenBulletin} />
       <ShootingRange quality={quality} active={phase === 'ready'} onOpen={onOpenShooting} />
       <ClearingDetails quality={quality} />
+      <MeadowDetails quality={quality} weather={preset.weather} />
+      <MeadowWildlife quality={quality} weather={preset.weather} reducedMotion={reducedMotion} />
 
       {/* Living Central Campfire */}
       <Campfire
