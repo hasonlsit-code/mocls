@@ -16,7 +16,8 @@ import {
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useCampfireStore } from '../../stores/useCampfireStore';
 import { useUIStore } from '../../stores/useUIStore';
-import { getWalkingHeight, stepCar, stepJump, stepWalk, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
+import { SWING } from '../../config/mapRides';
+import { getWalkingHeight, stepVehicle, stepJump, stepWalk, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
 import { checkRideExpiry, requestWalkJump, toggleWalkView, touchWalkDirections, useWalkStore, walkFrame, type WalkDirection } from '../../stores/useWalkStore';
 import { bindCharacterCamera } from './characterCameraInput';
 
@@ -38,6 +39,7 @@ export function CameraRig() {
   const tweenRef = useRef<gsap.core.Timeline | gsap.core.Tween | null>(null);
   const isTweeningRef = useRef(false);
   const seatAngles = useRef({ yaw: 0, pitch: 0 });
+  const rideAngles = useRef({ yaw: 0, pitch: -0.06 });
   const seatLookTarget = useRef(new THREE.Vector3());
   const walkPose = useRef<WalkPose | null>(null);
   const lastWalkPublish = useRef(0);
@@ -61,8 +63,7 @@ export function CameraRig() {
   const isWalking = useWalkStore((s) => s.localPose !== null);
   const isCharacterCamera = phase === 'ready' && (cameraPreset === 'my_seat' || isWalking) && seatIndex !== undefined;
 
-  const applySeatLook = () => {
-    const { yaw, pitch } = seatAngles.current;
+  const applySeatLook = (yaw = seatAngles.current.yaw, pitch = seatAngles.current.pitch) => {
     const horizontal = Math.cos(pitch);
     const target = seatLookTarget.current.set(
       camera.position.x + Math.sin(yaw) * horizontal * 5,
@@ -75,15 +76,24 @@ export function CameraRig() {
 
   const applyWalkLook = (pose: WalkPose) => {
     const ground = getWalkingHeight(pose.x, pose.z) + (pose.height ?? 0);
-    const view = pose.ride ? 'third' : useWalkStore.getState().view;
+    const view = useWalkStore.getState().view;
+    const ride = pose.ride;
+    const yaw = ride ? pose.yaw + rideAngles.current.yaw : seatAngles.current.yaw;
+    const pitch = ride ? rideAngles.current.pitch : seatAngles.current.pitch;
     if (view === 'first') {
-      camera.position.set(pose.x, ground + WALK_EYE_HEIGHT, pose.z);
-      applySeatLook();
+      if (ride) {
+        const sine = Math.sin(pose.yaw);
+        const cosine = Math.cos(pose.yaw);
+        const side = ride.kind === 'car' ? 0.225 : 0;
+        const swingLine = SWING.line - 0.82;
+        const forward = ride.kind === 'swing' ? -Math.sin(ride.angle) * swingLine + 0.08 : 0.04;
+        const eyeY = ride.kind === 'swing' ? SWING.hinge - Math.cos(ride.angle) * swingLine : ride.kind === 'bike' ? 1.5 : 1.39;
+        camera.position.set(pose.x + side * cosine + forward * sine, ground + eyeY, pose.z - side * sine + forward * cosine);
+      } else camera.position.set(pose.x, ground + WALK_EYE_HEIGHT, pose.z);
+      applySeatLook(yaw, pitch);
       return;
     }
 
-    const yaw = pose.ride ? pose.yaw : seatAngles.current.yaw;
-    const pitch = pose.ride ? -0.06 : seatAngles.current.pitch;
     const wide = view === 'wide';
     const aimX = pose.x + (wide ? widePan.current.x : 0);
     const aimZ = pose.z + (wide ? widePan.current.y : 0);
@@ -92,7 +102,7 @@ export function CameraRig() {
     const backX = -Math.sin(yaw) * Math.cos(rise);
     const backZ = -Math.cos(yaw) * Math.cos(rise);
     const up = Math.sin(rise);
-    let distance = wide ? wideDistance.current : pose.ride ? 4.45 : 3.4;
+    let distance = wide ? wideDistance.current : ride?.kind === 'bike' ? 3.75 : ride ? 4.45 : 3.4;
     for (let sample = 0.40; sample < distance; sample += 0.25) {
       const x = aimX + backX * sample;
       const z = aimZ + backZ * sample;
@@ -343,18 +353,18 @@ export function CameraRig() {
       walking: () => Boolean(useWalkStore.getState().localPose && !walkInputBlocked()),
       rotate(dx, dy, touch) {
         const sensitivity = touch ? 0.009 : 0.006;
-        const angles = seatAngles.current;
+        const angles = walkFrame.pose?.ride ? rideAngles.current : seatAngles.current;
         angles.yaw = THREE.MathUtils.euclideanModulo(angles.yaw - dx * sensitivity + Math.PI, Math.PI * 2) - Math.PI;
         angles.pitch = THREE.MathUtils.clamp(angles.pitch - dy * sensitivity, -1.2, 1.2);
         if (walkPose.current) applyWalkLook(walkPose.current);
         else applySeatLook();
       },
       pan(dx, dy) {
-        const { yaw } = seatAngles.current;
         const scale = wideDistance.current * 0.0028;
         const offset = widePan.current;
         const pose = walkPose.current;
         if (!pose) return;
+        const yaw = pose.ride ? pose.yaw + rideAngles.current.yaw : seatAngles.current.yaw;
         const nextX = offset.x + (dx * Math.cos(yaw) + dy * Math.sin(yaw)) * scale;
         const nextZ = offset.y + (-dx * Math.sin(yaw) + dy * Math.cos(yaw)) * scale;
         const range = Math.max(1, Math.hypot(nextX, nextZ) / 4.2);
@@ -446,12 +456,14 @@ export function CameraRig() {
       const activeRide = previous.ride;
       if (activeRide?.kind !== walkPose.current.ride?.kind) {
         seatAngles.current.yaw = previous.yaw;
+        rideAngles.current = { yaw: 0, pitch: -0.06 };
+        widePan.current.set(0, 0);
         jumpVelocity.current = 0;
         swing.current = { time: 0, amplitude: 0 };
       }
       let pose: WalkPose;
-      if (activeRide?.kind === 'car') {
-        pose = stepCar({ ...previous, ride: activeRide }, forward, right, timeStep);
+      if (activeRide && activeRide.kind !== 'swing') {
+        pose = stepVehicle({ ...previous, ride: activeRide }, forward, right, timeStep);
       } else if (activeRide?.kind === 'swing') {
         const motion = swing.current;
         motion.time += timeStep * 2.38;
@@ -477,7 +489,8 @@ export function CameraRig() {
       const published = useWalkStore.getState().localPose;
       const gestureChanged = pose.gesture?.id !== published?.gesture?.id;
       const rideChanged = published?.ride?.kind !== pose.ride?.kind ||
-        (pose.ride?.kind === 'car' && published?.ride?.kind === 'car' && (pose.ride.speed !== published.ride.speed || pose.ride.steer !== published.ride.steer)) ||
+        (pose.ride && pose.ride.kind !== 'swing' && published?.ride && published.ride.kind !== 'swing' &&
+          (pose.ride.speed !== published.ride.speed || pose.ride.steer !== published.ride.steer)) ||
         (pose.ride?.kind === 'swing' && published?.ride?.kind === 'swing' && Math.abs(pose.ride.angle - published.ride.angle) > 0.012);
       if (published && (gestureChanged || now - lastWalkPublish.current >= 130) && (
         pose.x !== published.x || pose.z !== published.z || pose.yaw !== published.yaw || pose.moving !== published.moving ||

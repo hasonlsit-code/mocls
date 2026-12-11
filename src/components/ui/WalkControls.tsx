@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import { Armchair, CarFront, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Footprints } from 'lucide-react';
-import { MAP_RIDES } from '../../config/mapRides';
-import { interactWithRide, nearbyRide, standUp, toggleSwingPush, touchWalkDirections, useWalkStore, type WalkDirection } from '../../stores/useWalkStore';
+import { Armchair, Bike, Camera, CarFront, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Footprints } from 'lucide-react';
+import { getRideId, MAP_RIDES } from '../../config/mapRides';
+import { interactWithRide, isRideOccupied, nearbyRide, standUp, toggleSwingPush, toggleWalkView, touchWalkDirections, useWalkStore, WALK_VIEW_LABELS, type WalkDirection } from '../../stores/useWalkStore';
 
 const DIRECTIONS = [
   { id: 'forward', label: 'Đi tới', Icon: ChevronUp, cell: 'col-start-2 row-start-1' },
@@ -10,23 +10,31 @@ const DIRECTIONS = [
   { id: 'right', label: 'Đi sang phải', Icon: ChevronRight, cell: 'col-start-3 row-start-2' },
 ] satisfies Array<{ id: WalkDirection; label: string; Icon: typeof ChevronUp; cell: string }>;
 
-const CAR_LABELS = { forward: 'Tiến xe', back: 'Lùi xe', left: 'Rẽ trái', right: 'Rẽ phải' };
+const VEHICLE_LABELS = { forward: 'Tiến xe', back: 'Lùi xe', left: 'Rẽ trái', right: 'Rẽ phải' };
 
 function RideControls() {
-  const ride = useWalkStore((state) => state.localPose?.ride?.kind);
-  const nearby = useWalkStore((state) => nearbyRide(state.localPose));
+  const ride = useWalkStore((state) => state.localPose?.ride ? getRideId(state.localPose.ride) : null);
+  const nearby = useWalkStore((state) => nearbyRide(state.localPose, state));
   const pending = useWalkStore((state) => state.ridePending);
   const pumping = useWalkStore((state) => state.swingPush);
-  const occupied = useWalkStore((state) => nearby !== null && Object.values(state.peers).some((peer) => peer.pose.ride?.kind === nearby));
-  const kind = ride ?? nearby;
-  if (!kind) return null;
-  const Icon = kind === 'car' ? CarFront : Armchair;
-  const text = pending ? 'Đang giữ chỗ…' : occupied ? 'Đang có người dùng' : ride ? MAP_RIDES[kind].exit : MAP_RIDES[kind].label;
+  const view = useWalkStore((state) => state.view);
+  const occupied = useWalkStore((state) => nearby !== null && isRideOccupied(nearby, state));
+  const id = ride ?? nearby;
+  if (!id) return null;
+  const { kind, label, exit } = MAP_RIDES[id];
+  const Icon = kind === 'car' ? CarFront : kind === 'bike' ? Bike : Armchair;
+  const text = pending ? 'Đang giữ chỗ…' : occupied ? 'Đang có người dùng' : ride ? exit : label;
   return (
     <div className={`fixed right-3 z-20 flex max-w-[calc(100vw-9rem)] flex-wrap items-center justify-end gap-1.5 md:right-auto md:left-[10.85rem] md:max-w-none ${ride ? 'bottom-[3.6rem] md:bottom-[5.15rem] xl:bottom-[4.25rem]' : 'bottom-[7.1rem] md:bottom-[8rem] xl:bottom-[4.2rem]'}`}>
-      {ride === 'car' && <span className="hearth-pill hidden rounded-full px-3 py-2 text-[11px] text-ivory/80 [@media(pointer:fine)]:inline">W/S tiến lùi · A/D rẽ</span>}
+      {ride && kind !== 'swing' && <span className="hearth-pill hidden rounded-full px-3 py-2 text-[11px] text-ivory/80 [@media(pointer:fine)]:inline">W/S tiến lùi · A/D rẽ</span>}
       {ride === 'swing' && <button type="button" aria-pressed={pumping} onClick={toggleSwingPush} className="hearth-pill min-h-10 rounded-full px-3 text-xs font-semibold text-ivory aria-pressed:border-campfire aria-pressed:text-campfire-glow">
         Đung đưa
+      </button>}
+      {ride && <button type="button" aria-label="Đổi góc nhìn" title="Đổi góc nhìn (V)" onClick={(event) => {
+        if (event.detail > 0) event.currentTarget.blur();
+        toggleWalkView();
+      }} className="hearth-pill flex min-h-10 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-ivory">
+        <Camera size={15} className="text-campfire" aria-hidden="true" /> {WALK_VIEW_LABELS[view]}
       </button>}
       <button type="button" disabled={pending || occupied} aria-label={text} onClick={(event) => {
         if (event.detail > 0) event.currentTarget.blur();
@@ -63,12 +71,12 @@ export function WalkControls() {
 
   return (
     <>
-    {ride !== 'swing' && <div className="fixed left-3 bottom-[9.85rem] md:bottom-[7.7rem] xl:left-5 xl:bottom-[4.1rem] z-20 grid grid-cols-3 gap-1 touch-none [@media(pointer:fine)]:hidden" role="group" aria-label={ride === 'car' ? 'Điều khiển xe' : 'Điều khiển di chuyển'}>
+    {ride !== 'swing' && <div className="fixed left-3 bottom-[9.85rem] md:bottom-[7.7rem] xl:left-5 xl:bottom-[4.1rem] z-20 grid grid-cols-3 gap-1 touch-none [@media(pointer:fine)]:hidden" role="group" aria-label={ride ? 'Điều khiển xe' : 'Điều khiển di chuyển'}>
       {DIRECTIONS.map(({ id, label, Icon, cell }) => (
         <button
           key={id}
           type="button"
-          aria-label={ride === 'car' ? CAR_LABELS[id] : label}
+          aria-label={ride ? VEHICLE_LABELS[id] : label}
           className={`hearth-pill grid h-11 w-11 place-items-center rounded-xl text-ivory active:text-campfire ${cell}`}
           onPointerDown={(event) => {
             if (event.button !== 0) return;

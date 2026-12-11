@@ -1,9 +1,10 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { type RefObject, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getMemberActivity } from '../../config/statuses';
 import { getAvatarStyle, OUTFITS } from '../../config/avatarStyles';
 import { STANDING_GESTURES, type StandingGesture } from '../../config/standingGestures';
+import { BICYCLE_PEDALS } from '../../config/mapRides';
 import type { ActiveReaction, GraphicsQuality, Member } from '../../types';
 import { LapActivityProp, SpoonProp, Tears } from './ActivityProps';
 import { AvatarHair, AvatarHat, AvatarOutfitDetails, SleeveTrim } from './AvatarClothes';
@@ -23,6 +24,18 @@ interface StylizedChibiCharacterProps {
   airborne?: boolean;
   gesture?: StandingGesture;
   driving?: boolean;
+  pedalAngle?: RefObject<number>;
+}
+
+function bicycleLeg(angle: number) {
+  const thigh = 0.338;
+  const shin = 0.304;
+  const down = BICYCLE_PEDALS.riderY + 0.549 - (BICYCLE_PEDALS.y - Math.cos(angle) * BICYCLE_PEDALS.radius + 0.071);
+  const forward = BICYCLE_PEDALS.z - Math.sin(angle) * BICYCLE_PEDALS.radius - 0.047 - (BICYCLE_PEDALS.riderZ + 0.008);
+  const reach = Math.min(thigh + shin - 0.002, Math.hypot(down, forward));
+  const hip = -Math.atan2(forward, down) - Math.acos((thigh * thigh + reach * reach - shin * shin) / (2 * thigh * reach));
+  const knee = Math.PI - Math.acos((thigh * thigh + shin * shin - reach * reach) / (2 * thigh * shin));
+  return { hip, knee };
 }
 
 export function StylizedChibiCharacter({
@@ -39,6 +52,7 @@ export function StylizedChibiCharacter({
   airborne = false,
   gesture,
   driving = false,
+  pedalAngle,
 }: StylizedChibiCharacterProps) {
   const rootRef = useRef<THREE.Group>(null);
   const torsoRef = useRef<THREE.Group>(null);
@@ -70,7 +84,7 @@ export function StylizedChibiCharacter({
   const scarfColor = member.avatar_config?.scarfColor || '#EDE2CB';
   const accessory = member.avatar_config?.accessory || 'scarf';
   const skinColor = member.avatar_config?.skinColor || '#F2CEB3';
-  const activity = standing || driving ? 'chill' : getMemberActivity(member.status);
+  const activity = standing || driving || pedalAngle ? 'chill' : getMemberActivity(member.status);
   const isCrying = activity === 'sad' || activity === 'heartbroken';
 
   // Stylized salt crystal particles for the signature 🧂 "Rắc muối" reaction
@@ -131,12 +145,13 @@ export function StylizedChibiCharacter({
       { upper: leftLegRef.current, knee: leftKneeRef.current, boot: leftBootRef.current, step, spread: -spread, tuck: -0.44 },
       { upper: rightLegRef.current, knee: rightKneeRef.current, boot: rightBootRef.current, step: -step, spread, tuck: -0.17 },
     ];
-    for (const leg of legs) {
+    for (const [index, leg] of legs.entries()) {
       if (!leg.upper || !leg.knee || !leg.boot) continue;
-      const thighPitch = !standing ? -1.35 : airborne ? leg.tuck : leg.step;
-      const kneePitch = !standing ? 1.35 : airborne ? 0.74 + leg.tuck * -0.32 : 0.045 + Math.max(-leg.step, 0) * 0.75;
+      const pedal = pedalAngle ? bicycleLeg((pedalAngle.current ?? 0) + Math.PI * index) : null;
+      const thighPitch = pedal?.hip ?? (!standing ? -1.35 : airborne ? leg.tuck : leg.step);
+      const kneePitch = pedal?.knee ?? (!standing ? 1.35 : airborne ? 0.74 + leg.tuck * -0.32 : 0.045 + Math.max(-leg.step, 0) * 0.75);
       leg.upper.rotation.x = THREE.MathUtils.damp(leg.upper.rotation.x, thighPitch, 18, delta);
-      leg.upper.rotation.z = THREE.MathUtils.damp(leg.upper.rotation.z, leg.spread, 16, delta);
+      leg.upper.rotation.z = THREE.MathUtils.damp(leg.upper.rotation.z, pedal ? (index === 0 ? -0.11 : 0.11) : leg.spread, 16, delta);
       leg.knee.rotation.x = THREE.MathUtils.damp(leg.knee.rotation.x, kneePitch, 19, delta);
       leg.boot.rotation.x = -(leg.upper.rotation.x + leg.knee.rotation.x) * (airborne ? 0.52 : 1);
       leg.boot.rotation.z = -leg.upper.rotation.z;
@@ -147,7 +162,7 @@ export function StylizedChibiCharacter({
       const breath = Math.sin(t * 2.1) * 0.022 * motion;
       let bounceY = 0;
       let tiltZ = Math.sin(t * 0.85) * 0.02 * motion;
-      let leanX = 0;
+      let leanX = pedalAngle ? 0.17 : 0;
       if (activity === 'working') leanX = 0.16;
       if (activity === 'listening') leanX = 0.13;
       if (activity === 'sleepy') tiltZ = -0.21;
@@ -323,7 +338,12 @@ export function StylizedChibiCharacter({
         rightRotZ = 0.18;
       }
 
-      if (driving) {
+      if (pedalAngle) {
+        leftRotX = rightRotX = -1.24;
+        leftRotZ = -0.10;
+        rightRotZ = 0.10;
+        leftBend = rightBend = -0.23;
+      } else if (driving) {
         leftRotX = -1.02;
         rightRotX = -1.02;
         leftRotZ = 0.22;

@@ -26,10 +26,10 @@ import { returnToSeat, selectCampfireMember, useWalkStore } from '../stores/useW
 import type { GraphicsQuality, Member } from '../types';
 import type { BulletinTab } from '../types/bulletin';
 
-function LocalWalker({ member, quality, reducedMotion }: { member: Member; quality: GraphicsQuality; reducedMotion: boolean }) {
+function LocalWalker({ member, quality, reducedMotion, firstPerson }: { member: Member; quality: GraphicsQuality; reducedMotion: boolean; firstPerson: boolean }) {
   const pose = useWalkStore((state) => state.localPose);
   if (!pose) return null;
-  return <WalkingMember member={member} pose={pose} quality={quality} reducedMotion={reducedMotion} reaction={null} bubble={null} speaking={false} local onSelect={() => selectCampfireMember(member.id)} />;
+  return <WalkingMember member={member} pose={pose} quality={quality} reducedMotion={reducedMotion} reaction={null} bubble={null} speaking={false} local firstPerson={firstPerson} onSelect={() => selectCampfireMember(member.id)} />;
 }
 
 function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (tab: BulletinTab) => void; onOpenShooting: () => void }) {
@@ -192,7 +192,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
         );
       })}
 
-      {walking && walkView !== 'first' && currentMember && <LocalWalker member={currentMember} quality={quality} reducedMotion={reducedMotion} />}
+      {walking && (walkView !== 'first' || riding) && currentMember && <LocalWalker member={currentMember} quality={quality} reducedMotion={reducedMotion} firstPerson={walkView === 'first'} />}
 
       {isAuthenticatedScene && seats.map((member) => {
         const peer = peerWalkers[member.id];

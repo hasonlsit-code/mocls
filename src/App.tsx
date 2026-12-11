@@ -14,7 +14,7 @@ import { useWebGLSupport } from './hooks/useWebGLSupport';
 import { useAuthStore } from './stores/useAuthStore';
 import { useUIStore } from './stores/useUIStore';
 import { useChatStore } from './stores/useChatStore';
-import { interactWithRide, releaseRideOnPageHide, returnToSeat, selectCampfireMember, spawnStanding, standUp, walkFrame } from './stores/useWalkStore';
+import { interactWithRide, releaseRideOnPageHide, returnToSeat, selectCampfireMember, spawnStanding, standUp, walkFrame, watchRidePlacements } from './stores/useWalkStore';
 import { SHOOTING_RANGE, BULLETIN_BOARD } from './config/world';
 import { getSeatTransform } from './config/constants';
 import type { BulletinTab } from './types/bulletin';
@@ -34,6 +34,7 @@ const ShootingGame = lazy(() => import('./components/shooting/ShootingGame').the
 
 export function App() {
   const phase = useAuthStore((s) => s.phase);
+  const mode = useAuthStore((s) => s.mode);
   const currentMember = useAuthStore((s) => s.currentMember);
   const initializeSession = useAuthStore((s) => s.initializeSession);
   const sessionToken = useAuthStore((s) => s.sessionToken);
@@ -58,6 +59,9 @@ export function App() {
     window.addEventListener('pagehide', releaseRideOnPageHide);
     return () => window.removeEventListener('pagehide', releaseRideOnPageHide);
   }, []);
+  useEffect(() => {
+    if (phase === 'ready' && webglSupported) return watchRidePlacements(mode, sessionToken);
+  }, [mode, phase, sessionToken, webglSupported]);
   useEffect(() => {
     if (!sessionToken) {
       arrivedToken.current = '';

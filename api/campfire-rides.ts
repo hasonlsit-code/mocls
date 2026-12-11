@@ -1,5 +1,6 @@
-import { actOnRide, RideError } from '../server/campfireRides.js';
+import { actOnRide, RideError, savedRidePosition } from '../server/campfireRides.js';
 import { findSessionMember, getAdminClient } from '../server/supabaseSession.js';
+import { isRideId, type RidePlacements } from '../src/config/mapRides.js';
 
 function reply(body: unknown, status = 200) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
@@ -15,25 +16,38 @@ export default {
       if (!admin) return reply({ error: 'Chỗ chơi chưa sẵn sàng.' }, 503);
       const memberId = await findSessionMember(admin, token);
       if (!memberId) return reply({ error: 'Phiên đăng nhập đã hết hạn.' }, 401);
+      const rides = () => admin.from('campfire_ride_leases');
       return reply(await actOnRide({
-        async claim(lease, now) {
-          const { data, error } = await admin.from('campfire_ride_leases')
-            .update({ member_id: memberId, lease_id: lease.id, expires_at: new Date(lease.expiresAt).toISOString() })
-            .eq('id', lease.kind).or(`expires_at.is.null,expires_at.lte.${new Date(now).toISOString()}`).select('id').maybeSingle();
+        async list(now) {
+          const { data, error } = await rides().select('id, expires_at, parked_pose');
           if (error) throw error;
-          return Boolean(data);
+          const placements: RidePlacements = {};
+          for (const row of data ?? []) {
+            if (isRideId(row.id)) placements[row.id] = {
+              position: savedRidePosition(row.id, row.parked_pose), occupied: Date.parse(row.expires_at ?? '') > now,
+            };
+          }
+          return placements;
         },
-        async renew(lease, now) {
-          const { data, error } = await admin.from('campfire_ride_leases').update({ expires_at: new Date(lease.expiresAt).toISOString() })
-            .eq('id', lease.kind).eq('member_id', memberId).eq('lease_id', lease.id)
+        async claim(lease, now) {
+          const { data, error } = await rides()
+            .update({ member_id: memberId, lease_id: lease.id, expires_at: new Date(lease.expiresAt).toISOString() })
+            .eq('id', lease.rideId).or(`expires_at.is.null,expires_at.lte.${new Date(now).toISOString()}`).select('parked_pose').maybeSingle();
+          if (error) throw error;
+          return data ? savedRidePosition(lease.rideId, data.parked_pose) : null;
+        },
+        async renew(lease, now, position) {
+          const { data, error } = await rides().update({ expires_at: new Date(lease.expiresAt).toISOString(), ...(position && { parked_pose: position }) })
+            .eq('id', lease.rideId).eq('member_id', memberId).eq('lease_id', lease.id)
             .gt('expires_at', new Date(now).toISOString()).select('id').maybeSingle();
           if (error) throw error;
           return Boolean(data);
         },
-        async release(lease) {
-          const { error } = await admin.from('campfire_ride_leases').update({ member_id: null, lease_id: null, expires_at: null })
-            .eq('id', lease.kind).eq('member_id', memberId).eq('lease_id', lease.id);
+        async release(lease, position) {
+          const { data, error } = await rides().update({ member_id: null, lease_id: null, expires_at: null, ...(position && { parked_pose: position }) })
+            .eq('id', lease.rideId).eq('member_id', memberId).eq('lease_id', lease.id).select('id').maybeSingle();
           if (error) throw error;
+          return Boolean(data);
         },
       }, memberId, await request.json().catch(() => null)));
     } catch (error) {

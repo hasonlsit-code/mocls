@@ -2,7 +2,7 @@ export const SHORTCUTS = [
   { keys: ['W A S D', '↑ ↓ ← →'], label: 'Di chuyển' },
   { keys: ['Q'], label: 'Đứng dậy khỏi ghế' },
   { keys: ['E'], label: 'Tương tác khi đứng gần, lên hoặc xuống xe và xích đu' },
-  { keys: ['V'], label: 'Đổi góc thứ nhất, thứ ba và góc rộng' },
+  { keys: ['V'], label: 'Đổi góc thứ nhất, thứ ba và góc rộng, cả khi ngồi trên xe' },
   { keys: ['Space'], label: 'Nhảy khi đang đi bộ' },
   { keys: ['G'], label: 'Mở bàn bài' },
   { keys: ['I'], label: 'Mở Ai là gián điệp?' },

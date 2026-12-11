@@ -2,12 +2,13 @@ import { useRef } from 'react';
 import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { BICYCLE_PEDALS } from '../../config/mapRides';
 import { getWalkingHeight, type WalkPose } from '../../config/world';
 import { STANDING_GESTURES } from '../../config/standingGestures';
 import { walkFrame } from '../../stores/useWalkStore';
 import type { ActiveReaction, ActiveSpeechBubble, GraphicsQuality, Member } from '../../types';
 import { StylizedChibiCharacter } from './StylizedChibiCharacter';
-import { Roadster, SwingSeat } from '../environment/MapRides';
+import { Bicycle, Roadster, SwingSeat } from '../environment/MapRides';
 
 interface WalkingMemberProps {
   member: Member;
@@ -19,17 +20,20 @@ interface WalkingMemberProps {
   speaking: boolean;
   onSelect: () => void;
   local?: boolean;
+  firstPerson?: boolean;
 }
 
-export function WalkingMember({ member, pose, reducedMotion, quality, reaction, bubble, speaking, onSelect, local = false }: WalkingMemberProps) {
+export function WalkingMember({ member, pose, reducedMotion, quality, reaction, bubble, speaking, onSelect, local = false, firstPerson = false }: WalkingMemberProps) {
   const root = useRef<THREE.Group>(null);
   const initial = useRef(pose).current;
   const initialPosition = useRef<[number, number, number]>([initial.x, getWalkingHeight(initial.x, initial.z) + (initial.height ?? 0), initial.z]).current;
   const initialRotation = useRef<[number, number, number]>([0, initial.yaw, 0]).current;
   const visibleHeight = useRef(initial.height ?? 0);
+  const pedalAngle = useRef(0);
   const airborne = (pose.height ?? 0) > 0.08;
   const ride = pose.ride;
-  const actionLabel = ride ? (ride.kind === 'car' ? 'Đang lái xe' : 'Đang ngồi xích đu') : airborne ? 'Nhảy' : pose.gesture ? STANDING_GESTURES[pose.gesture.type].label : null;
+  const actionLabel = ride ? (ride.kind === 'car' ? 'Đang lái xe' : ride.kind === 'bike' ? 'Đang đạp xe' : 'Đang ngồi xích đu')
+    : airborne ? 'Nhảy' : pose.gesture ? STANDING_GESTURES[pose.gesture.type].label : null;
 
   useFrame((_, delta) => {
     const group = root.current;
@@ -48,7 +52,7 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
     group.rotation.y += turn * (1 - Math.exp(-16 * delta));
   });
 
-  const avatar = <StylizedChibiCharacter
+  const avatar = !firstPerson && <StylizedChibiCharacter
         member={member}
         seatAngle={0}
         targetLookAngle={null}
@@ -59,6 +63,7 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
         reducedMotion={reducedMotion}
         standing={!ride}
         driving={ride?.kind === 'car'}
+        pedalAngle={ride?.kind === 'bike' ? pedalAngle : undefined}
         moving={!ride && pose.moving && !airborne}
         airborne={airborne}
         gesture={pose.gesture}
@@ -71,7 +76,9 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
     }}>
       {ride?.kind === 'car' ? <Roadster quality={quality} local={local} speed={ride.speed} steer={ride.steer}>
         <group position={[0.225, 0.183, -0.105]}>{avatar}</group>
-      </Roadster> : ride?.kind === 'swing' ? <SwingSeat quality={quality} local={local} angle={ride.angle}>
+      </Roadster> : ride?.kind === 'bike' ? <Bicycle key={ride.id} id={ride.id} quality={quality} local={local} speed={ride.speed} steer={ride.steer} pedalAngle={pedalAngle}>
+        <group position={[0, BICYCLE_PEDALS.riderY, BICYCLE_PEDALS.riderZ]}>{avatar}</group>
+      </Bicycle> : ride?.kind === 'swing' ? <SwingSeat quality={quality} local={local} angle={ride.angle}>
         <group position={[0, -0.447, -0.052]}>{avatar}</group>
       </SwingSeat> : avatar}
       {!local && actionLabel && <Html position={[0, 2.16, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>

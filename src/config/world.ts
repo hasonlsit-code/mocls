@@ -1,7 +1,7 @@
 import { ALL_SEAT_TRANSFORMS, getSeatTransform } from './constants';
 import { isStandingGesture, type StandingGesture } from './standingGestures';
 import { LANDMARKS, POND_PIER, hitsLandmark, isPavilionDeck, isPierDeck, walkablePier } from './mapLandmarks';
-import { CAR_SPEED, MAP_RIDES, SWING, type MapRide } from './mapRides';
+import { BIKE_PARKING, isBikeId, MAP_RIDES, SWING, VEHICLE_SPEED, type MapRide, type MovingRide, type RidePosition, type VehicleId } from './mapRides';
 
 export const POND = { x: 10.4, z: -4.9, radiusX: 3.55, radiusZ: 3.05, waterY: 0.04 };
 export const BULLETIN_BOARD = { x: -5.30, z: -4.45, yaw: 0.34, width: 3.32 };
@@ -101,6 +101,7 @@ export function canWalkAt(x: number, z: number): boolean {
   const garageDepth = garageX * Math.sin(garage.yaw) + garageZ * Math.cos(garage.yaw);
   if (Math.abs(garageSide) < 1.41 && Math.abs(garageDepth + 2.8) < 0.18) return false;
   if (Math.abs(Math.abs(garageSide) - 1.43) < 0.22 && (Math.abs(garageDepth + 0.52) < 0.21 || Math.abs(garageDepth + 2.64) < 0.21)) return false;
+  if (Math.abs(x - BIKE_PARKING.x) < 4.03 && Math.abs(z - BIKE_PARKING.z - 1.32) < 0.13) return false;
   const coopX = x - CHICKEN_COOP.x;
   const coopZ = z - CHICKEN_COOP.z;
   const coopSide = coopX * Math.cos(CHICKEN_COOP.yaw) - coopZ * Math.sin(CHICKEN_COOP.yaw);
@@ -138,48 +139,64 @@ export function stepWalk(pose: WalkPose, yaw: number, forward: number, right: nu
   return { ...pose, x, z, yaw, moving: x !== pose.x || z !== pose.z };
 }
 
+export function isRidePosition(position: unknown): position is RidePosition {
+  if (!position || typeof position !== 'object') return false;
+  const { x, z, yaw } = position as Partial<RidePosition>;
+  return typeof x === 'number' && typeof z === 'number' && Number.isFinite(x) && Number.isFinite(z)
+    && typeof yaw === 'number' && Math.abs(yaw) <= Math.PI;
+}
+
 export function isWalkPose(pose: unknown): pose is WalkPose {
-  if (!pose || typeof pose !== 'object') return false;
-  const { x, z, yaw, moving, height, gesture, ride } = pose as Partial<WalkPose>;
-  const valid = typeof x === 'number' && typeof z === 'number' && Number.isFinite(x) && Number.isFinite(z)
-    && typeof yaw === 'number' && Math.abs(yaw) <= Math.PI && typeof moving === 'boolean'
+  if (!isRidePosition(pose)) return false;
+  const { x, z, yaw, moving, height, gesture, ride } = pose as WalkPose;
+  const valid = typeof moving === 'boolean'
     && (height === undefined || (typeof height === 'number' && height >= 0 && height <= 0.9))
     && (gesture === undefined || isStandingGesture(gesture));
   if (!valid) return false;
   if (ride === undefined) return canWalkAt(x, z);
   if (!ride || gesture || height) return false;
-  if (ride.kind === 'car') return typeof ride.speed === 'number' && ride.speed >= -CAR_SPEED.reverse && ride.speed <= CAR_SPEED.forward &&
-    typeof ride.steer === 'number' && Math.abs(ride.steer) <= 1 && canDriveAt(x, z, yaw);
+  if (ride.kind === 'car' || (ride.kind === 'bike' && isBikeId(ride.id))) {
+    const speeds = VEHICLE_SPEED[ride.kind];
+    return typeof ride.speed === 'number' && ride.speed >= -speeds.reverse && ride.speed <= speeds.forward &&
+      typeof ride.steer === 'number' && Math.abs(ride.steer) <= 1 && canDriveAt(ride.kind, x, z, yaw);
+  }
   return ride.kind === 'swing' && typeof ride.angle === 'number' && Math.abs(ride.angle) <= SWING.maxAngle &&
     Math.hypot(x - MAP_RIDES.swing.x, z - MAP_RIDES.swing.z) < 0.04 && Math.abs(yaw - MAP_RIDES.swing.yaw) < 0.04;
 }
 
 const carFootprint = [[0, 0], [-0.73, -1.13], [0.73, -1.13], [-0.73, 1.13], [0.73, 1.13], [0, 1.25], [0, -1.25]] as const;
+const bikeFootprint = [[0, 0], [-0.23, 0.34], [0.23, 0.34], [0, 1.06], [0, -1.06]] as const;
 
-export function canDriveAt(x: number, z: number, yaw: number) {
+export function canDriveAt(kind: MovingRide['kind'], x: number, z: number, yaw: number) {
   const cosine = Math.cos(yaw);
   const sine = Math.sin(yaw);
-  return carFootprint.every(([side, front]) => {
+  return (kind === 'car' ? carFootprint : bikeFootprint).every(([side, front]) => {
     const px = x + side * cosine + front * sine;
     const pz = z - side * sine + front * cosine;
     return canWalkAt(px, pz) && pondRadius(px, pz) >= 1.15 && !isPierDeck(px, pz, 0.13) && !isPavilionDeck(px, pz);
   });
 }
 
+export function isVehiclePosition(id: VehicleId, position: unknown): position is RidePosition {
+  return isRidePosition(position) && canDriveAt(id === 'car' ? 'car' : 'bike', position.x, position.z, position.yaw);
+}
+
 function approach(value: number, target: number, change: number) {
   return value + Math.max(-change, Math.min(change, target - value));
 }
 
-export function stepCar(pose: WalkPose & { ride: Extract<MapRide, { kind: 'car' }> }, forward: number, right: number, delta: number): WalkPose {
-  const throttle = forward < 0 ? -CAR_SPEED.reverse : forward * CAR_SPEED.forward;
+export function stepVehicle(pose: WalkPose & { ride: MovingRide }, forward: number, right: number, delta: number): WalkPose {
+  const speeds = VEHICLE_SPEED[pose.ride.kind];
+  const bicycle = pose.ride.kind === 'bike';
+  const throttle = forward < 0 ? -speeds.reverse : forward * speeds.forward;
   const braking = throttle !== 0 && pose.ride.speed * throttle < 0;
-  const acceleration = braking ? 11.4 : throttle === 0 ? 4.9 : 6.2;
+  const acceleration = braking ? 11.4 : throttle === 0 ? 4.9 : bicycle ? 4.5 : 6.2;
   const speed = approach(pose.ride.speed, throttle, acceleration * delta);
   const steer = approach(pose.ride.steer, right, 5.7 * delta);
-  const angle = pose.yaw - steer * Math.sign(speed) * Math.min(Math.abs(speed) * 0.73, 1.82) * delta;
+  const angle = pose.yaw - steer * Math.sign(speed) * Math.min(Math.abs(speed) * (bicycle ? 1.12 : 0.73), bicycle ? 2.55 : 1.82) * delta;
   const yaw = Math.atan2(Math.sin(angle), Math.cos(angle));
   const x = pose.x + Math.sin(yaw) * speed * delta;
   const z = pose.z + Math.cos(yaw) * speed * delta;
-  if (!canDriveAt(x, z, yaw)) return { ...pose, moving: false, ride: { kind: 'car', speed: 0, steer } };
-  return { x, z, yaw, moving: Math.abs(speed) > 0.03, ride: { kind: 'car', speed, steer } };
+  if (!canDriveAt(pose.ride.kind, x, z, yaw)) return { ...pose, moving: false, ride: { ...pose.ride, speed: 0, steer } };
+  return { x, z, yaw, moving: Math.abs(speed) > 0.03, ride: { ...pose.ride, speed, steer } };
 }

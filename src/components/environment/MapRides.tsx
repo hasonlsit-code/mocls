@@ -1,8 +1,8 @@
-import { type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { type MutableRefObject, type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { MAP_RIDES, SWING } from '../../config/mapRides';
+import { BICYCLE_PEDALS, BIKE_COLORS, BIKE_IDS, BIKE_PARKING, getRideId, MAP_RIDES, RIDE_IDS, SWING, type BikeId } from '../../config/mapRides';
 import { getWalkingHeight } from '../../config/world';
 import { useWalkStore, walkFrame } from '../../stores/useWalkStore';
 import type { GraphicsQuality } from '../../types';
@@ -30,6 +30,13 @@ function rounded(size: Point3, at: Point3, color: string, edge = 0.045, rotation
 function beam(from: Point3, to: Point3, thickness: number, color: string): ColoredPart {
   const delta = new THREE.Vector3(...to).sub(new THREE.Vector3(...from));
   const geometry = new THREE.BoxGeometry(thickness, delta.length(), thickness);
+  geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize()));
+  return { geometry, at: [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2], color };
+}
+
+function tube(from: Point3, to: Point3, radius: number, color: string): ColoredPart {
+  const delta = new THREE.Vector3(...to).sub(new THREE.Vector3(...from));
+  const geometry = new THREE.CylinderGeometry(radius, radius, delta.length(), 10);
   geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize()));
   return { geometry, at: [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2], color };
 }
@@ -83,6 +90,93 @@ function roadsterWheel() {
       const angle = i * Math.PI / 3;
       parts.push(beam([side * 0.078, Math.cos(angle) * 0.047, Math.sin(angle) * 0.047], [side * 0.078, Math.cos(angle) * 0.133, Math.sin(angle) * 0.133], 0.025, '#edcb90'));
     }
+  }
+  return mergeColoredParts(parts);
+}
+
+const bicycleWheelRadius = 0.327;
+const bicycleRubber = '#292827';
+const bicycleLeather = '#785039';
+
+function buildBicycleWheel() {
+  const parts: ColoredPart[] = [
+    { geometry: new THREE.TorusGeometry(0.293, 0.032, 8, 28), at: [0, 0, 0], color: bicycleRubber, rotation: [0, Math.PI / 2, 0] },
+    { geometry: new THREE.TorusGeometry(0.272, 0.013, 6, 28), at: [0, 0, 0], color: '#d3bc96', rotation: [0, Math.PI / 2, 0] },
+    round(0.032, 0.125, [0, 0, 0], bronze, [0, 0, Math.PI / 2]),
+  ];
+  for (let i = 0; i < 12; i += 1) {
+    const a = i * Math.PI / 6;
+    parts.push(tube([i % 2 === 0 ? -0.038 : 0.038, 0, 0], [0, 0.27 * Math.cos(a), 0.27 * Math.sin(a)], 0.0048, '#b6b7ae'));
+  }
+  return mergeColoredParts(parts);
+}
+
+function bicycleFender(z: number, y: number, color: string) {
+  return { geometry: new THREE.TorusGeometry(0.354, 0.012, 6, 18, Math.PI * 0.92), at: [0, y, z] as Point3,
+    color, rotation: [0, Math.PI / 2, 0] as Point3, scale: [1, 1, 3.85] as Point3 };
+}
+
+function buildBicycleFrame(color: string) {
+  const rear: Point3 = [0, bicycleWheelRadius, -0.704];
+  const seat: Point3 = [0, 0.798, -0.287];
+  const crank: Point3 = [0, BICYCLE_PEDALS.y, BICYCLE_PEDALS.z];
+  const head: Point3 = [0, 0.882, 0.355];
+  const parts: ColoredPart[] = [
+    tube(crank, [0, 0.749, 0.42], 0.035, color),
+    tube([0, 0.666, -0.211], head, 0.029, color),
+    tube(crank, seat, 0.028, color),
+    tube(seat, [0, 0.89, -0.309], 0.019, brass),
+    tube([0, 0.758, 0.411], head, 0.042, color),
+    rounded([0.227, 0.053, 0.272], [0, 0.9, -0.288], bicycleLeather, 0.023),
+    rounded([0.164, 0.022, 0.263], [0, 0.86, -0.29], iron, 0.01),
+    bicycleFender(rear[2], rear[1], color),
+    rounded([0.117, 0.059, 0.063], [0, 0.603, -0.974], '#a1362b', 0.015),
+    round(0.111, 0.026, [0.066, crank[1], crank[2]], brass, [0, 0, Math.PI / 2]),
+    tube([0.082, rear[1] + 0.067, rear[2]], [0.082, crank[1] + 0.088, crank[2]], 0.012, iron),
+    tube([0.082, rear[1] - 0.045, rear[2]], [0.082, crank[1] - 0.078, crank[2]], 0.0095, iron),
+  ];
+  for (const side of [-1, 1]) {
+    parts.push(tube([0.063 * side, rear[1], rear[2]], [0.047 * side, crank[1], crank[2]], 0.02, color));
+    parts.push(tube([0.063 * side, rear[1], rear[2]], seat, 0.015, color));
+    parts.push(tube([0.101 * side, 0.706, -0.486], [0.101 * side, 0.706, -0.917], 0.012, iron));
+    parts.push(tube([0.101 * side, 0.706, -0.779], [0.078 * side, rear[1], rear[2]], 0.009, iron));
+  }
+  for (const z of [-0.49, -0.62, -0.75, -0.9]) parts.push(tube([-0.101, 0.708, z], [0.101, 0.708, z], 0.01, brass));
+  return mergeColoredParts(parts);
+}
+
+const forkY = 0.877;
+const forkZ = 0.358;
+const wheelY = bicycleWheelRadius - forkY;
+const wheelZ = 0.713 - forkZ;
+
+function buildBicycleFork(color: string) {
+  const parts: ColoredPart[] = [
+    tube([0, -0.14, 0.073], [0, 0.185, -0.087], 0.029, brass),
+    tube([0, 0.185, -0.087], [0, 0.168, -0.178], 0.022, iron),
+    bicycleFender(wheelZ, wheelY, color),
+    rounded([0.119, 0.115, 0.106], [0, -0.09, 0.147], brass, 0.038),
+  ];
+  for (const side of [-1, 1]) {
+    const bent: Point3 = [side * 0.074, -0.32, 0.115];
+    parts.push(tube([side * 0.059, -0.12, 0.031], bent, 0.022, color));
+    parts.push(tube(bent, [side * 0.071, wheelY, wheelZ], 0.018, color));
+    parts.push(tube([0, 0.17, -0.153], [side * 0.158, 0.166, -0.166], 0.017, brass));
+    parts.push(tube([side * 0.149, 0.166, -0.166], [side * 0.218, 0.144, -0.227], 0.024, bicycleLeather));
+  }
+  return mergeColoredParts(parts);
+}
+
+function buildBicycleRack() {
+  const parts: ColoredPart[] = [box([7.93, 0.14, 0.18], [0, 0.13, -1.32], wood)];
+  for (const side of [-1, 1]) {
+    parts.push(box([0.26, 0.19, 0.25], [side * 3.89, 0.07, -1.32], '#777366'));
+    parts.push(rounded([0.154, 2.12, 0.152], [side * 3.89, 1.12, -1.32], timber, 0.025));
+    parts.push(beam([side * 3.89, 1.87, -1.32], [side * 3.46, 2.11, -1.32], 0.093, wood));
+  }
+  parts.push(rounded([7.96, 0.14, 0.16], [0, 2.15, -1.32], wood, 0.027));
+  for (let i = -3; i <= 3; i += 1) {
+    for (const edge of [-1, 1]) parts.push(tube([i * 1.14 + edge * 0.085, 0.067, -1.04], [i * 1.14 + edge * 0.085, 0.219, -1.31], 0.024, bronze));
   }
   return mergeColoredParts(parts);
 }
@@ -146,6 +240,11 @@ const carBody = roadsterBody();
 const wheel = roadsterWheel();
 const seat = buildSwingSeat();
 const frame = buildSwingFrame();
+const bikeWheel = buildBicycleWheel();
+const bicycles = Object.fromEntries(BIKE_IDS.map((id) => [id, {
+  frame: buildBicycleFrame(BIKE_COLORS[id]), fork: buildBicycleFork(BIKE_COLORS[id]),
+}])) as Record<BikeId, { frame: THREE.BufferGeometry; fork: THREE.BufferGeometry }>;
+const bikeRack = buildBicycleRack();
 
 export function Roadster({ quality, speed = 0, steer = 0, local = false, children }: {
   quality: GraphicsQuality; speed?: number; steer?: number; local?: boolean; children?: ReactNode;
@@ -182,6 +281,56 @@ export function Roadster({ quality, speed = 0, steer = 0, local = false, childre
   </group>;
 }
 
+export function Bicycle({ id, quality, speed = 0, steer = 0, local = false, pedalAngle, children }: {
+  id: BikeId; quality: GraphicsQuality; speed?: number; steer?: number; local?: boolean; pedalAngle?: MutableRefObject<number>; children?: ReactNode;
+}) {
+  const frontWheel = useRef<THREE.Mesh>(null);
+  const rearWheel = useRef<THREE.Mesh>(null);
+  const fork = useRef<THREE.Group>(null);
+  const pedals = useRef<THREE.Group>(null);
+  const { frame, fork: front } = bicycles[id];
+  const pedalShape = <boxGeometry args={[0.1, 0.022, 0.083]} />;
+
+  useFrame((_, delta) => {
+    if (!pedalAngle) return;
+    const live = local ? walkFrame.pose?.ride : null;
+    const pace = live?.kind === 'bike' ? live.speed : speed;
+    const turn = live?.kind === 'bike' ? live.steer : steer;
+    if (fork.current) fork.current.rotation.y = THREE.MathUtils.damp(fork.current.rotation.y, -turn * 0.52, 16, delta);
+    for (const wheel of [frontWheel.current, rearWheel.current]) {
+      if (wheel) wheel.rotation.x = (wheel.rotation.x + pace * delta / bicycleWheelRadius) % (Math.PI * 2);
+    }
+    pedalAngle.current = (pedalAngle.current + pace * delta * 1.67) % (Math.PI * 2);
+    if (pedals.current) {
+      for (const [i, pedal] of pedals.current.children.entries()) {
+        const angle = pedalAngle.current + i * Math.PI;
+        pedal.rotation.x = angle;
+        pedal.children[1].rotation.x = -angle;
+      }
+    }
+  });
+
+  return <group name={`Meadow bicycle ${id}`}>
+    <mesh geometry={frame} castShadow={quality !== 'low'}><meshStandardMaterial vertexColors roughness={0.56} metalness={0.15} /></mesh>
+    <mesh ref={rearWheel} geometry={bikeWheel} position={[0, bicycleWheelRadius, -0.704]}><meshStandardMaterial vertexColors roughness={0.83} /></mesh>
+    <group ref={fork} position={[0, forkY, forkZ]}>
+      <mesh geometry={front}><meshStandardMaterial vertexColors roughness={0.53} metalness={0.14} /></mesh>
+      <mesh ref={frontWheel} geometry={bikeWheel} position={[0, wheelY, wheelZ]}><meshStandardMaterial vertexColors roughness={0.83} /></mesh>
+      <mesh position={[0, -0.086, 0.207]}>
+        <sphereGeometry args={[0.039, 10, 6]} />
+        <meshStandardMaterial color="#ffe7b3" emissive="#efb56e" emissiveIntensity={0.6} />
+      </mesh>
+    </group>
+    <group ref={pedals} position={[0, BICYCLE_PEDALS.y, BICYCLE_PEDALS.z]}>
+      {[-1, 1].map((side, index) => <group key={side} rotation={[index * Math.PI, 0, 0]}>
+        <mesh position={[side * 0.117, -BICYCLE_PEDALS.radius / 2, 0]}><boxGeometry args={[0.023, BICYCLE_PEDALS.radius, 0.021]} /><meshStandardMaterial color={brass} /></mesh>
+        <mesh position={[side * 0.154, -BICYCLE_PEDALS.radius, 0]} rotation={[-index * Math.PI, 0, 0]}>{pedalShape}<meshStandardMaterial color={iron} /></mesh>
+      </group>)}
+    </group>
+    {children}
+  </group>;
+}
+
 export function SwingSeat({ angle = 0, local = false, quality, children }: { angle?: number; local?: boolean; quality: GraphicsQuality; children?: ReactNode }) {
   const hinge = useRef<THREE.Group>(null);
   useFrame((_, delta) => {
@@ -196,7 +345,7 @@ export function SwingSeat({ angle = 0, local = false, quality, children }: { ang
   </group>;
 }
 
-function GarageSign() {
+function RideSign({ label, position, size }: { label: string; position: Point3; size: [number, number] }) {
   const texture = useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 384;
@@ -208,19 +357,19 @@ function GarageSign() {
       ctx.strokeStyle = '#b68152';
       ctx.lineWidth = 4;
       ctx.strokeRect(7, 7, 370, 82);
-      ctx.font = 'bold 49px Georgia, serif';
+      ctx.font = 'bold 45px Georgia, serif';
       ctx.fillStyle = '#f6dfb8';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('Bãi xe', 192, 49);
+      ctx.fillText(label, 192, 49);
     }
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     return map;
-  }, []);
+  }, [label]);
   useEffect(() => () => texture.dispose(), [texture]);
-  return <mesh position={[0, 2.636, -0.444]}>
-    <planeGeometry args={[0.95, 0.176]} />
+  return <mesh position={position}>
+    <planeGeometry args={size} />
     <meshStandardMaterial map={texture} roughness={0.87} emissive="#473426" emissiveIntensity={0.26} />
   </mesh>;
 }
@@ -248,9 +397,6 @@ function RideLantern({ position }: { position: Point3 }) {
 }
 
 export function RideLandmarks({ quality, snow }: { quality: GraphicsQuality; snow: boolean }) {
-  const local = useWalkStore((state) => state.localPose?.ride?.kind);
-  const carInUse = useWalkStore((state) => Object.values(state.peers).some((peer) => peer.pose.ride?.kind === 'car'));
-  const swingInUse = useWalkStore((state) => Object.values(state.peers).some((peer) => peer.pose.ride?.kind === 'swing'));
   const garage = useMemo(() => buildGarage(snow), [snow]);
   useEffect(() => () => garage.dispose(), [garage]);
   const car = MAP_RIDES.car;
@@ -258,14 +404,32 @@ export function RideLandmarks({ quality, snow }: { quality: GraphicsQuality; sno
   return <>
     <group name="Roadster timber garage" position={[car.x, getWalkingHeight(car.x, car.z), car.z]} rotation={[0, car.yaw, 0]}>
       <mesh geometry={garage} castShadow={quality === 'high'} receiveShadow><meshStandardMaterial vertexColors roughness={0.86} /></mesh>
-      <GarageSign />
+      <RideSign label="Bãi xe" position={[0, 2.636, -0.444]} size={[0.95, 0.176]} />
       <RideLantern position={[0.92, 2.34, -0.52]} />
-      {!carInUse && local !== 'car' && <Roadster quality={quality} />}
+    </group>
+    <group name="Bicycle parking rack" position={[BIKE_PARKING.x, getWalkingHeight(BIKE_PARKING.x, BIKE_PARKING.z), BIKE_PARKING.z]} rotation={[0, BIKE_PARKING.yaw, 0]}>
+      <mesh geometry={bikeRack} castShadow={quality === 'high'} receiveShadow><meshStandardMaterial vertexColors roughness={0.86} /></mesh>
+      <RideSign label="Bãi xe đạp" position={[0, 2.17, -1.218]} size={[1.51, 0.34]} />
+      <RideLantern position={[-3.52, 1.81, -1.32]} />
+      <RideLantern position={[3.52, 1.81, -1.32]} />
     </group>
     <group name="Meadow swing frame" position={[swing.x, getWalkingHeight(swing.x, swing.z), swing.z]} rotation={[0, swing.yaw, 0]}>
       <mesh geometry={frame} castShadow={quality !== 'low'} receiveShadow><meshStandardMaterial vertexColors roughness={0.84} /></mesh>
       <RideLantern position={[0.98, 2.26, 0]} />
-      {!swingInUse && local !== 'swing' && <SwingSeat quality={quality} />}
     </group>
+    {RIDE_IDS.map((id) => <ParkedRide key={id} id={id} quality={quality} />)}
   </>;
+}
+
+function ParkedRide({ id, quality }: { id: (typeof RIDE_IDS)[number]; quality: GraphicsQuality }) {
+  const placement = useWalkStore((state) => state.rides[id]);
+  const inUse = useWalkStore((state) => {
+    const localRide = state.localPose?.ride;
+    return (localRide && getRideId(localRide) === id) || Object.values(state.peers).some(({ pose }) => pose.ride && getRideId(pose.ride) === id);
+  });
+  if (inUse || placement?.occupied) return null;
+  const { x, z, yaw } = placement?.position ?? MAP_RIDES[id];
+  return <group position={[x, getWalkingHeight(x, z), z]} rotation={[0, yaw, 0]}>
+    {id === 'car' ? <Roadster quality={quality} /> : id === 'swing' ? <SwingSeat quality={quality} /> : <Bicycle id={id} quality={quality} />}
+  </group>;
 }
