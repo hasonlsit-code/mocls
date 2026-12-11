@@ -2,9 +2,10 @@ import type {
   BackendMode,
   CameraPresetId,
   ChatMessage,
-  EnvironmentPresetId,
   MemberSettings,
   ReactionType,
+  TimeOfDayId,
+  WeatherId,
 } from '../types';
 import { sanitizeUserText } from '../utils/nameValidation';
 import { getSupabaseClient } from './supabaseClient';
@@ -17,32 +18,25 @@ export async function fetchChatHistory(params: {
   sessionToken: string;
   before?: string;
   limit?: number;
-}): Promise<{ messages: ChatMessage[]; hasMore: boolean }> {
+}): Promise<{ messages: ChatMessage[]; hasMore: boolean; syncedAt?: string }> {
   const limit = params.limit ?? 40;
 
   if (params.mode === 'supabase') {
     const client = getSupabaseClient(params.sessionToken);
     if (!client) return { messages: [], hasMore: false };
 
-    let query = client
-      .from('messages')
-      .select('id, member_id, content, message_type, reply_to, created_at, deleted_at')
-      .order('created_at', { ascending: false })
-      .limit(limit + 1);
-
-    if (params.before) {
-      query = query.lt('created_at', params.before);
-    }
-
-    const { data, error } = await query;
-    if (error) {
+    const qs = new URLSearchParams({ limit: String(limit + 1) });
+    if (params.before) qs.set('before', params.before);
+    const { data, error } = await client.functions.invoke<{ messages: ChatMessage[]; syncedAt: string }>(
+      `campfire-api?${qs.toString()}`,
+      { method: 'GET' }
+    );
+    if (error || !data) {
       throw new Error('Không thể tải lịch sử trò chuyện.');
     }
 
-    const rows = (data ?? []) as ChatMessage[];
-    const hasMore = rows.length > limit;
-    const sliced = hasMore ? rows.slice(0, limit) : rows;
-    return { messages: sliced.reverse(), hasMore };
+    const hasMore = data.messages.length > limit;
+    return { messages: data.messages.slice(-limit), hasMore, syncedAt: data.syncedAt };
   }
 
   if (params.mode === 'local_demo') {
@@ -69,6 +63,26 @@ export async function fetchChatHistory(params: {
     messages: [...staticFallbackMessages].slice(-limit),
     hasMore: false,
   };
+}
+
+export async function fetchChatChanges(params: {
+  sessionToken: string;
+  after: string;
+  until?: string;
+  cursor?: string;
+}): Promise<{ messages: ChatMessage[]; syncedAt: string; nextCursor: string | null }> {
+  const client = getSupabaseClient(params.sessionToken);
+  if (!client) throw new Error('Chưa kết nối Supabase.');
+  const qs = new URLSearchParams({ resource: 'message-changes', after: params.after });
+  if (params.until) qs.set('until', params.until);
+  if (params.cursor) qs.set('cursor', params.cursor);
+  const { data, error } = await client.functions.invoke<{
+    messages: ChatMessage[];
+    syncedAt: string;
+    nextCursor: string | null;
+  }>(`campfire-api?${qs.toString()}`, { method: 'GET' });
+  if (error || !data) throw new Error('Không thể đồng bộ tin nhắn.');
+  return data;
 }
 
 export async function postChatMessage(params: {
@@ -200,14 +214,14 @@ export async function updateMemberStatusApi(params: {
 
   if (params.mode === 'supabase') {
     const client = getSupabaseClient(params.sessionToken);
-    if (client) {
-      await client.functions.invoke('campfire-api?resource=status', {
-        method: 'PATCH',
-        headers: { 'x-campfire-session': params.sessionToken },
-        body: { status: clean },
-      });
-    }
-    return clean;
+    if (!client) throw new Error('Chưa kết nối Supabase.');
+    const { data, error } = await client.functions.invoke('campfire-api?resource=status', {
+      method: 'PATCH',
+      headers: { 'x-campfire-session': params.sessionToken },
+      body: { status: clean },
+    });
+    if (error || typeof data?.member?.status !== 'string') throw new Error('Không đổi được trạng thái.');
+    return data.member.status;
   }
 
   if (params.mode === 'local_demo') {
@@ -234,24 +248,15 @@ export async function persistMemberSettingsApi(params: {
   patch: {
     ambientVolume?: number;
     musicVolume?: number;
-    preferredEnvironment?: EnvironmentPresetId;
+    preferredTime?: TimeOfDayId;
+    preferredWeather?: WeatherId;
     preferredCamera?: CameraPresetId;
   };
 }): Promise<MemberSettings | null> {
   try {
-    if (params.mode === 'supabase') {
-      const client = getSupabaseClient(params.sessionToken);
-      if (!client) return null;
-      const { data } = await client.functions.invoke('campfire-api?resource=settings', {
-        method: 'PATCH',
-        headers: { 'x-campfire-session': params.sessionToken },
-        body: params.patch,
-      });
-      return (data?.settings as MemberSettings) ?? null;
-    }
-
-    if (params.mode === 'local_demo') {
-      const res = await fetch('/api/local-campfire/settings', {
+    if (params.mode !== 'static_demo') {
+      const endpoint = params.mode === 'supabase' ? '/api/campfire-settings' : '/api/local-campfire/settings';
+      const res = await fetch(endpoint, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',

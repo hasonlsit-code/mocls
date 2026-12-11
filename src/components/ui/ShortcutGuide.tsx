@@ -1,0 +1,42 @@
+import { useEffect, useRef } from 'react';
+import { Compass, Keyboard, MapPin, X } from 'lucide-react';
+import { SHORTCUTS } from '../../config/shortcuts';
+
+export function ShortcutGuide({ onClose }: { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const node = dialog.current;
+    node?.showModal();
+    return () => node?.close();
+  }, []);
+
+  return (
+    <dialog ref={dialog} aria-labelledby="shortcut-guide-title" onCancel={(event) => { event.preventDefault(); onClose(); }}
+      className="m-auto w-[min(680px,calc(100vw-24px))] max-h-[calc(100dvh-24px)] overflow-auto rounded-3xl border border-campfire/40 bg-[#1a242d] p-0 text-ivory shadow-hearth backdrop:bg-[#0d1017cc]">
+      <header className="sticky top-0 flex items-center justify-between gap-3 border-b border-ivory/15 bg-[#20272d] px-5 py-4">
+        <h2 id="shortcut-guide-title" className="flex items-center gap-2.5 font-display text-2xl font-semibold"><Compass size={23} className="text-campfire" aria-hidden="true" /> Hướng dẫn bình nguyên</h2>
+        <button type="button" onClick={onClose} aria-label="Đóng hướng dẫn" className="hearth-pill grid size-10 shrink-0 place-items-center rounded-xl cursor-pointer"><X size={20} /></button>
+      </header>
+      <div className="grid gap-5 p-5">
+        <section>
+          <h3 className="mb-2 flex items-center gap-2 font-semibold"><Keyboard className="text-campfire" size={18} aria-hidden="true" /> Phím tắt</h3>
+          <dl className="grid gap-1.5 sm:grid-cols-2">
+            {SHORTCUTS.map(({ keys, label }) => (
+              <div key={label} className="flex items-center justify-between gap-2 rounded-lg border border-ivory/10 bg-[#141d26] px-2.5 py-2">
+                <dt className="text-xs leading-snug text-ivory/90">{label}</dt>
+                <dd className="flex shrink-0 gap-1">
+                  {keys.map((key) => <kbd key={key} className="rounded border border-campfire/30 bg-campfire/10 px-1.5 py-0.5 text-[10px] font-semibold text-campfire-glow">{key}</kbd>)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+        <section className="space-y-2 rounded-xl border border-ivory/10 bg-[#1d2b34] p-3.5">
+          <h3 className="flex items-center gap-2 font-semibold"><MapPin size={17} className="text-campfire" aria-hidden="true" /> Khám phá bản đồ</h3>
+          <p className="text-sm text-ivory/85">Bấm ghế có tên bạn để ngồi lại. Bảng tin nằm bên trái hiên nhà gỗ. Sân bắn súng nằm bên phải lối vào khi bạn nhìn về phía nhà.</p>
+          <p className="text-sm text-ivory/75">Ở góc rộng, cuộn chuột để thu phóng và giữ chuột phải rồi kéo để dời góc máy. Trên điện thoại, chạm hai ngón để đổi góc, chụm hoặc mở để thu phóng và chạm đúp để nhảy.</p>
+        </section>
+      </div>
+    </dialog>
+  );
+}

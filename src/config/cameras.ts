@@ -14,7 +14,7 @@ export interface CameraPresetOption {
 export const CAMERA_PRESET_OPTIONS: CameraPresetOption[] = [
   { id: 'panorama', label: 'Toàn cảnh bình nguyên' },
   { id: 'campfire', label: 'Bên đống lửa' },
-  { id: 'my_seat', label: 'Góc nhìn của tôi' },
+  { id: 'my_seat', label: 'Góc nhìn thứ nhất (POV)' },
 ];
 
 // Balanced default composition showing cabin, campfire, and all 7 permanent seats
@@ -40,16 +40,15 @@ export const CAMPFIRE_CLOSE_POSE: CameraPose = {
 
 export function getMySeatCameraPose(seatIndex: number): CameraPose {
   const seat = getSeatTransform(seatIndex);
-  const [sx, , sz] = seat.position;
-  // Position slightly behind and above the member's shoulder looking toward the campfire & friends
-  const distFactor = 1.95;
-  const sideOffset = 0.65;
-  const perpX = -Math.cos(seat.angle) * sideOffset;
-  const perpZ = Math.sin(seat.angle) * sideOffset;
-
+  const [x, y, z] = seat.position;
+  const eyeDepth = 0.225;
   return {
-    position: [sx * distFactor + perpX, 2.55, sz * distFactor + perpZ],
-    target: [0, 1.0, -0.35],
+    position: [
+      x + Math.sin(seat.rotationY) * eyeDepth,
+      y + 1.235,
+      z + Math.cos(seat.rotationY) * eyeDepth,
+    ],
+    target: [0, 0.86, 0],
   };
 }
 

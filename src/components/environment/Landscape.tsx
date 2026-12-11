@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { EnvironmentPresetConfig } from '../../config/environments';
 import type { GraphicsQuality } from '../../types';
+import { SHOOTING_RANGE, getTerrainHeight, pondRadius, POND } from '../../config/world';
 
 interface LandscapeProps {
   preset: EnvironmentPresetConfig;
@@ -16,14 +17,54 @@ function seededRandom(seed: number): number {
   return x - Math.floor(x);
 }
 
-function getTerrainHeight(x: number, z: number): number {
-  const dist = Math.hypot(x, z + 2.0);
-  if (dist < 6.8) return 0;
-  const blend = Math.min(1, (dist - 6.8) / 14);
-  const gentleWave =
-    Math.sin(x * 0.12) * Math.cos(z * 0.11) * 1.15 +
-    Math.sin(x * 0.05 + z * 0.06) * 0.85;
-  return Math.max(-0.15, gentleWave * blend * blend);
+
+function createClearingTexture() {
+  const size = 128;
+  const pixels = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const u = (x / (size - 1) - 0.5) * 2;
+      const v = (y / (size - 1) - 0.5) * 2;
+      const angle = Math.atan2(v, u);
+      const radius = Math.hypot(u, v);
+      const edge = 0.88 + Math.sin(angle * 7) * 0.035 + Math.cos(angle * 11) * 0.025;
+      const grain = seededRandom(y * size + x);
+      const stoneFleck = grain > 0.97 ? 31 : 0;
+      const shade = 207 + Math.sin(u * 8 + v * 11) * 12 + grain * 18 + stoneFleck;
+      const offset = (y * size + x) * 4;
+      pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = Math.min(255, shade);
+      pixels[offset + 3] = 255 * (1 - THREE.MathUtils.smoothstep(radius, edge - 0.19, edge));
+    }
+  }
+  const texture = new THREE.DataTexture(pixels, size, size);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function createPineTier(radius: number, height: number, lowQuality: boolean) {
+  if (lowQuality) return new THREE.ConeGeometry(radius, height, 7);
+  const profile = [
+    [0, -0.46], [0.86, -0.45], [1, -0.31], [0.72, -0.13],
+    [0.43, 0.14], [0.2, 0.32], [0, 0.53],
+  ].map(([width, y]) => new THREE.Vector2(radius * width, y * height));
+  const geometry = new THREE.LatheGeometry(profile, 9);
+  const positions = geometry.attributes.position;
+  for (let i = 0; i < positions.count; i += 1) {
+    const x = positions.getX(i);
+    const y = positions.getY(i);
+    const z = positions.getZ(i);
+    const angle = Math.atan2(z, x);
+    const branch = Math.sin(angle * 4 + 1.4);
+    const spread = 1 + branch * 0.13;
+    const hem = branch * height * 0.065 * Math.hypot(x, z) / radius;
+    positions.setXYZ(i, x * spread, y + hem, z * spread);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
@@ -37,26 +78,44 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
   const flowerHeadRef = useRef<THREE.InstancedMesh>(null);
 
   const dummy = useMemo(() => new THREE.Object3D(), []);
+  const clearingTexture = useMemo(createClearingTexture, []);
+  const lowQuality = quality === 'low';
+  const snowDepth = preset.snowDepth;
+  const autumn = preset.weather === 'autumn';
+  const pineTiers = useMemo(() => [
+    createPineTier(1.15, 1.85, lowQuality),
+    createPineTier(1, 1.65, lowQuality),
+    createPineTier(0.82, 1.45, lowQuality),
+  ], [lowQuality]);
+  useEffect(() => () => pineTiers.forEach((tier) => tier.dispose()), [pineTiers]);
 
   // Rolling meadow geometry
   const terrainGeometry = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(150, 150, 72, 72);
+    const geo = new THREE.PlaneGeometry(150, 150, 150, 150);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position as THREE.BufferAttribute;
+    const colors = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i += 1) {
       const vx = pos.getX(i);
       const vz = pos.getZ(i);
-      pos.setY(i, getTerrainHeight(vx, vz));
+      const patches = Math.sin(vx * 0.55 + vz * 0.14) * Math.cos(vz * 0.41 - vx * 0.15);
+      const shade = 0.95 + patches * 0.19 + (seededRandom(i) - 0.5) * 0.1;
+      const exposed = snowDepth
+        ? THREE.MathUtils.smoothstep(Math.hypot(vx, vz) + patches * 0.5, 3.5, 5.1)
+          * THREE.MathUtils.smoothstep(pondRadius(vx, vz), 0.95, 1.22)
+        : 0;
+      pos.setY(i, getTerrainHeight(vx, vz) + snowDepth * exposed * (0.76 + patches * 0.32));
+      colors[i * 3] = snowDepth ? shade * (0.20 + exposed * 0.76) : shade + patches * 0.1;
+      colors[i * 3 + 1] = snowDepth ? shade * (0.25 + exposed * 0.71) : shade;
+      colors[i * 3 + 2] = snowDepth ? shade * (0.18 + exposed * 0.80) : shade - patches * 0.07;
     }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
     return geo;
-  }, []);
+  }, [snowDepth]);
 
-  useEffect(() => {
-    return () => {
-      terrainGeometry.dispose();
-    };
-  }, [terrainGeometry]);
+  useEffect(() => () => terrainGeometry.dispose(), [terrainGeometry]);
+  useEffect(() => () => clearingTexture.dispose(), [clearingTexture]);
 
   // Winding dirt & stepping-stone path leading from meadow foreground to campfire & cabin porch
   const pathSegments = useMemo(() => {
@@ -102,6 +161,8 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
       if (z > 2 && Math.abs(x - 1.5) < 4.6 && z < 28) continue;
       // Keep cabin footprint clear
       if (Math.abs(x) < 6.0 && z > -12.5 && z < -2.5) continue;
+      if (pondRadius(x, z) < 1.55 || (x > 3 && x < 9 && z > -2 && z < 3)) continue;
+      if (Math.hypot(x - SHOOTING_RANGE.x, z - SHOOTING_RANGE.z) < 5.0) continue;
 
       const y = getTerrainHeight(x, z);
       const scale = 0.82 + seededRandom(seed + 200) * 0.78;
@@ -124,6 +185,8 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
       const x = Math.sin(a) * r;
       const z = Math.cos(a) * r - 1.5;
       if (Math.abs(x) < 4.5 && z > -10 && z < -3) continue;
+      if (pondRadius(x, z) < 1.2) continue;
+      if (Math.hypot(x - SHOOTING_RANGE.x, z - SHOOTING_RANGE.z) < 2.6) continue;
       const y = getTerrainHeight(x, z);
       const s = 0.18 + seededRandom(i * 23) * 0.34;
       list.push({
@@ -147,6 +210,7 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
       const x = Math.sin(a) * r;
       const z = Math.cos(a) * r - 1.0;
       if (Math.abs(x) < 3.6 && z > -9.6 && z < -3.2) continue;
+      if (pondRadius(x, z) < 1.08 || (x > 3 && x < 9 && Math.abs(z - (3.8 - 0.61 * x)) < 0.48)) continue;
       const y = getTerrainHeight(x, z);
       list.push({
         x,
@@ -171,6 +235,7 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
       const x = Math.sin(a) * r;
       const z = Math.cos(a) * r - 0.8;
       if (Math.abs(x) < 3.8 && z > -9.8 && z < -3.3) continue;
+      if (pondRadius(x, z) < 1.12 || (x > 3 && x < POND.x && Math.abs(z - (3.8 - 0.61 * x)) < 0.57)) continue;
       const y = getTerrainHeight(x, z);
       list.push({
         x,
@@ -227,6 +292,16 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
       trunkMeshRef.current.instanceMatrix.needsUpdate = true;
     }
 
+    const tint = new THREE.Color();
+    for (const canopy of [foliageLowRef.current, foliageMidRef.current, foliageTopRef.current]) {
+      if (!canopy) continue;
+      trees.forEach((tree, index) => {
+        const variation = Math.sin(tree.phase) * 0.15;
+        canopy.setColorAt(index, tint.setRGB(1 + variation * 0.45, 1 + variation, 1 - variation * 0.4));
+      });
+      if (canopy.instanceColor) canopy.instanceColor.needsUpdate = true;
+    }
+
     if (flowerHeadRef.current) {
       const c = new THREE.Color();
       wildflowers.forEach((f, i) => {
@@ -242,12 +317,13 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
   // Subtle wind animation for pine foliage, grass tufts, and wildflowers
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
-    const windStrength = reducedMotion ? 0 : 1;
+    const windStrength = reducedMotion ? 0 : preset.wind;
+    const gust = preset.weather === 'storm' ? 0.82 + 0.35 * Math.sin(t * 1.15) : 0;
 
     if (foliageLowRef.current && foliageMidRef.current && foliageTopRef.current) {
       for (let i = 0; i < trees.length; i += 1) {
         const tree = trees[i];
-        const sway = Math.sin(t * 0.9 + tree.phase) * 0.028 * windStrength;
+        const sway = (Math.sin(t * (0.65 + preset.wind * 0.25) + tree.phase) + gust) * 0.028 * windStrength;
 
         dummy.position.set(tree.x + sway * 0.4, tree.y + 1.65 * tree.scale, tree.z);
         dummy.scale.setScalar(tree.scale);
@@ -314,14 +390,14 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
   return (
     <group>
       {/* Rolling Grass Meadow */}
-      <mesh geometry={terrainGeometry} receiveShadow>
-        <meshStandardMaterial color={preset.groundColor} roughness={0.96} flatShading />
+      <mesh name={snowDepth ? 'Snow-covered meadow' : 'Meadow'} geometry={terrainGeometry} receiveShadow>
+        <meshStandardMaterial color={snowDepth ? '#deebf5' : preset.groundColor} roughness={0.96} vertexColors flatShading />
       </mesh>
 
       {/* Cozy Compacted Earth Circle Around Campfire & Seats */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.008, 0]} receiveShadow>
-        <circleGeometry args={[3.65, 36]} />
-        <meshStandardMaterial color="#3b352c" roughness={0.96} />
+        <planeGeometry args={[8.7, 8.7]} />
+        <meshStandardMaterial map={clearingTexture} color="#6a5340" roughness={0.96} transparent depthWrite={false} />
       </mesh>
 
       {/* Winding Stepping-Stone & Earth Path */}
@@ -358,8 +434,8 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
         castShadow={quality !== 'low'}
         receiveShadow
       >
-        <coneGeometry args={[1.15, 1.85, 7]} />
-        <meshStandardMaterial color="#21382d" roughness={0.9} flatShading />
+        <primitive object={pineTiers[0]} attach="geometry" />
+        <meshStandardMaterial color={snowDepth ? '#526f6a' : autumn ? '#4c4c2c' : '#21382d'} roughness={0.9} flatShading />
       </instancedMesh>
 
       <instancedMesh
@@ -367,13 +443,13 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
         args={[undefined, undefined, trees.length]}
         castShadow={quality === 'high'}
       >
-        <coneGeometry args={[1.0, 1.65, 7]} />
-        <meshStandardMaterial color="#294537" roughness={0.88} flatShading />
+        <primitive object={pineTiers[1]} attach="geometry" />
+        <meshStandardMaterial color={snowDepth ? '#6d8987' : autumn ? '#62613b' : '#294537'} roughness={0.88} flatShading />
       </instancedMesh>
 
       <instancedMesh ref={foliageTopRef} args={[undefined, undefined, trees.length]}>
-        <coneGeometry args={[0.82, 1.45, 7]} />
-        <meshStandardMaterial color="#325241" roughness={0.88} flatShading />
+        <primitive object={pineTiers[2]} attach="geometry" />
+        <meshStandardMaterial color={snowDepth ? '#aabebd' : autumn ? '#7e7447' : '#325241'} roughness={0.88} flatShading />
       </instancedMesh>
 
       {/* Instanced Mossy Rocks */}

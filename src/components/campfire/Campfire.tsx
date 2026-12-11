@@ -1,12 +1,43 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { GraphicsQuality } from '../../types';
+import { createSoftDiscTexture } from '../../utils/softDiscTexture';
 
 interface CampfireProps {
   quality: GraphicsQuality;
   reducedMotion: boolean;
   intensityBoost?: number;
+}
+
+function flameGeometry(radius: number, height: number, seed: number, palette: [string, string, string]) {
+  const profile = [
+    [0, 0], [0.58, 0.035], [0.94, 0.16], [1, 0.29],
+    [0.82, 0.47], [0.59, 0.64], [0.32, 0.81], [0.12, 0.93], [0, 1],
+  ].map(([width, y]) => new THREE.Vector2(width * radius, (y - 0.5) * height));
+  const geometry = new THREE.LatheGeometry(profile, 14);
+  const positions = geometry.attributes.position;
+  const colors = new Float32Array(positions.count * 3);
+  const base = new THREE.Color(palette[0]);
+  const center = new THREE.Color(palette[1]);
+  const tip = new THREE.Color(palette[2]);
+  const color = new THREE.Color();
+  for (let index = 0; index < positions.count; index += 1) {
+    const y = positions.getY(index);
+    const progress = THREE.MathUtils.clamp(y / height + 0.5, 0, 1);
+    const bend = radius * progress * progress;
+    positions.setXYZ(
+      index,
+      positions.getX(index) + Math.sin(progress * 5 + seed) * bend * 0.68,
+      y,
+      positions.getZ(index) + Math.cos(progress * 4 + seed) * bend * 0.4
+    );
+    if (progress < 0.42) color.lerpColors(base, center, progress / 0.42);
+    else color.lerpColors(center, tip, (progress - 0.42) / 0.58);
+    color.toArray(colors, index * 3);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return geometry;
 }
 
 export function Campfire({
@@ -22,6 +53,18 @@ export function Campfire({
   const mainLightRef = useRef<THREE.PointLight>(null);
   const bounceLightRef = useRef<THREE.PointLight>(null);
   const emberBedMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const flameShapes = useMemo(() => ({
+    outer: flameGeometry(0.39, 1.26, 0.8, ['#f34912', '#ff8429', '#e84510']),
+    mid: flameGeometry(0.295, 1.03, 2.6, ['#ff821e', '#ffc04a', '#ff7224']),
+    core: flameGeometry(0.18, 0.66, 4.4, ['#ffad36', '#fff3bc', '#ffbd53']),
+    left: flameGeometry(0.16, 0.71, 0.4, ['#ff6718', '#ffae38', '#f65515']),
+    right: flameGeometry(0.15, 0.63, 3.1, ['#ed5616', '#ff9c35', '#ed4b11']),
+  }), []);
+  const emberSprite = useMemo(() => createSoftDiscTexture(32, 2), []);
+  useEffect(() => () => {
+    Object.values(flameShapes).forEach((geometry) => geometry.dispose());
+    emberSprite.dispose();
+  }, [flameShapes, emberSprite]);
 
   const sparksRef = useRef<THREE.Points>(null);
   const smokeMeshRef = useRef<THREE.InstancedMesh>(null);
@@ -179,6 +222,7 @@ export function Campfire({
 
     // Animate subtle rising smoke wisps
     if (smokeMeshRef.current) {
+      const driftTime = reducedMotion ? 0 : t;
       for (let i = 0; i < smokeCount; i += 1) {
         const seed = smokeSeeds[i];
         const progress = reducedMotion
@@ -188,12 +232,12 @@ export function Campfire({
         const spread = 0.14 + progress * 0.55;
         const scale = (0.16 + progress * 0.42) * (1 - progress * 0.45);
         dummy.position.set(
-          Math.sin(t * 0.7 + i) * spread + seed.driftX * progress,
+          Math.sin(driftTime * 0.7 + i) * spread + seed.driftX * progress,
           y,
-          Math.cos(t * 0.6 + i) * spread + seed.driftZ * progress
+          Math.cos(driftTime * 0.6 + i) * spread + seed.driftZ * progress
         );
         dummy.scale.setScalar(Math.max(0.01, scale));
-        dummy.rotation.set(t * 0.2 + i, t * 0.3, 0);
+        dummy.rotation.set(driftTime * 0.2 + i, driftTime * 0.3, 0);
         dummy.updateMatrix();
         smokeMeshRef.current.setMatrixAt(i, dummy.matrix);
       }
@@ -290,30 +334,30 @@ export function Campfire({
       ))}
 
       {/* Multi-layered stylized animated flames */}
-      <group position={[0, 0.24, 0]}>
+      <group position={[0, 0.27, 0]}>
         <mesh ref={outerFlameRef} position={[0, 0.52, 0]}>
-          <coneGeometry args={[0.44, 1.22, 7]} />
-          <meshBasicMaterial color="#F26B21" transparent opacity={0.88} />
+          <primitive object={flameShapes.outer} attach="geometry" />
+          <meshBasicMaterial vertexColors transparent opacity={0.52} depthWrite={false} />
         </mesh>
 
         <mesh ref={midFlameRef} position={[0.03, 0.45, 0.02]}>
-          <coneGeometry args={[0.32, 0.96, 7]} />
-          <meshBasicMaterial color="#F6A34B" transparent opacity={0.92} />
+          <primitive object={flameShapes.mid} attach="geometry" />
+          <meshBasicMaterial vertexColors transparent opacity={0.67} depthWrite={false} />
         </mesh>
 
         <mesh ref={coreFlameRef} position={[0, 0.32, 0]}>
-          <coneGeometry args={[0.19, 0.62, 6]} />
-          <meshBasicMaterial color="#FFF0B8" />
+          <primitive object={flameShapes.core} attach="geometry" />
+          <meshBasicMaterial vertexColors />
         </mesh>
 
         <mesh ref={sideFlameARef} position={[0.2, 0.32, 0.1]} rotation={[0.1, 0.3, 0.22]}>
-          <coneGeometry args={[0.18, 0.64, 6]} />
-          <meshBasicMaterial color="#FF882E" transparent opacity={0.86} />
+          <primitive object={flameShapes.left} attach="geometry" />
+          <meshBasicMaterial vertexColors transparent opacity={0.84} depthWrite={false} />
         </mesh>
 
         <mesh ref={sideFlameBRef} position={[-0.19, 0.3, -0.09]} rotation={[-0.12, -0.4, -0.2]}>
-          <coneGeometry args={[0.17, 0.58, 6]} />
-          <meshBasicMaterial color="#FFA646" transparent opacity={0.85} />
+          <primitive object={flameShapes.right} attach="geometry" />
+          <meshBasicMaterial vertexColors transparent opacity={0.83} depthWrite={false} />
         </mesh>
       </group>
 
@@ -329,7 +373,8 @@ export function Campfire({
         </bufferGeometry>
         <pointsMaterial
           color="#FFD27D"
-          size={0.075}
+          size={0.115}
+          map={emberSprite}
           transparent
           opacity={0.9}
           blending={THREE.AdditiveBlending}

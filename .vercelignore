@@ -1,0 +1,7 @@
+.env*
+.git
+.local-campfire-store.json
+.vercel
+dist
+node_modules
+supabase

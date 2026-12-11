@@ -3,10 +3,11 @@
  * 1. Unicode NFC normalization
  * 2. Trim leading and trailing whitespace
  * 3. Collapse repeated internal whitespace into a single space
+ * 4. Compare in lowercase while preserving Vietnamese diacritics
  */
-export function normalizeVietnameseFullName(raw: string): string {
+export function normalizeVietnameseFullName(raw: unknown): string {
   if (typeof raw !== 'string') return '';
-  return raw.normalize('NFC').trim().replace(/\s+/g, ' ');
+  return raw.trim().replace(/\s+/g, ' ').toLowerCase().normalize('NFC');
 }
 
 /**

@@ -16,12 +16,35 @@ import {
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useCampfireStore } from '../../stores/useCampfireStore';
 import { useUIStore } from '../../stores/useUIStore';
+import { getTerrainHeight, stepJump, stepWalk, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
+import { requestWalkJump, toggleWalkView, touchWalkDirections, useWalkStore, walkFrame, type WalkDirection } from '../../stores/useWalkStore';
+import { bindCharacterCamera } from './characterCameraInput';
+
+const WALK_KEYS: Record<string, WalkDirection> = {
+  KeyW: 'forward', ArrowUp: 'forward', KeyS: 'back', ArrowDown: 'back',
+  KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
+};
+
+function walkInputBlocked() {
+  return useUIStore.getState().isSettingsOpen || Boolean(
+    document.activeElement?.closest('input, textarea, select, [contenteditable="true"]') ||
+    document.querySelector('dialog[open]')
+  );
+}
 
 export function CameraRig() {
-  const { camera } = useThree();
+  const { camera, gl } = useThree();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const tweenRef = useRef<gsap.core.Timeline | gsap.core.Tween | null>(null);
   const isTweeningRef = useRef(false);
+  const seatAngles = useRef({ yaw: 0, pitch: 0 });
+  const seatLookTarget = useRef(new THREE.Vector3());
+  const walkPose = useRef<WalkPose | null>(null);
+  const lastWalkPublish = useRef(0);
+  const walkKeys = useRef(new Set<string>());
+  const jumpVelocity = useRef(0);
+  const wideDistance = useRef(7.4);
+  const widePan = useRef(new THREE.Vector2());
 
   const phase = useAuthStore((s) => s.phase);
   const currentMember = useAuthStore((s) => s.currentMember);
@@ -33,6 +56,65 @@ export function CameraRig() {
   const cameraPreset = useUIStore((s) => s.cameraPreset);
   const cameraResetNonce = useUIStore((s) => s.cameraResetNonce);
   const reducedMotion = useUIStore((s) => s.reducedMotion);
+  const seatIndex = currentMember?.seat_index;
+  const isWalking = useWalkStore((s) => s.localPose !== null);
+  const isCharacterCamera = phase === 'ready' && (cameraPreset === 'my_seat' || isWalking) && seatIndex !== undefined;
+
+  const applySeatLook = () => {
+    const { yaw, pitch } = seatAngles.current;
+    const horizontal = Math.cos(pitch);
+    const target = seatLookTarget.current.set(
+      camera.position.x + Math.sin(yaw) * horizontal * 5,
+      camera.position.y + Math.sin(pitch) * 5,
+      camera.position.z + Math.cos(yaw) * horizontal * 5
+    );
+    camera.lookAt(target);
+    controlsRef.current?.target.copy(target);
+  };
+
+  const applyWalkLook = (pose: WalkPose) => {
+    const ground = getTerrainHeight(pose.x, pose.z) + (pose.height ?? 0);
+    const view = useWalkStore.getState().view;
+    if (view === 'first') {
+      camera.position.set(pose.x, ground + WALK_EYE_HEIGHT, pose.z);
+      applySeatLook();
+      return;
+    }
+
+    const { yaw, pitch } = seatAngles.current;
+    const wide = view === 'wide';
+    const aimX = pose.x + (wide ? widePan.current.x : 0);
+    const aimZ = pose.z + (wide ? widePan.current.y : 0);
+    const aimY = ground + 1.02;
+    const rise = THREE.MathUtils.clamp((wide ? 0.50 : 0.29) - pitch, -0.06, wide ? 1.32 : 1.04);
+    const backX = -Math.sin(yaw) * Math.cos(rise);
+    const backZ = -Math.cos(yaw) * Math.cos(rise);
+    const up = Math.sin(rise);
+    let distance = wide ? wideDistance.current : 3.4;
+    for (let sample = 0.40; sample < distance; sample += 0.25) {
+      const x = aimX + backX * sample;
+      const z = aimZ + backZ * sample;
+      const y = aimY + up * sample;
+      const insideCabin = Math.abs(x) < 3.53 && z < -3.36 && z > -9.77 && y < 4.7;
+      if (insideCabin || (y < 2.68 && withinBulletinBoard(x, z)) || y < getTerrainHeight(x, z) + 0.27) {
+        distance = Math.max(0.25, sample - 0.28);
+        break;
+      }
+    }
+    const cameraX = aimX + backX * distance;
+    const cameraZ = aimZ + backZ * distance;
+    camera.position.set(cameraX, Math.max(aimY + up * distance, getTerrainHeight(cameraX, cameraZ) + 0.27), cameraZ);
+    camera.lookAt(aimX + Math.sin(yaw) * 0.22, aimY, aimZ + Math.cos(yaw) * 0.22);
+  };
+
+  const lookFromSeatAt = ([x, y, z]: CameraPose['target']) => {
+    const dx = x - camera.position.x;
+    const dz = z - camera.position.z;
+    if (Math.hypot(dx, dz) < 0.001) return;
+    seatAngles.current.yaw = Math.atan2(dx, dz);
+    seatAngles.current.pitch = Math.atan2(y - camera.position.y, Math.hypot(dx, dz));
+    applySeatLook();
+  };
 
   const animateCameraTo = (pose: CameraPose, duration = 1.6) => {
     tweenRef.current?.kill();
@@ -194,28 +276,142 @@ export function CameraRig() {
     if (phase !== 'ready') return;
     useCampfireStore.getState().setFocusedMember(null);
 
+    if (isCharacterCamera && seatIndex !== undefined) {
+      tweenRef.current?.kill();
+      isTweeningRef.current = false;
+      if (isWalking) {
+        if (walkPose.current) return;
+        const pose = useWalkStore.getState().localPose;
+        if (pose) {
+          walkPose.current = pose;
+          jumpVelocity.current = 0;
+          wideDistance.current = 7.4;
+          widePan.current.set(0, 0);
+          seatAngles.current = { yaw: pose.yaw, pitch: -0.07 };
+          applyWalkLook(pose);
+          return;
+        }
+      }
+      walkPose.current = null;
+      const view = getMySeatCameraPose(seatIndex);
+      camera.position.set(...view.position);
+      lookFromSeatAt(view.target);
+      return;
+    }
+
     let nextPose: CameraPose = DEFAULT_CAMERA_POSE;
     if (cameraPreset === 'panorama') {
       nextPose = PANORAMA_CAMERA_POSE;
     } else if (cameraPreset === 'campfire') {
       nextPose = CAMPFIRE_CLOSE_POSE;
-    } else if (cameraPreset === 'my_seat' && currentMember) {
-      nextPose = getMySeatCameraPose(currentMember.seat_index);
     }
 
     animateCameraTo(nextPose, 1.45);
-  }, [phase === 'ready', cameraPreset, cameraResetNonce]);
+  }, [phase === 'ready', cameraPreset, cameraResetNonce, seatIndex, isWalking]);
 
   // Focus on a selected member's character
   useEffect(() => {
     if (phase !== 'ready' || !focusedMemberId) return;
     const member = seats.find((s) => s.id === focusedMemberId);
     if (!member) return;
+    const peerPose = useWalkStore.getState().peers[member.id]?.pose;
+    const peerEyeY = peerPose ? getTerrainHeight(peerPose.x, peerPose.z) + WALK_EYE_HEIGHT + (peerPose.height ?? 0) : 0;
+    if (isCharacterCamera) {
+      if (member.seat_index === seatIndex) return;
+      const position: CameraPose['position'] = peerPose
+        ? [peerPose.x, peerEyeY, peerPose.z]
+        : getMySeatCameraPose(member.seat_index).position;
+      lookFromSeatAt(position);
+      return;
+    }
+    if (peerPose) {
+      animateCameraTo({
+        position: [peerPose.x + 0.9, peerEyeY + 1.45, peerPose.z + 4.1],
+        target: [peerPose.x, peerEyeY - 0.32, peerPose.z],
+      }, 1.3);
+      return;
+    }
     animateCameraTo(getFocusMemberCameraPose(member.seat_index), 1.3);
-  }, [focusedMemberId, phase]);
+  }, [focusedMemberId, phase, isCharacterCamera]);
+
+  useEffect(() => {
+    if (!isCharacterCamera) return;
+    return bindCharacterCamera(gl.domElement, {
+      wide: () => Boolean(walkPose.current && useWalkStore.getState().view === 'wide'),
+      walking: () => Boolean(useWalkStore.getState().localPose && !walkInputBlocked()),
+      rotate(dx, dy, touch) {
+        const sensitivity = touch ? 0.009 : 0.006;
+        const angles = seatAngles.current;
+        angles.yaw = THREE.MathUtils.euclideanModulo(angles.yaw - dx * sensitivity + Math.PI, Math.PI * 2) - Math.PI;
+        angles.pitch = THREE.MathUtils.clamp(angles.pitch - dy * sensitivity, -1.2, 1.2);
+        if (walkPose.current) applyWalkLook(walkPose.current);
+        else applySeatLook();
+      },
+      pan(dx, dy) {
+        const { yaw } = seatAngles.current;
+        const scale = wideDistance.current * 0.0028;
+        const offset = widePan.current;
+        const pose = walkPose.current;
+        if (!pose) return;
+        const nextX = offset.x + (dx * Math.cos(yaw) + dy * Math.sin(yaw)) * scale;
+        const nextZ = offset.y + (-dx * Math.sin(yaw) + dy * Math.cos(yaw)) * scale;
+        const range = Math.max(1, Math.hypot(nextX, nextZ) / 4.2);
+        const x = pose.x + nextX / range;
+        const z = pose.z + nextZ / range;
+        if (!(Math.abs(x) < 3.53 && z < -3.36 && z > -9.77)) offset.set(nextX / range, nextZ / range);
+      },
+      zoom(factor) {
+        wideDistance.current = THREE.MathUtils.clamp(wideDistance.current * factor, 3.3, 12.8);
+      },
+      jump: requestWalkJump,
+      cycle: toggleWalkView,
+    });
+  }, [camera, gl, isCharacterCamera]);
+
+  useEffect(() => {
+    if (phase !== 'ready') return;
+    const keys = walkKeys.current;
+    const down = (event: KeyboardEvent) => {
+      if (!useWalkStore.getState().localPose || (!WALK_KEYS[event.code] && event.code !== 'Space' && event.code !== 'KeyV') ||
+        event.altKey || event.ctrlKey || event.metaKey || walkInputBlocked()) return;
+      if (event.code === 'Space' && event.target instanceof HTMLElement && event.target.matches('button:focus-visible, a:focus-visible')) return;
+      event.preventDefault();
+      if (event.code === 'Space' || event.code === 'KeyV') {
+        if (!event.repeat) {
+          if (event.code === 'Space') requestWalkJump();
+          else toggleWalkView();
+        }
+        return;
+      }
+      keys.add(event.code);
+    };
+    const up = (event: KeyboardEvent) => { keys.delete(event.code); };
+    const clear = () => {
+      keys.clear();
+      touchWalkDirections.clear();
+      walkFrame.jumpQueued = false;
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', clear);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', clear);
+      clear();
+      walkPose.current = null;
+    };
+  }, [phase]);
+
+  useEffect(() => {
+    if (isWalking) return;
+    walkKeys.current.clear();
+    touchWalkDirections.clear();
+    walkFrame.jumpQueued = false;
+  }, [isWalking]);
 
   // Pre-login slow cinematic drift toward the cabin + protective ground/cabin bounds
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, delta) => {
     const t = clock.getElapsedTime();
 
     if (phase === 'login' || phase === 'checking') {
@@ -234,16 +430,48 @@ export function CameraRig() {
       return;
     }
 
-    // Clamp pan bounds & prevent clipping underground or inside wooden cabin
-    if (controlsRef.current && !isTweeningRef.current) {
-      const target = controlsRef.current.target;
-      target.x = THREE.MathUtils.clamp(target.x, -4.5, 4.5);
-      target.y = THREE.MathUtils.clamp(target.y, 0.45, 3.2);
-      target.z = THREE.MathUtils.clamp(target.z, -3.2, 3.8);
-
-      if (camera.position.y < 0.85) {
-        camera.position.y = 0.85;
+    if (isWalking && walkPose.current && useWalkStore.getState().localPose) {
+      const directions = new Set(touchWalkDirections.values());
+      for (const code of walkKeys.current) directions.add(WALK_KEYS[code]);
+      const blocked = (directions.size > 0 || walkFrame.jumpQueued) && walkInputBlocked();
+      if (blocked) directions.clear();
+      const forward = Number(directions.has('forward')) - Number(directions.has('back'));
+      const right = Number(directions.has('right')) - Number(directions.has('left'));
+      const previous = walkPose.current;
+      const timeStep = Math.min(delta, 0.05);
+      const pose = stepWalk(previous, seatAngles.current.yaw, forward, right, timeStep * 3.2);
+      if (useWalkStore.getState().view === 'wide') {
+        pose.yaw = pose.moving ? Math.atan2(pose.x - previous.x, pose.z - previous.z) : previous.yaw;
       }
+      const jump = stepJump(previous.height ?? 0, jumpVelocity.current, timeStep, walkFrame.jumpQueued && !blocked);
+      jumpVelocity.current = jump.velocity;
+      pose.height = jump.height;
+      walkFrame.jumpQueued = false;
+      walkFrame.pose = pose;
+      walkPose.current = pose;
+      applyWalkLook(pose);
+
+      const published = useWalkStore.getState().localPose;
+      const now = performance.now();
+      if (published && now - lastWalkPublish.current >= 130 && (
+        pose.x !== published.x || pose.z !== published.z || pose.yaw !== published.yaw || pose.moving !== published.moving ||
+        pose.height !== (published.height ?? 0)
+      )) {
+        lastWalkPublish.current = now;
+        useWalkStore.setState({ localPose: pose });
+      }
+      return;
+    }
+
+    // Keep the orbit view inside the explorable map and above the terrain.
+    if (!isCharacterCamera && controlsRef.current && !isTweeningRef.current) {
+      const target = controlsRef.current.target;
+      target.x = THREE.MathUtils.clamp(target.x, -24, 24);
+      target.y = THREE.MathUtils.clamp(target.y, 0.45, 3.2);
+      target.z = THREE.MathUtils.clamp(target.z, -25, 23);
+
+      const minimumHeight = Math.max(0, getTerrainHeight(camera.position.x, camera.position.z)) + 0.85;
+      camera.position.y = Math.max(camera.position.y, minimumHeight);
       // Prevent camera entering cabin interior box (x in [-3.4, 3.4], z in [-9.4, -3.5], y < 4.8)
       if (
         Math.abs(camera.position.x) < 3.5 &&
@@ -254,9 +482,11 @@ export function CameraRig() {
         camera.position.z = -3.4;
       }
     }
-  });
+  }, -1);
 
-  const interactive = phase === 'ready';
+  const interactive = phase === 'ready' && !isCharacterCamera;
+
+  if (isCharacterCamera) return null;
 
   return (
     <OrbitControls

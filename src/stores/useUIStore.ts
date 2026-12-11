@@ -1,9 +1,12 @@
 import { create } from 'zustand';
+import { environmentPreferences } from '../config/environments';
 import type {
   CameraPresetId,
   EnvironmentPresetId,
   GraphicsQuality,
   MemberSettings,
+  TimeOfDayId,
+  WeatherId,
 } from '../types';
 
 const LOCAL_PREFS_KEY = 'bnbm_local_prefs_v1';
@@ -12,7 +15,8 @@ interface LocalPrefs {
   ambientVolume: number;
   musicVolume: number;
   isMuted: boolean;
-  environmentPreset: EnvironmentPresetId;
+  timeOfDay: TimeOfDayId;
+  weather: WeatherId;
   graphicsQuality: GraphicsQuality;
   reducedMotion: boolean;
 }
@@ -28,7 +32,8 @@ function loadLocalPrefs(): LocalPrefs {
     ambientVolume: 0.65,
     musicVolume: 0.35,
     isMuted: false,
-    environmentPreset: 'starry_night',
+    timeOfDay: 'night',
+    weather: 'clear',
     graphicsQuality: isMobile ? 'medium' : 'high',
     reducedMotion: Boolean(prefersReduced),
   };
@@ -36,7 +41,7 @@ function loadLocalPrefs(): LocalPrefs {
   try {
     const raw = localStorage.getItem(LOCAL_PREFS_KEY);
     if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Partial<LocalPrefs>;
+    const parsed = JSON.parse(raw) as Partial<LocalPrefs> & { environmentPreset?: EnvironmentPresetId };
     return {
       ambientVolume:
         typeof parsed.ambientVolume === 'number'
@@ -47,7 +52,7 @@ function loadLocalPrefs(): LocalPrefs {
           ? Math.max(0, Math.min(1, parsed.musicVolume))
           : defaults.musicVolume,
       isMuted: typeof parsed.isMuted === 'boolean' ? parsed.isMuted : defaults.isMuted,
-      environmentPreset: parsed.environmentPreset ?? defaults.environmentPreset,
+      ...environmentPreferences(parsed.environmentPreset, parsed.timeOfDay, parsed.weather),
       graphicsQuality: parsed.graphicsQuality ?? defaults.graphicsQuality,
       reducedMotion:
         typeof parsed.reducedMotion === 'boolean'
@@ -76,7 +81,8 @@ interface UIState extends LocalPrefs {
   isAudioPopoverOpen: boolean;
   toastMessage: string | null;
 
-  setEnvironmentPreset: (preset: EnvironmentPresetId) => void;
+  setTimeOfDay: (timeOfDay: TimeOfDayId) => void;
+  setWeather: (weather: WeatherId) => void;
   setCameraPreset: (preset: CameraPresetId) => void;
   triggerCameraReset: () => void;
   setGraphicsQuality: (quality: GraphicsQuality) => void;
@@ -101,7 +107,8 @@ export const useUIStore = create<UIState>((set, get) => {
       ambientVolume: s.ambientVolume,
       musicVolume: s.musicVolume,
       isMuted: s.isMuted,
-      environmentPreset: s.environmentPreset,
+      timeOfDay: s.timeOfDay,
+      weather: s.weather,
       graphicsQuality: s.graphicsQuality,
       reducedMotion: s.reducedMotion,
     });
@@ -117,8 +124,13 @@ export const useUIStore = create<UIState>((set, get) => {
     isAudioPopoverOpen: false,
     toastMessage: null,
 
-    setEnvironmentPreset(preset) {
-      set({ environmentPreset: preset });
+    setTimeOfDay(timeOfDay) {
+      set({ timeOfDay });
+      persist();
+    },
+
+    setWeather(weather) {
+      set({ weather });
       persist();
     },
 
@@ -186,7 +198,7 @@ export const useUIStore = create<UIState>((set, get) => {
       set({
         ambientVolume: Number(settings.ambient_volume ?? get().ambientVolume),
         musicVolume: Number(settings.music_volume ?? get().musicVolume),
-        environmentPreset: settings.preferred_environment ?? get().environmentPreset,
+        ...environmentPreferences(settings.preferred_environment, settings.preferred_time, settings.preferred_weather),
         cameraPreset: settings.preferred_camera ?? 'default',
       });
       persist();

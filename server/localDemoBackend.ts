@@ -3,18 +3,22 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'vite';
+import { normalizeVietnameseFullName } from '../src/utils/nameValidation';
+import { isWalkPose } from '../src/config/world';
+import { parseAvatarStyle } from '../src/config/avatarStyles';
+import type { AvatarConfig, MemberSettings } from '../src/types';
+import { actOnCardRoom, createLocalCardRoomStore } from './campfireCardRoom';
+import { GameError } from './campfireCardRules';
+import { DUPLICATE_SESSION_MESSAGE, SESSION_IDLE_MILLISECONDS } from '../src/config/sessionPolicy';
+import { shootingAction, ShootingError, type RoundEntry, type ScoreEntry } from './shootingRound';
+import { settingsPatch } from './memberSettings';
 
 interface ServerMemberRecord {
   id: string;
   full_name: string;
   seat_index: number;
   avatar_color: string;
-  avatar_config: {
-    hairStyle: string;
-    hairColor: string;
-    scarfColor: string;
-    accessory: string;
-  };
+  avatar_config: AvatarConfig;
   status: string;
   pin?: string;
   created_at: string;
@@ -38,20 +42,14 @@ interface ServerMessageRecord {
   deleted_at: string | null;
 }
 
-interface ServerMemberSettings {
-  member_id: string;
-  ambient_volume: number;
-  music_volume: number;
-  preferred_environment: 'sunset' | 'starry_night' | 'rainy_night' | 'early_mist';
-  preferred_camera: 'default' | 'panorama' | 'campfire' | 'my_seat';
-  updated_at: string;
-}
-
 interface PersistedLocalStore {
   memberStatuses: Record<string, string>;
+  shootingRecords: Record<string, ScoreEntry>;
+  archeryRecords?: Record<string, ScoreEntry>;
+  memberAvatars: Record<string, AvatarConfig>;
   sessions: ServerSessionRecord[];
   messages: ServerMessageRecord[];
-  settings: Record<string, ServerMemberSettings>;
+  settings: Record<string, MemberSettings>;
 }
 
 const CREATED_AT_SEED = '2026-12-01T12:00:00.000Z';
@@ -159,13 +157,6 @@ const AUTHORIZED_MEMBERS_SEED: ServerMemberRecord[] = [
 ];
 
 const VALID_REACTIONS = new Set(['wave', 'laugh', 'heart', 'salt', 'clown', 'sleepy', 'fire']);
-const VALID_ENVIRONMENTS = new Set(['sunset', 'starry_night', 'rainy_night', 'early_mist']);
-const VALID_CAMERAS = new Set(['default', 'panorama', 'campfire', 'my_seat']);
-
-function normalizeVietnameseName(raw: unknown): string {
-  if (typeof raw !== 'string') return '';
-  return raw.normalize('NFC').trim().replace(/\s+/g, ' ');
-}
 
 function sanitizeText(raw: unknown, maxLen: number): string {
   if (typeof raw !== 'string') return '';
@@ -213,6 +204,8 @@ function sendJson(res: ServerResponse, status: number, payload: unknown): void {
 
 export function campfireLocalBackendPlugin(): Plugin {
   const dbPath = path.resolve(process.cwd(), '.local-campfire-store.json');
+  const cardRoom = createLocalCardRoomStore();
+  const shootingRounds = new Map<string, RoundEntry>();
 
   const members: ServerMemberRecord[] = AUTHORIZED_MEMBERS_SEED.map((m) => ({
     ...m,
@@ -221,6 +214,8 @@ export function campfireLocalBackendPlugin(): Plugin {
 
   let store: PersistedLocalStore = {
     memberStatuses: {},
+    shootingRecords: {},
+    memberAvatars: {},
     sessions: [],
     messages: [],
     settings: {},
@@ -231,6 +226,9 @@ export function campfireLocalBackendPlugin(): Plugin {
       const parsed = JSON.parse(fs.readFileSync(dbPath, 'utf8')) as Partial<PersistedLocalStore>;
       store = {
         memberStatuses: parsed.memberStatuses ?? {},
+        shootingRecords: parsed.shootingRecords ?? {},
+        archeryRecords: parsed.archeryRecords,
+        memberAvatars: parsed.memberAvatars ?? {},
         sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
         messages: Array.isArray(parsed.messages) ? parsed.messages : [],
         settings: parsed.settings ?? {},
@@ -238,6 +236,9 @@ export function campfireLocalBackendPlugin(): Plugin {
       for (const m of members) {
         if (store.memberStatuses[m.id]) {
           m.status = store.memberStatuses[m.id];
+        }
+        if (parseAvatarStyle(store.memberAvatars[m.id]?.style)) {
+          m.avatar_config = { ...m.avatar_config, ...store.memberAvatars[m.id] };
         }
       }
     } catch {
@@ -260,7 +261,7 @@ export function campfireLocalBackendPlugin(): Plugin {
     }, 120);
   };
 
-  const getDefaultSettings = (memberId: string): ServerMemberSettings => ({
+  const getDefaultSettings = (memberId: string): MemberSettings => ({
     member_id: memberId,
     ambient_volume: 0.65,
     music_volume: 0.35,
@@ -424,10 +425,15 @@ export function campfireLocalBackendPlugin(): Plugin {
           return;
         }
 
-        if (action === 'verify') {
+        if (action === 'verify' || action === 'heartbeat') {
           const member = resolveSessionMember(headerToken);
           if (!member) {
             sendJson(res, 401, { authenticated: false });
+            return;
+          }
+          persistStore();
+          if (action === 'heartbeat') {
+            sendJson(res, 200, { ok: true });
             return;
           }
           const settings = store.settings[member.id] ?? getDefaultSettings(member.id);
@@ -451,7 +457,7 @@ export function campfireLocalBackendPlugin(): Plugin {
           return;
         }
 
-        const normalized = normalizeVietnameseName(body.fullName);
+        const normalized = normalizeVietnameseFullName(body.fullName);
         if (!normalized) {
           sendJson(res, 403, {
             error: 'Hình như bạn đi lạc rồi. Bình nguyên này chỉ dành cho người nhà.',
@@ -460,11 +466,19 @@ export function campfireLocalBackendPlugin(): Plugin {
         }
 
         // Exact NFC diacritic-sensitive match against the 7 authorized names
-        const matched = members.find((m) => m.full_name === normalized);
+        const matched = members.find((member) => normalizeVietnameseFullName(member.full_name) === normalized);
         if (!matched) {
           sendJson(res, 403, {
             error: 'Hình như bạn đi lạc rồi. Bình nguyên này chỉ dành cho người nhà.',
           });
+          return;
+        }
+
+        const now = Date.now();
+        const alreadyActive = store.sessions.some((session) => session.member_id === matched.id &&
+          Date.parse(session.expires_at) > now && Date.parse(session.last_seen_at) >= now - SESSION_IDLE_MILLISECONDS);
+        if (alreadyActive) {
+          sendJson(res, 409, { error: DUPLICATE_SESSION_MESSAGE });
           return;
         }
 
@@ -474,7 +488,7 @@ export function campfireLocalBackendPlugin(): Plugin {
         const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
 
         store.sessions = store.sessions.filter(
-          (s) => new Date(s.expires_at).getTime() > Date.now()
+          (s) => s.member_id !== matched.id && Date.parse(s.expires_at) > now
         );
         store.sessions.push({
           id: crypto.randomUUID(),
@@ -603,6 +617,43 @@ export function campfireLocalBackendPlugin(): Plugin {
 
       const body = await readJsonBody(req);
 
+      if (req.method === 'POST' && pathname === '/api/local-campfire/shooting') {
+        const id = authMember.id;
+        try {
+          const result = await shootingAction({
+            async standings() {
+              return members.map((member) => ({ id: member.id, name: member.full_name, ...(store.shootingRecords[member.id] ?? { score: 0, bestAt: null }) }));
+            },
+            async start(challengeId, seed, startsAt) {
+              shootingRounds.set(id, { id: challengeId, seed, startsAt, last: shootingRounds.get(id)?.last, ...(store.shootingRecords[id] ?? { score: 0, bestAt: null }) });
+            },
+            async personal() { return shootingRounds.get(id) ?? null; },
+            async finish(challengeId, score, result) {
+              if (shootingRounds.get(id)?.id !== challengeId) return false;
+              shootingRounds.set(id, { id: null, seed: null, startsAt: null, last: result, ...score });
+              store.shootingRecords[id] = score;
+              persistStore();
+              return true;
+            },
+          }, body);
+          sendJson(res, 200, result);
+        } catch (error) {
+          if (!(error instanceof ShootingError)) throw error;
+          sendJson(res, error.status, { error: error.message });
+        }
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/local-campfire/cards') {
+        try {
+          sendJson(res, 200, await actOnCardRoom(cardRoom, authMember.id, body));
+        } catch (error) {
+          if (!(error instanceof GameError)) throw error;
+          sendJson(res, error.status, { error: error.message });
+        }
+        return;
+      }
+
       // POST MESSAGE (sender identity strictly derived from authMember.id)
       if (req.method === 'POST' && pathname === '/api/local-campfire/messages') {
         if (!checkRate(`msg:${authMember.id}`, 15, 10_000)) {
@@ -679,6 +730,16 @@ export function campfireLocalBackendPlugin(): Plugin {
         return;
       }
 
+      if (req.method === 'POST' && pathname === '/api/local-campfire/walk') {
+        if (body.pose !== null && !isWalkPose(body.pose)) {
+          sendJson(res, 400, { error: 'Vị trí không hợp lệ.' });
+          return;
+        }
+        broadcastEvent('walk_pose', { memberId: authMember.id, pose: body.pose });
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
       // REACTIONS (with rate limit)
       if (req.method === 'POST' && pathname === '/api/local-campfire/reactions') {
         if (!checkRate(`react:${authMember.id}`, 6, 7_000)) {
@@ -720,26 +781,31 @@ export function campfireLocalBackendPlugin(): Plugin {
       }
 
       // MEMBER SETTINGS
+      if (req.method === 'GET' && pathname === '/api/local-campfire/avatar') {
+        sendJson(res, 200, { members: members.map(({ id, avatar_config }) => ({ id, avatar_config })) });
+        return;
+      }
+
+      if (req.method === 'PATCH' && pathname === '/api/local-campfire/avatar') {
+        const style = parseAvatarStyle(body.style);
+        if (!style) {
+          sendJson(res, 400, { error: 'Phong cách nhân vật không hợp lệ.' });
+          return;
+        }
+        authMember.avatar_config = {
+          ...authMember.avatar_config,
+          style,
+          styleUpdatedAt: new Date().toISOString(),
+        };
+        store.memberAvatars[authMember.id] = authMember.avatar_config;
+        persistStore();
+        broadcastEvent('avatar_changed', { memberId: authMember.id });
+        sendJson(res, 200, { member: { id: authMember.id, avatar_config: authMember.avatar_config } });
+        return;
+      }
+
       if (req.method === 'PATCH' && pathname === '/api/local-campfire/settings') {
-        const current = store.settings[authMember.id] ?? getDefaultSettings(authMember.id);
-        if (typeof body.ambientVolume === 'number') {
-          current.ambient_volume = Math.max(0, Math.min(1, body.ambientVolume));
-        }
-        if (typeof body.musicVolume === 'number') {
-          current.music_volume = Math.max(0, Math.min(1, body.musicVolume));
-        }
-        if (
-          typeof body.preferredEnvironment === 'string' &&
-          VALID_ENVIRONMENTS.has(body.preferredEnvironment)
-        ) {
-          current.preferred_environment =
-            body.preferredEnvironment as ServerMemberSettings['preferred_environment'];
-        }
-        if (typeof body.preferredCamera === 'string' && VALID_CAMERAS.has(body.preferredCamera)) {
-          current.preferred_camera =
-            body.preferredCamera as ServerMemberSettings['preferred_camera'];
-        }
-        current.updated_at = new Date().toISOString();
+        const current = { ...(store.settings[authMember.id] ?? getDefaultSettings(authMember.id)), ...settingsPatch(body) };
         store.settings[authMember.id] = current;
         persistStore();
         sendJson(res, 200, { settings: current });

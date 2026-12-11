@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react';
-import { Flame, KeyRound, Loader2, Sparkles, FastForward } from 'lucide-react';
+import { Flame, Loader2, Sparkles, FastForward } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { APP_BRAND, UI_STRINGS } from '../../config/constants';
 import { isSupabaseConfigured } from '../../services/supabaseClient';
@@ -10,19 +10,14 @@ export function LoginOverlay() {
   const login = useAuthStore((s) => s.login);
   const skipEntrance = useAuthStore((s) => s.skipEntrance);
   const loginError = useAuthStore((s) => s.loginError);
-  const requiresPin = useAuthStore((s) => s.requiresPin);
   const isSubmitting = useAuthStore((s) => s.isSubmitting);
 
   const [fullName, setFullName] = useState('');
-  const [pin, setPin] = useState('');
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
-    await login({
-      fullName,
-      pin: pin.trim() || undefined,
-    });
+    await login(fullName);
   };
 
   if (phase === 'ready') {
@@ -113,23 +108,6 @@ export function LoginOverlay() {
                       className="w-full rounded-2xl bg-midnight-deep/75 border border-ivory/20 px-4 py-3 text-sm text-ivory placeholder:text-ivory/35 text-center focus:outline-none focus:border-campfire/70 focus:ring-2 focus:ring-campfire/20 transition-all"
                     />
                   </div>
-
-                  {/* Optional Production Security PIN / Invitation Token */}
-                  {requiresPin && (
-                    <div className="relative">
-                      <KeyRound className="w-4 h-4 text-ivory/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="password"
-                        value={pin}
-                        onChange={(e) => setPin(e.target.value)}
-                        placeholder="Mã PIN hoặc mã mời riêng"
-                        autoComplete="off"
-                        maxLength={64}
-                        disabled={isSubmitting}
-                        className="w-full rounded-2xl bg-midnight-deep/75 border border-ivory/20 pl-10 pr-4 py-2.5 text-sm text-ivory placeholder:text-ivory/35 focus:outline-none focus:border-campfire/70 transition-all"
-                      />
-                    </div>
-                  )}
 
                   {/* Validation Error Message */}
                   <AnimatePresence mode="wait">

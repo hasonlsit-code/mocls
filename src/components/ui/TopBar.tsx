@@ -1,12 +1,17 @@
 import { useState } from 'react';
 import {
   EyeOff,
+  CircleHelp,
   Flame,
+  Spade,
   LogOut,
   Maximize2,
   Minimize2,
   Music,
+  Newspaper,
   Settings,
+  Shirt,
+  Target,
   Users,
   Volume2,
   VolumeX,
@@ -18,8 +23,12 @@ import { useAuthStore } from '../../stores/useAuthStore';
 import { useCampfireStore } from '../../stores/useCampfireStore';
 import { useUIStore } from '../../stores/useUIStore';
 import { getInitials } from '../../utils/formatTime';
+import { selectCampfireMember } from '../../stores/useWalkStore';
 
-export function TopBar() {
+export function TopBar({ onOpenCards, onOpenWardrobe, onOpenGuide, onOpenShooting, onOpenBulletin }: {
+  onOpenCards: () => void; onOpenWardrobe: () => void; onOpenGuide: () => void;
+  onOpenShooting?: () => void; onOpenBulletin?: () => void;
+}) {
   const mode = useAuthStore((s) => s.mode);
   const currentMember = useAuthStore((s) => s.currentMember);
   const seats = useAuthStore((s) => s.seats);
@@ -27,7 +36,6 @@ export function TopBar() {
 
   const onlinePresence = useCampfireStore((s) => s.onlinePresence);
   const focusedMemberId = useCampfireStore((s) => s.focusedMemberId);
-  const setFocusedMember = useCampfireStore((s) => s.setFocusedMember);
 
   const ambientVolume = useUIStore((s) => s.ambientVolume);
   const musicVolume = useUIStore((s) => s.musicVolume);
@@ -81,6 +89,10 @@ export function TopBar() {
           </div>
         </div>
 
+        {onOpenBulletin && <button type="button" onClick={onOpenBulletin} className="hearth-pill self-start mt-1 rounded-full px-2.5 py-1.5 flex items-center gap-1.5 text-xs font-semibold text-ivory cursor-pointer">
+          <Newspaper className="w-3.5 h-3.5 text-campfire" aria-hidden="true" /> Bản tin
+        </button>}
+
         {mode !== 'supabase' && (
           <span className="self-start mt-0.5 px-2.5 py-0.5 rounded-full bg-midnight/70 border border-campfire/30 text-[10px] text-campfire-glow backdrop-blur-sm">
             Chế độ Demo Cục bộ
@@ -90,6 +102,17 @@ export function TopBar() {
 
       {/* Top-Right: Online Count, Sound, Chill Mode, Settings, User Avatar */}
       <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto flex-wrap justify-end">
+        <button
+          type="button"
+          onClick={onOpenCards}
+          className="hearth-pill rounded-full px-2.5 py-1.5 flex items-center gap-1.5 text-xs font-semibold text-campfire-glow cursor-pointer [@media(pointer:fine)]:hidden"
+        >
+          <Spade className="w-3.5 h-3.5" aria-hidden="true" />
+          Chơi bài
+        </button>
+        <button type="button" onClick={onOpenGuide} title="Hướng dẫn (H)" aria-label="Hướng dẫn" className="hearth-pill grid h-8 w-8 place-items-center rounded-full text-campfire-glow cursor-pointer">
+          <CircleHelp className="w-4 h-4" aria-hidden="true" />
+        </button>
         {/* Online Member Counter + Expandable 7-Member Seat Roster */}
         <div className="relative">
           <button
@@ -127,7 +150,7 @@ export function TopBar() {
                       key={seat.id}
                       type="button"
                       onClick={() => {
-                        setFocusedMember(focused ? null : seat.id);
+                        selectCampfireMember(seat.id);
                         setShowRoster(false);
                       }}
                       className={`w-full px-2.5 py-1.5 rounded-xl text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
@@ -300,6 +323,8 @@ export function TopBar() {
                 setShowRoster(false);
                 setAudioPopoverOpen(false);
               }}
+              aria-label={`Mở menu của ${currentMember.full_name}`}
+              aria-expanded={showUserMenu}
               className="hearth-pill rounded-full pl-1.5 pr-3 py-1 flex items-center gap-2 cursor-pointer"
             >
               <span
@@ -329,6 +354,27 @@ export function TopBar() {
                       Ghế cố định số {currentMember.seat_index} · {currentMember.status}
                     </div>
                   </div>
+
+                  <button type="button" onClick={() => { setShowUserMenu(false); onOpenCards(); }} className="w-full px-2.5 py-2 rounded-xl text-left text-xs text-ivory hover:bg-ivory/10 flex items-center gap-2 cursor-pointer [@media(pointer:coarse)]:hidden">
+                    <Spade className="w-4 h-4 text-campfire" /> Chơi bài <kbd className="ml-auto text-ivory/45">G</kbd>
+                  </button>
+
+                  {onOpenShooting && <button type="button" onClick={() => { setShowUserMenu(false); onOpenShooting(); }} className="w-full px-2.5 py-2 rounded-xl text-left text-xs text-ivory hover:bg-ivory/10 flex items-center gap-2 cursor-pointer">
+                    <Target className="w-4 h-4 text-campfire" /> Sân bắn súng
+                  </button>}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowUserMenu(false);
+                      onOpenWardrobe();
+                    }}
+                    className="w-full px-2.5 py-2 rounded-xl text-left text-xs text-ivory hover:bg-ivory/10 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Shirt className="w-4 h-4 text-campfire" />
+                    <span>Tủ đồ</span>
+                    <kbd className="ml-auto text-ivory/45 [@media(pointer:coarse)]:hidden">T</kbd>
+                  </button>
 
                   <button
                     type="button"

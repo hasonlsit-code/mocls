@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Html } from '@react-three/drei';
+import { Armchair } from 'lucide-react';
 import * as THREE from 'three';
 import { getSeatTransform, UI_STRINGS } from '../../config/constants';
+import { getMemberActivity, getMemberActivityIcon } from '../../config/statuses';
 import type {
   ActiveReaction,
   ActiveSpeechBubble,
@@ -10,11 +12,14 @@ import type {
   SeatTransform,
 } from '../../types';
 import { StylizedChibiCharacter } from './StylizedChibiCharacter';
+import { AwayCup } from './ActivityProps';
 
 interface MemberSeatProps {
   seatTransform: SeatTransform;
   member: Member | null;
   isCurrentUser: boolean;
+  hideAvatarInView: boolean;
+  canSit: boolean;
   isOnline: boolean;
   isFocused: boolean;
   showLabels: boolean;
@@ -59,6 +64,8 @@ export function MemberSeat({
   seatTransform,
   member,
   isCurrentUser,
+  hideAvatarInView,
+  canSit,
   isOnline,
   isFocused,
   showLabels,
@@ -101,6 +108,8 @@ export function MemberSeat({
 
   const latestReaction =
     memberReactions.length > 0 ? memberReactions[memberReactions.length - 1] : null;
+  const activity = getMemberActivity(member?.status);
+  const isAway = activity === 'away' && isOnline;
 
   return (
     <group
@@ -118,6 +127,7 @@ export function MemberSeat({
         document.body.style.cursor = 'auto';
       }}
       onClick={(e) => {
+        if (e.delta > 4) return;
         e.stopPropagation();
         if (member) {
           onSelectMember(member);
@@ -130,7 +140,9 @@ export function MemberSeat({
         <mesh position={[0, 0.44, 0]} castShadow={quality !== 'low'} receiveShadow>
           <boxGeometry args={[1.06, 0.13, 0.52]} />
           <meshStandardMaterial
-            color={hovered ? '#9c724f' : '#886142'}
+            color={canSit ? '#b78146' : hovered ? '#9c724f' : '#886142'}
+            emissive={canSit ? '#e0a25d' : '#000000'}
+            emissiveIntensity={canSit ? (hovered ? 0.38 : 0.18) : 0}
             roughness={0.86}
             flatShading
           />
@@ -178,8 +190,17 @@ export function MemberSeat({
         </group>
       </group>
 
+      {member && canSit && (
+        <Html position={[0, 0.83, 0]} center distanceFactor={7} zIndexRange={[18, 0]} occlude style={{ pointerEvents: 'none' }}>
+          <button type="button" onClick={() => onSelectMember(member)} aria-label="Ngồi xuống ghế của bạn" className="hearth-pill pointer-events-auto cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11px] text-ivory flex items-center gap-1.5">
+            <Armchair size={13} className="text-campfire" aria-hidden="true" /> Ghế của bạn
+          </button>
+        </Html>
+      )}
+
       {/* Online 3D Chibi Character Sitting in Permanent Assigned Seat */}
-      {member && isOnline && (
+      {isAway && !hideAvatarInView && <AwayCup />}
+      {member && isOnline && !isAway && !hideAvatarInView && (
         <StylizedChibiCharacter
           member={member}
           seatAngle={seatTransform.angle}
@@ -193,9 +214,9 @@ export function MemberSeat({
       )}
 
       {/* Floating 3D Speech Bubble, Emoji Reactions, Name & Hover Tooltip */}
-      {member && showLabels && (
+      {member && showLabels && !hideAvatarInView && (
         <Html
-          position={[0, isOnline ? 1.72 : 0.86, 0]}
+          position={[0, isOnline && !isAway ? 1.72 : 0.89, 0]}
           center
           distanceFactor={8.5}
           zIndexRange={[20, 0]}
@@ -231,8 +252,11 @@ export function MemberSeat({
 
             {/* Online Character Name & Status Badge */}
             {isOnline && (
-              <div
-                className={`px-2.5 py-1 rounded-full backdrop-blur-md border transition-all flex flex-col items-center ${
+              <button
+                type="button"
+                title={isCurrentUser ? 'Góc nhìn thứ nhất' : undefined}
+                onClick={() => onSelectMember(member)}
+                className={`pointer-events-auto cursor-pointer px-2.5 py-1 rounded-full backdrop-blur-md border transition-all flex flex-col items-center ${
                   isCurrentUser || isFocused
                     ? 'bg-midnight/85 border-campfire/55 shadow-ember'
                     : 'bg-midnight/70 border-ivory/15'
@@ -253,12 +277,13 @@ export function MemberSeat({
                   )}
                 </div>
 
-                {(hovered || isFocused) && (
+                {(activity !== 'chill' || hovered || isFocused) && (
                   <div className="mt-0.5 text-[10px] text-campfire-glow whitespace-nowrap">
-                    {UI_STRINGS.seatOnlineTooltip} · {member.status || 'Đang chill'}
+                    <span aria-hidden="true">{getMemberActivityIcon(member.status)} </span>
+                    {member.status || 'Đang chill'}
                   </div>
                 )}
-              </div>
+              </button>
             )}
 
             {/* Empty Seat Nameplate & Hover Waiting Tooltip */}

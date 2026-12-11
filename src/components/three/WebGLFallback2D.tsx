@@ -1,7 +1,10 @@
 import { Flame, Home } from 'lucide-react';
 import { APP_BRAND, UI_STRINGS } from '../../config/constants';
+import { composeEnvironment } from '../../config/environments';
+import { getMemberActivityIcon } from '../../config/statuses';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useCampfireStore } from '../../stores/useCampfireStore';
+import { useUIStore } from '../../stores/useUIStore';
 
 /**
  * Lightweight 2D illustrated fallback rendered automatically if the visitor's
@@ -12,6 +15,9 @@ export function WebGLFallback2D() {
   const phase = useAuthStore((s) => s.phase);
   const seats = useAuthStore((s) => s.seats);
   const currentMember = useAuthStore((s) => s.currentMember);
+  const time = useUIStore((s) => s.timeOfDay);
+  const weather = useUIStore((s) => s.weather);
+  const environment = composeEnvironment(time, weather);
 
   const onlinePresence = useCampfireStore((s) => s.onlinePresence);
   const speechBubbles = useCampfireStore((s) => s.speechBubbles);
@@ -23,11 +29,15 @@ export function WebGLFallback2D() {
   const seatAngles = [225, 270, 315, 0, 45, 90, 135];
 
   return (
-    <div className="fixed inset-0 bg-gradient-to-b from-[#0c1620] via-midnight to-[#1c2e26] flex items-center justify-center overflow-hidden">
+    <div
+      className="fixed inset-0 flex items-center justify-center overflow-hidden"
+      style={{ background: `linear-gradient(${environment.skyTopColor}, ${environment.skyHorizonColor} 48%, ${environment.snowDepth ? '#a7bfcc' : environment.groundColor} 75%)` }}
+    >
       {/* Subtle starry backdrop */}
       <div
-        className="absolute inset-0 opacity-35 pointer-events-none"
+        className="absolute inset-0 pointer-events-none"
         style={{
+          opacity: environment.starsOpacity * 0.5,
           backgroundImage:
             'radial-gradient(1.5px 1.5px at 18% 22%, #EDE2CB, transparent), radial-gradient(1px 1px at 62% 16%, #EDE2CB, transparent), radial-gradient(1.5px 1.5px at 82% 34%, #F6A34B, transparent), radial-gradient(1px 1px at 35% 44%, #EDE2CB, transparent)',
           backgroundSize: '260px 260px',
@@ -114,6 +124,7 @@ export function WebGLFallback2D() {
                     </span>
                   </div>
                   <div className="text-[10px] text-ivory/60 mt-0.5">
+                    {isOnline && <span aria-hidden="true">{getMemberActivityIcon(member?.status)} </span>}
                     {isOnline
                       ? member?.status || UI_STRINGS.seatOnlineTooltip
                       : UI_STRINGS.seatOfflineTooltip}

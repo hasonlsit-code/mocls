@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { APP_BRAND } from '../../config/constants';
@@ -7,6 +7,94 @@ import type { GraphicsQuality } from '../../types';
 interface WoodenCabinProps {
   quality: GraphicsQuality;
   reducedMotion: boolean;
+  snowDepth?: number;
+}
+
+interface CabinBoard {
+  position: [number, number, number];
+  size: [number, number, number];
+  color: string;
+}
+
+const timber = ['#79563e', '#825e43', '#725039', '#8a6247', '#76553c'];
+const siding: CabinBoard[] = Array.from({ length: 15 }, (_, row) => {
+  const y = 0.46 + row * 0.195;
+  return [
+    { position: [0, y, 1.48], size: [5.53, 0.183, 0.045], color: timber[row % timber.length] },
+    ...[-1, 1].map((side): CabinBoard => ({
+      position: [side * 2.8, y, -0.35],
+      size: [0.046, 0.183, 3.62],
+      color: timber[(row + 2) % timber.length],
+    })),
+  ] satisfies CabinBoard[];
+}).flat();
+
+const roofSeams: CabinBoard[] = Array.from({ length: 14 }, (_, row) => ({
+  position: [0, 0.131, -2.71 + row * 0.415],
+  size: [3.83, 0.055, 0.045],
+  color: row % 3 === 0 ? '#494340' : '#2e2928',
+}));
+
+const deckBoards: CabinBoard[] = Array.from({ length: 24 }, (_, row) => ({
+  position: [-2.875 + row * 0.25, 0.418, 2.16],
+  size: [0.232, 0.024, 1.73],
+  color: timber[row % timber.length],
+}));
+
+function CabinBoards({ boards }: { boards: CabinBoard[] }) {
+  const mesh = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const batch = mesh.current;
+    if (!batch) return;
+    const transform = new THREE.Object3D();
+    const color = new THREE.Color();
+    boards.forEach((board, index) => {
+      transform.position.set(...board.position);
+      transform.scale.set(...board.size);
+      transform.updateMatrix();
+      batch.setMatrixAt(index, transform.matrix);
+      batch.setColorAt(index, color.set(board.color));
+    });
+    batch.instanceMatrix.needsUpdate = true;
+    if (batch.instanceColor) batch.instanceColor.needsUpdate = true;
+    batch.computeBoundingSphere();
+  }, [boards]);
+
+  return (
+    <instancedMesh ref={mesh} args={[undefined, undefined, boards.length]} receiveShadow>
+      <boxGeometry args={[1, 1, 1]} />
+      <meshStandardMaterial roughness={0.9} />
+    </instancedMesh>
+  );
+}
+
+const porchLightCable = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(-2.73, 2.8, 2.995),
+  new THREE.Vector3(-1.4, 2.55, 3.04),
+  new THREE.Vector3(0, 2.47, 3.065),
+  new THREE.Vector3(1.4, 2.55, 3.04),
+  new THREE.Vector3(2.73, 2.8, 2.995),
+]);
+
+function PorchStringLights({ quality }: { quality: GraphicsQuality }) {
+  const count = quality === 'low' ? 9 : 15;
+  return (
+    <group>
+      <mesh>
+        <tubeGeometry args={[porchLightCable, 24, 0.016, 5, false]} />
+        <meshStandardMaterial color="#30251f" roughness={0.9} />
+      </mesh>
+      {Array.from({ length: count }, (_, index) => {
+        const point = porchLightCable.getPoint((index + 1) / (count + 1));
+        return (
+          <mesh key={index} position={[point.x, point.y - 0.044, point.z]} scale={[1, 1.22, 1]}>
+            <sphereGeometry args={[0.041, 7, 5]} />
+            <meshStandardMaterial color="#ffe0a1" emissive="#ffaa51" emissiveIntensity={2.1} />
+          </mesh>
+        );
+      })}
+    </group>
+  );
 }
 
 /**
@@ -64,7 +152,7 @@ function createWoodenSignTexture(text: string): THREE.CanvasTexture {
   return texture;
 }
 
-export function WoodenCabin({ quality, reducedMotion }: WoodenCabinProps) {
+export function WoodenCabin({ quality, reducedMotion, snowDepth = 0 }: WoodenCabinProps) {
   const lanternLeftRef = useRef<THREE.Group>(null);
   const lanternRightRef = useRef<THREE.Group>(null);
   const chimneySmokeRef = useRef<THREE.InstancedMesh>(null);
@@ -127,12 +215,14 @@ export function WoodenCabin({ quality, reducedMotion }: WoodenCabinProps) {
         <boxGeometry args={[1.85, 0.14, 0.42]} />
         <meshStandardMaterial color="#614631" roughness={0.9} flatShading />
       </mesh>
+      <CabinBoards boards={deckBoards} />
 
       {/* Main Wooden Cabin Body */}
       <mesh position={[0, 1.85, -0.35]} castShadow={quality !== 'low'} receiveShadow>
         <boxGeometry args={[5.6, 2.95, 3.65]} />
         <meshStandardMaterial color="#79593F" roughness={0.88} flatShading />
       </mesh>
+      <CabinBoards boards={siding} />
 
       {/* Upper Gable Triangle Fill (rotated box tucked under pitched roof) */}
       <mesh position={[0, 3.45, -0.35]} rotation={[0, 0, Math.PI / 4]} castShadow={quality === 'high'}>
@@ -169,6 +259,17 @@ export function WoodenCabin({ quality, reducedMotion }: WoodenCabinProps) {
         <boxGeometry args={[3.85, 0.22, 5.65]} />
         <meshStandardMaterial color="#383432" roughness={0.86} flatShading />
       </mesh>
+      {([-1, 1] as const).map((side) => (
+        <group key={side} position={[side * 1.68, 3.92, 0.3]} rotation={[0, 0, -side * 0.56]}>
+          <CabinBoards boards={roofSeams} />
+          {snowDepth > 0 && (
+            <mesh position={[0, 0.12 + snowDepth * 0.36, 0]} receiveShadow>
+              <boxGeometry args={[3.83, snowDepth * 0.82, 5.66]} />
+              <meshStandardMaterial color="#deebf5" roughness={0.97} />
+            </mesh>
+          )}
+        </group>
+      ))}
       {/* Roof Ridge Beam */}
       <mesh position={[0, 4.86, 0.3]}>
         <boxGeometry args={[0.32, 0.26, 5.75]} />
@@ -187,6 +288,7 @@ export function WoodenCabin({ quality, reducedMotion }: WoodenCabinProps) {
         <boxGeometry args={[5.8, 0.18, 0.2]} />
         <meshStandardMaterial color="#4e3726" roughness={0.88} flatShading />
       </mesh>
+      <PorchStringLights quality={quality} />
 
       {/* Left & Right Porch Railings */}
       {[-1.84, 1.84].map((rx, sideIdx) => (

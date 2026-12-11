@@ -1,10 +1,10 @@
-import type { EnvironmentPresetId } from '../types';
+import type { TimeOfDayId, WeatherId } from '../types';
 
 /**
  * Procedural Web Audio API cozy campfire soundscape engine.
  * Synthesizes 100% original audio layers:
  *  - Campfire crackling & warm hearth rumble
- *  - Gentle countryside wind & forest rustle (+ soft rain patter in 'rainy_night')
+ *  - Countryside wind, forest rustle and rain
  *  - Night insects (distant soothing crickets)
  *  - Optional nostalgic acoustic pentatonic instrumental chords
  *
@@ -16,6 +16,7 @@ class CampfireAudioEngine {
   private masterAmbientGain: GainNode | null = null;
   private masterMusicGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
+  private windGain: GainNode | null = null;
   private insectGain: GainNode | null = null;
 
   private crackleTimer: number | null = null;
@@ -26,7 +27,8 @@ class CampfireAudioEngine {
   private isMuted = false;
   private ambientVolume = 0.65;
   private musicVolume = 0.35;
-  private environment: EnvironmentPresetId = 'starry_night';
+  private timeOfDay: TimeOfDayId = 'night';
+  private weather: WeatherId = 'clear';
   private chordStep = 0;
 
   public unlockAndStart(): void {
@@ -50,8 +52,9 @@ class CampfireAudioEngine {
     this.applyVolumes();
   }
 
-  public setEnvironment(env: EnvironmentPresetId): void {
-    this.environment = env;
+  public setEnvironment(timeOfDay: TimeOfDayId, weather: WeatherId): void {
+    this.timeOfDay = timeOfDay;
+    this.weather = weather;
     this.applyEnvironmentMix();
   }
 
@@ -131,6 +134,7 @@ class CampfireAudioEngine {
     windFilter.connect(windGain);
     windGain.connect(ambientMaster);
     windSrc.start();
+    this.windGain = windGain;
 
     // 3. Rain Patter Layer (active during 'rainy_night')
     const rainSrc = ctx.createBufferSource();
@@ -207,7 +211,7 @@ class CampfireAudioEngine {
   private scheduleInsects(): void {
     const tick = () => {
       if (this.ctx && this.ctx.state === 'running' && !this.isMuted && this.ambientVolume > 0.01) {
-        if (this.environment !== 'rainy_night') {
+        if (this.weather === 'clear' || this.weather === 'autumn') {
           this.triggerCricketChirp();
         }
       }
@@ -312,16 +316,19 @@ class CampfireAudioEngine {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     if (this.rainGain) {
-      const targetRain = this.environment === 'rainy_night' ? 0.34 : 0.0;
+      const targetRain = this.weather === 'storm' ? 0.44 : this.weather === 'drizzle' ? 0.20 : 0;
       this.rainGain.gain.setTargetAtTime(targetRain, now, 0.5);
+    }
+    if (this.windGain) {
+      this.windGain.gain.setTargetAtTime(this.weather === 'storm' ? 0.28 : this.weather === 'snow' ? 0.09 : 0.14, now, 0.7);
     }
     if (this.insectGain) {
       const targetInsect =
-        this.environment === 'starry_night'
+        this.timeOfDay === 'night'
           ? 0.08
-          : this.environment === 'sunset'
+          : this.timeOfDay === 'sunset'
             ? 0.05
-            : this.environment === 'early_mist'
+            : this.timeOfDay === 'morning'
               ? 0.03
               : 0.0;
       this.insectGain.gain.setTargetAtTime(targetInsect, now, 0.5);

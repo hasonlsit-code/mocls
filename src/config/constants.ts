@@ -10,7 +10,7 @@ export const APP_BRAND = {
 
 export const UI_STRINGS = {
   loginPrompt: 'Bạn là ai giữa bình nguyên này?',
-  loginPlaceholder: 'Nhập đầy đủ họ và tên',
+  loginPlaceholder: 'Nhập họ và tên đầy đủ có dấu',
   loginSubmit: 'Về nhà thôi',
   loginFailed: 'Hình như bạn đi lạc rồi. Bình nguyên này chỉ dành cho người nhà.',
   welcomeTemplate: (fullName: string) => `Chào mừng ${fullName} trở về bình nguyên!`,

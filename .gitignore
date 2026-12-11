@@ -4,3 +4,5 @@ dist
 .env.local
 .local-campfire-store.json
 *.log
+.vercel
+.env*

@@ -1,11 +1,19 @@
-import { SEALED_STATIC_DEMO_SLOTS } from '../config/encryptedDemoVault';
 import { UI_STRINGS } from '../config/constants';
-import type { AuthLoginResponse, Member, MemberSettings } from '../types';
+import type { AuthLoginResponse, BackendMode, Member, MemberSettings } from '../types';
 import { normalizeVietnameseFullName } from '../utils/nameValidation';
-import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
+import { isSupabaseConfigured } from './supabaseClient';
 
 const SESSION_STORAGE_KEY = 'bnbm_session_v1';
 const STATIC_NAME_KEY = 'bnbm_static_unlock_v1';
+
+function sessionRequest(mode: 'supabase' | 'local_demo', action: string, token?: string, fullName?: string) {
+  return fetch(mode === 'supabase' ? '/api/campfire-auth' : '/api/local-campfire/auth', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { 'x-campfire-session': token } : {}) },
+    body: JSON.stringify({ action, fullName }),
+    signal: AbortSignal.timeout(10_000),
+  });
+}
 
 interface StoredSessionMeta {
   token: string;
@@ -50,17 +58,19 @@ function base64ToBytes(b64: string): Uint8Array {
 
 /**
  * Cryptographically unlocks the static demo roster ONLY if the caller enters
- * one of the exact NFC Vietnamese full names (PBKDF2-SHA256 + AES-256-GCM).
+ * one of the normalized Vietnamese full names (PBKDF2-SHA256 + AES-256-GCM).
  * Zero plaintext member names are stored in the bundle.
  */
 async function tryUnlockSealedStaticVault(
-  normalizedFullName: string
+  fullName: string
 ): Promise<{ memberId: string; seats: Member[] } | null> {
+  if (import.meta.env.NEXT_PUBLIC_SUPABASE_URL) return null;
   if (typeof crypto === 'undefined' || !crypto.subtle) return null;
+  const { SEALED_STATIC_DEMO_SLOTS } = await import('../config/encryptedDemoVault');
   const encoder = new TextEncoder();
   const baseKey = await crypto.subtle.importKey(
     'raw',
-    encoder.encode(normalizedFullName),
+    encoder.encode(normalizeVietnameseFullName(fullName)),
     'PBKDF2',
     false,
     ['deriveKey']
@@ -120,41 +130,19 @@ async function isLocalDemoServerAvailable(): Promise<boolean> {
   }
 }
 
-export async function loginWithFullName(params: {
-  fullName: string;
-  pin?: string;
-  inviteToken?: string;
-}): Promise<AuthLoginResponse> {
-  const normalizedName = normalizeVietnameseFullName(params.fullName);
+export async function loginWithFullName(fullName: string): Promise<AuthLoginResponse> {
+  const normalizedName = normalizeVietnameseFullName(fullName);
 
   if (!normalizedName) {
     throw new Error(UI_STRINGS.loginFailed);
   }
 
-  // 1. SUPABASE PRODUCTION MODE (Server-side Edge Function validation)
+  // 1. SUPABASE PRODUCTION MODE
   if (isSupabaseConfigured) {
-    const client = getSupabaseClient();
-    if (!client) {
-      throw new Error('Không thể khởi tạo kết nối Supabase.');
-    }
-
-    const { data, error } = await client.functions.invoke('campfire-auth', {
-      body: {
-        action: 'login',
-        fullName: normalizedName,
-        pin: params.pin,
-        inviteToken: params.inviteToken,
-      },
-    });
-
-    if (error || !data?.authenticated) {
-      const errMsg =
-        typeof data?.error === 'string' && data.error
-          ? data.error
-          : UI_STRINGS.loginFailed;
-      const err = new Error(errMsg) as Error & { requiresPin?: boolean };
-      if (data?.requiresPin) err.requiresPin = true;
-      throw err;
+    const response = await sessionRequest('supabase', 'login', undefined, normalizedName);
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data?.authenticated || !data.sessionToken || !data.member) {
+      throw new Error(data?.error || UI_STRINGS.loginFailed);
     }
 
     writeStoredSession({ token: data.sessionToken, mode: 'supabase' });
@@ -178,22 +166,15 @@ export async function loginWithFullName(params: {
       body: JSON.stringify({
         action: 'login',
         fullName: normalizedName,
-        pin: params.pin,
-        inviteToken: params.inviteToken,
       }),
     });
 
     const data = (await res.json().catch(() => ({}))) as Partial<AuthLoginResponse> & {
       error?: string;
-      requiresPin?: boolean;
     };
 
     if (!res.ok || !data.authenticated || !data.member || !data.sessionToken || !data.seats) {
-      const err = new Error(data.error || UI_STRINGS.loginFailed) as Error & {
-        requiresPin?: boolean;
-      };
-      if (data.requiresPin) err.requiresPin = true;
-      throw err;
+      throw new Error(data.error || UI_STRINGS.loginFailed);
     }
 
     writeStoredSession({ token: data.sessionToken, mode: 'local_demo' });
@@ -244,16 +225,10 @@ export async function verifyStoredSession(): Promise<AuthLoginResponse | null> {
   if (!stored) return null;
 
   if (stored.mode === 'supabase' && isSupabaseConfigured) {
-    const client = getSupabaseClient(stored.token);
-    if (!client) return null;
-
-    const { data, error } = await client.functions.invoke('campfire-auth', {
-      body: { action: 'verify', sessionToken: stored.token },
-      headers: { 'x-campfire-session': stored.token },
-    });
-
-    if (error || !data?.authenticated || !data?.member) {
-      writeStoredSession(null);
+    const response = await sessionRequest('supabase', 'verify', stored.token).catch(() => null);
+    const data = await response?.json().catch(() => null);
+    if (!response?.ok || !data?.authenticated || !data.member) {
+      if (response?.status === 401) discardStoredSession(stored.token);
       return null;
     }
 
@@ -330,26 +305,20 @@ export async function logoutCurrentSession(
   token: string,
   mode: 'supabase' | 'local_demo' | 'static_demo'
 ): Promise<void> {
-  writeStoredSession(null);
+  discardStoredSession(token);
 
   try {
-    if (mode === 'supabase' && isSupabaseConfigured && token) {
-      const client = getSupabaseClient(token);
-      await client?.functions.invoke('campfire-auth', {
-        body: { action: 'logout', sessionToken: token },
-        headers: { 'x-campfire-session': token },
-      });
-    } else if (mode === 'local_demo' && token) {
-      await fetch('/api/local-campfire/auth', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-campfire-session': token,
-        },
-        body: JSON.stringify({ action: 'logout', sessionToken: token }),
-      });
-    }
+    if (mode !== 'static_demo' && token) await sessionRequest(mode, 'logout', token);
   } catch {
     // Session already cleared locally
   }
+}
+
+export function discardStoredSession(token: string) {
+  if (readStoredSession()?.token === token) writeStoredSession(null);
+}
+
+export async function isSessionStillActive(token: string, mode: Exclude<BackendMode, 'static_demo'>) {
+  const response = await sessionRequest(mode, 'heartbeat', token);
+  return response.status !== 401;
 }

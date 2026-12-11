@@ -1,8 +1,10 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { EnvironmentPresetConfig } from '../../config/environments';
 import type { GraphicsQuality } from '../../types';
+import { createSoftDiscTexture } from '../../utils/softDiscTexture';
+import { WeatherParticles } from './WeatherParticles';
 
 interface SkyAndAtmosphereProps {
   preset: EnvironmentPresetConfig;
@@ -17,8 +19,11 @@ export function SkyAndAtmosphere({
 }: SkyAndAtmosphereProps) {
   const cloudsGroupRef = useRef<THREE.Group>(null);
   const firefliesRef = useRef<THREE.Points>(null);
-  const rainRef = useRef<THREE.Points>(null);
   const starsMatRef = useRef<THREE.PointsMaterial>(null);
+  const glowTexture = useMemo(() => createSoftDiscTexture(64, 2.4), []);
+  useEffect(() => () => glowTexture.dispose(), [glowTexture]);
+  const isSun = preset.celestialType === 'sun';
+  const haloSize = isSun ? 15 : 10;
 
   // Gradient sky dome shader uniforms
   const skyUniforms = useMemo(
@@ -27,6 +32,10 @@ export function SkyAndAtmosphere({
       bottomColor: { value: new THREE.Color(preset.skyHorizonColor) },
     }),
     []
+  );
+  const skyTargets = useMemo(
+    () => ({ top: new THREE.Color(preset.skyTopColor), horizon: new THREE.Color(preset.skyHorizonColor) }),
+    [preset.skyTopColor, preset.skyHorizonColor],
   );
 
   // Starfield coordinates on upper hemisphere
@@ -64,18 +73,6 @@ export function SkyAndAtmosphere({
     return { positions, seeds };
   }, []);
 
-  // Rain streaks for 'rainy_night'
-  const maxRain = 420;
-  const rainPositions = useMemo(() => {
-    const arr = new Float32Array(maxRain * 3);
-    for (let i = 0; i < maxRain; i += 1) {
-      arr[i * 3] = (Math.random() - 0.5) * 34;
-      arr[i * 3 + 1] = Math.random() * 18;
-      arr[i * 3 + 2] = (Math.random() - 0.5) * 34;
-    }
-    return arr;
-  }, []);
-
   // Soft stylized drifting clouds
   const clouds = useMemo(
     () => [
@@ -83,6 +80,10 @@ export function SkyAndAtmosphere({
       { pos: [9, 17, -33] as [number, number, number], scale: 1.5 },
       { pos: [24, 14.5, -24] as [number, number, number], scale: 1.1 },
       { pos: [-6, 18.5, -38] as [number, number, number], scale: 1.4 },
+      { pos: [-35, 14, 1] as [number, number, number], scale: 1.6 },
+      { pos: [32, 18, 15] as [number, number, number], scale: 1.5 },
+      { pos: [-16, 17, 31] as [number, number, number], scale: 1.3 },
+      { pos: [11, 15, 32] as [number, number, number], scale: 1.6 },
     ],
     []
   );
@@ -91,32 +92,28 @@ export function SkyAndAtmosphere({
     const t = clock.getElapsedTime();
 
     // Smoothly transition sky dome colors when user switches environment preset
-    skyUniforms.topColor.value.lerp(new THREE.Color(preset.skyTopColor), 0.06);
-    skyUniforms.bottomColor.value.lerp(new THREE.Color(preset.skyHorizonColor), 0.06);
+    const blend = reducedMotion ? 1 : 1 - Math.exp(-delta * 5);
+    skyUniforms.topColor.value.lerp(skyTargets.top, blend);
+    skyUniforms.bottomColor.value.lerp(skyTargets.horizon, blend);
 
     if (starsMatRef.current) {
       const twinkle = reducedMotion ? 0 : Math.sin(t * 1.7) * 0.07;
-      starsMatRef.current.opacity = Math.max(0, preset.starsOpacity + twinkle);
+      starsMatRef.current.opacity = preset.starsOpacity * (1 + twinkle);
     }
 
     // Slowly moving clouds
     if (cloudsGroupRef.current && !reducedMotion) {
-      cloudsGroupRef.current.position.x = Math.sin(t * 0.035) * 4.5;
+      cloudsGroupRef.current.position.x = Math.sin(t * 0.035 * preset.wind) * (3.5 + preset.wind);
     }
 
     // Floating fireflies
+    firefliesRef.current?.geometry.setDrawRange(0, preset.firefliesCount);
     if (firefliesRef.current && !reducedMotion) {
       const attr = firefliesRef.current.geometry.getAttribute(
         'position'
       ) as THREE.BufferAttribute;
       const arr = attr.array as Float32Array;
-      const activeCount = preset.firefliesCount;
-
-      for (let i = 0; i < maxFireflies; i += 1) {
-        if (i >= activeCount) {
-          arr[i * 3 + 1] = -20; // hide excess fireflies underground
-          continue;
-        }
+      for (let i = 0; i < preset.firefliesCount; i += 1) {
         const s = fireflyData.seeds[i];
         arr[i * 3] = s.baseX + Math.sin(t * s.speed + s.phase) * 1.15;
         arr[i * 3 + 1] = s.baseY + Math.sin(t * s.speed * 1.4 + s.phase) * 0.45;
@@ -125,20 +122,6 @@ export function SkyAndAtmosphere({
       attr.needsUpdate = true;
     }
 
-    // Falling rain droplets in 'rainy_night'
-    if (rainRef.current && preset.rainCount > 0 && !reducedMotion) {
-      const attr = rainRef.current.geometry.getAttribute('position') as THREE.BufferAttribute;
-      const arr = attr.array as Float32Array;
-      for (let i = 0; i < maxRain; i += 1) {
-        arr[i * 3 + 1] -= delta * 17.5;
-        arr[i * 3] -= delta * 1.4;
-        if (arr[i * 3 + 1] < 0) {
-          arr[i * 3 + 1] = 17 + Math.random() * 2;
-          arr[i * 3] = (Math.random() - 0.5) * 34;
-        }
-      }
-      attr.needsUpdate = true;
-    }
   });
 
   return (
@@ -166,19 +149,18 @@ export function SkyAndAtmosphere({
               float h = normalize(vWorldPosition + vec3(0.0, 12.0, 0.0)).y;
               float mixVal = pow(max(h, 0.0), 0.62);
               gl_FragColor = vec4(mix(bottomColor, topColor, mixVal), 1.0);
+              #include <colorspace_fragment>
             }
           `}
         />
       </mesh>
 
       {/* Starry Night Sky */}
-      <points frustumCulled={false}>
+      <points name="Stars" visible={preset.starsOpacity > 0} frustumCulled={false}>
         <bufferGeometry>
           <bufferAttribute
             attach="attributes-position"
-            count={starPositions.length / 3}
-            array={starPositions}
-            itemSize={3}
+            args={[starPositions, 3]}
           />
         </bufferGeometry>
         <pointsMaterial
@@ -192,63 +174,54 @@ export function SkyAndAtmosphere({
         />
       </points>
 
-      {/* Glowing Moon or Sunset Sun */}
-      <group position={preset.celestialPosition}>
+      <group name={isSun ? 'Sun' : 'Moon'} position={preset.celestialPosition}>
         <mesh>
           <sphereGeometry
-            args={[preset.celestialType === 'sunset_sun' ? 2.5 : 1.75, 24, 18]}
+            args={[isSun ? 2.15 : 1.75, 24, 18]}
           />
-          <meshBasicMaterial color={preset.celestialColor} fog={false} />
+          <meshBasicMaterial color={preset.celestialColor} transparent opacity={preset.celestialOpacity} depthWrite={false} fog={false} />
         </mesh>
         {/* Soft Atmospheric Halo */}
-        <mesh>
-          <sphereGeometry
-            args={[preset.celestialType === 'sunset_sun' ? 4.4 : 3.1, 24, 18]}
-          />
-          <meshBasicMaterial
+        <sprite scale={[haloSize, haloSize, 1]}>
+          <spriteMaterial
+            map={glowTexture}
             color={preset.celestialColor}
             transparent
-            opacity={0.16}
+            opacity={0.5 * preset.celestialOpacity}
             fog={false}
             depthWrite={false}
           />
-        </mesh>
+        </sprite>
       </group>
 
       {/* Slowly Moving Stylized Clouds */}
       <group ref={cloudsGroupRef}>
         {clouds.map((cloud, idx) => (
-          <group key={idx} position={cloud.pos} scale={cloud.scale}>
+          <group key={idx} position={cloud.pos} scale={cloud.scale * (preset.weather === 'storm' ? 1.65 : 1)}>
             <mesh position={[0, 0, 0]}>
               <dodecahedronGeometry args={[2.1, 1]} />
-              <meshStandardMaterial
-                color={preset.celestialType === 'sunset_sun' ? '#d49477' : '#32485c'}
+              <meshBasicMaterial
+                color={preset.cloudsColor}
                 transparent
-                opacity={0.34}
-                roughness={1}
-                flatShading
+                opacity={preset.cloudCover}
                 depthWrite={false}
               />
             </mesh>
             <mesh position={[1.9, -0.35, 0.3]}>
               <dodecahedronGeometry args={[1.55, 1]} />
-              <meshStandardMaterial
-                color={preset.celestialType === 'sunset_sun' ? '#c88369' : '#2c4052'}
+              <meshBasicMaterial
+                color={preset.cloudsColor}
                 transparent
-                opacity={0.3}
-                roughness={1}
-                flatShading
+                opacity={preset.cloudCover * 0.84}
                 depthWrite={false}
               />
             </mesh>
             <mesh position={[-1.8, -0.4, -0.2]}>
               <dodecahedronGeometry args={[1.45, 1]} />
-              <meshStandardMaterial
-                color={preset.celestialType === 'sunset_sun' ? '#c88369' : '#2c4052'}
+              <meshBasicMaterial
+                color={preset.cloudsColor}
                 transparent
-                opacity={0.3}
-                roughness={1}
-                flatShading
+                opacity={preset.cloudCover * 0.84}
                 depthWrite={false}
               />
             </mesh>
@@ -269,7 +242,8 @@ export function SkyAndAtmosphere({
           </bufferGeometry>
           <pointsMaterial
             color="#F9D976"
-            size={0.14}
+            map={glowTexture}
+            size={0.18}
             transparent
             opacity={0.88}
             blending={THREE.AdditiveBlending}
@@ -278,28 +252,8 @@ export function SkyAndAtmosphere({
         </points>
       )}
 
-      {/* Rain Particles ('Đêm mưa') */}
-      {preset.rainCount > 0 && (
-        <points ref={rainRef} frustumCulled={false}>
-          <bufferGeometry>
-            <bufferAttribute
-              attach="attributes-position"
-              count={maxRain}
-              array={rainPositions}
-              itemSize={3}
-            />
-          </bufferGeometry>
-          <pointsMaterial
-            color="#aec6de"
-            size={0.08}
-            transparent
-            opacity={0.52}
-            depthWrite={false}
-          />
-        </points>
-      )}
+      <WeatherParticles preset={preset} quality={quality} reducedMotion={reducedMotion} />
 
-      {/* Low Ground Mist Layer ('Sương sớm' / 'Đêm mưa') */}
       {preset.mistOpacity > 0.1 && (
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.28, 1]}>
           <ringGeometry args={[3.9, 26, 32]} />

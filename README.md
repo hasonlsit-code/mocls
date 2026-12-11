@@ -84,9 +84,7 @@ npm run build
 
 - **Không lộ danh sách thành viên trên Frontend Bundle:** Danh sách 7 họ tên hợp lệ **không** được nhúng dạng văn bản thuần (plaintext) trong mã nguồn `src/` hay gói biên dịch `dist/`. Quá trình kiểm tra tên (sau khi chuẩn hóa Unicode `NFC`, cắt khoảng trắng thừa và đối chiếu chính xác dấu tiếng Việt) diễn ra trên máy chủ (`campfire-auth` Edge Function hoặc `localDemoBackend`).
 - **Bảo vệ dữ liệu & chống giả mạo danh tính:** Mọi bảng dữ liệu đều bật Row Level Security (RLS), chặn hoàn toàn truy vấn đọc công khai khi chưa có phiên hợp lệ, và luôn suy xuất `member_id` từ phiên làm việc đã xác thực phía server.
-- **Giới hạn của xác thực chỉ bằng Họ Tên & Nâng cấp cho Production:**
-  - *Giới hạn:* Họ và tên là một định danh (identifier), **không phải** thông tin xác thực bí mật (secret credential). Bất kỳ ai biết chính xác họ tên đầy đủ của một trong 7 thành viên đều có thể đăng nhập nếu chỉ dùng luồng nhập tên ở bản thử nghiệm.
-  - *Nâng cấp bảo mật Production có sẵn:* Bảng `public.members` và Edge Function `campfire-auth` đã hỗ trợ sẵn cột `pin_hash` và `invite_token_hash` (băm SHA-256). Khi triển khai công khai, đặt biến môi trường `CAMPFIRE_REQUIRE_PIN=true` trên Edge Function (và `VITE_REQUIRE_MEMBER_PIN=true` trên frontend) và cập nhật mã băm SHA-256 của mã PIN / mã mời riêng cho từng người trong bảng `members` để bảo vệ tuyệt đối mà không cần mở đăng ký tài khoản công khai.
+- **Đăng nhập bằng họ tên** yêu cầu đúng họ tên đầy đủ có dấu và chấp nhận cả chữ hoa lẫn chữ thường. Ai biết đúng họ tên thành viên đều có thể đăng nhập bằng tên đó.
 
 ---
 

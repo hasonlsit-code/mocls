@@ -1,11 +1,16 @@
-import { Suspense } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Suspense, useEffect, useMemo } from 'react';
+import { Canvas, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ALL_SEAT_TRANSFORMS } from '../config/constants';
-import { ENVIRONMENT_PRESETS } from '../config/environments';
+import { composeEnvironment } from '../config/environments';
 import { Campfire } from '../components/campfire/Campfire';
 import { MemberSeat } from '../components/characters/MemberSeat';
+import { WalkingMember } from '../components/characters/WalkingMember';
+import { CabinBulletinBoard } from '../components/environment/CabinBulletinBoard';
+import { ShootingRange } from '../components/environment/ShootingRange';
+import { ClearingDetails } from '../components/environment/ClearingDetails';
 import { Landscape } from '../components/environment/Landscape';
+import { PondAndFalls } from '../components/environment/PondAndFalls';
 import { SkyAndAtmosphere } from '../components/environment/SkyAndAtmosphere';
 import { WoodenCabin } from '../components/environment/WoodenCabin';
 import { CameraRig } from '../components/three/CameraRig';
@@ -13,10 +18,39 @@ import { PostProcessingEffects } from '../components/three/PostProcessingEffects
 import { useAuthStore } from '../stores/useAuthStore';
 import { useCampfireStore } from '../stores/useCampfireStore';
 import { useUIStore } from '../stores/useUIStore';
+import { returnToSeat, selectCampfireMember, useWalkStore } from '../stores/useWalkStore';
+import type { GraphicsQuality, Member } from '../types';
+import type { BulletinTab } from '../types/bulletin';
 
-function SceneContents() {
+function LocalWalker({ member, quality, reducedMotion }: { member: Member; quality: GraphicsQuality; reducedMotion: boolean }) {
+  const pose = useWalkStore((state) => state.localPose);
+  if (!pose) return null;
+  return <WalkingMember member={member} pose={pose} quality={quality} reducedMotion={reducedMotion} reaction={null} bubble={null} speaking={false} local onSelect={() => selectCampfireMember(member.id)} />;
+}
+
+function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (tab: BulletinTab) => void; onOpenShooting: () => void }) {
   const phase = useAuthStore((s) => s.phase);
   const currentMember = useAuthStore((s) => s.currentMember);
+  const cameraPreset = useUIStore((s) => s.cameraPreset);
+  const walking = useWalkStore((s) => s.localPose !== null);
+  const walkView = useWalkStore((s) => s.view);
+  const peerWalkers = useWalkStore((s) => s.peers);
+  const firstPerson = phase === 'ready' && Boolean(currentMember) && (walking ? walkView === 'first' : cameraPreset === 'my_seat');
+  const camera = useThree((state) => state.camera);
+  const { width, height } = useThree((state) => state.size);
+  useEffect(() => {
+    if (!(camera instanceof THREE.PerspectiveCamera) || !width || !height) return;
+    const aspect = width / height;
+    const baseFov = firstPerson || (walking && walkView === 'wide') ? 58 : walking ? 51 : 44;
+    const halfAngle = THREE.MathUtils.degToRad(baseFov / 2);
+    const portraitFov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(halfAngle) * 0.88 / aspect));
+    const fov = THREE.MathUtils.clamp(portraitFov, baseFov, 68);
+    if (camera.fov !== fov) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+  }, [camera, width, height, firstPerson, walking, walkView]);
+
   const seats = useAuthStore((s) => s.seats);
 
   const onlinePresence = useCampfireStore((s) => s.onlinePresence);
@@ -26,13 +60,13 @@ function SceneContents() {
   const arrivalUntil = useCampfireStore((s) => s.arrivalUntil);
   const focusedMemberId = useCampfireStore((s) => s.focusedMemberId);
   const lastActiveSpeakerId = useCampfireStore((s) => s.lastActiveSpeakerId);
-  const setFocusedMember = useCampfireStore((s) => s.setFocusedMember);
 
-  const environmentPresetId = useUIStore((s) => s.environmentPreset);
+  const timeOfDay = useUIStore((s) => s.timeOfDay);
+  const weather = useUIStore((s) => s.weather);
   const quality = useUIStore((s) => s.graphicsQuality);
   const reducedMotion = useUIStore((s) => s.reducedMotion);
 
-  const preset = ENVIRONMENT_PRESETS[environmentPresetId] ?? ENVIRONMENT_PRESETS.starry_night;
+  const preset = useMemo(() => composeEnvironment(timeOfDay, weather), [timeOfDay, weather]);
   const now = Date.now();
 
   const activeSpeakerSeatIndex =
@@ -78,9 +112,13 @@ function SceneContents() {
         quality={quality}
         reducedMotion={reducedMotion}
       />
+      <PondAndFalls quality={quality} reducedMotion={reducedMotion} />
 
       {/* Wooden Cabin Landmark with "Bình Nguyên Bán Muối" Signboard */}
-      <WoodenCabin quality={quality} reducedMotion={reducedMotion} />
+      <WoodenCabin quality={quality} reducedMotion={reducedMotion} snowDepth={preset.snowDepth} />
+      <CabinBulletinBoard quality={quality} active={phase === 'ready'} onOpen={onOpenBulletin} />
+      <ShootingRange quality={quality} active={phase === 'ready'} onOpen={onOpenShooting} />
+      <ClearingDetails quality={quality} />
 
       {/* Living Central Campfire */}
       <Campfire
@@ -103,6 +141,7 @@ function SceneContents() {
         const isOnline = Boolean(
           seatMember && (onlinePresence[seatMember.id] || isCurrentUser)
         );
+        const walkingPose = seatMember && isOnline && !isCurrentUser ? peerWalkers[seatMember.id]?.pose : null;
 
         const bubble = seatMember ? speechBubbles[seatMember.id] ?? null : null;
         const memberReactions = seatMember
@@ -121,6 +160,8 @@ function SceneContents() {
             seatTransform={seatTransform}
             member={seatMember}
             isCurrentUser={isCurrentUser}
+            canSit={walking && isCurrentUser}
+            hideAvatarInView={(isCurrentUser && (firstPerson || walking)) || Boolean(walkingPose)}
             isOnline={isOnline}
             isFocused={Boolean(seatMember && focusedMemberId === seatMember.id)}
             showLabels={phase === 'ready'}
@@ -132,8 +173,29 @@ function SceneContents() {
             quality={quality}
             reducedMotion={reducedMotion}
             onSelectMember={(m) => {
-              setFocusedMember(focusedMemberId === m.id ? null : m.id);
+              if (walking && isCurrentUser) returnToSeat();
+              selectCampfireMember(m.id);
             }}
+          />
+        );
+      })}
+
+      {walking && walkView !== 'first' && currentMember && <LocalWalker member={currentMember} quality={quality} reducedMotion={reducedMotion} />}
+
+      {isAuthenticatedScene && seats.map((member) => {
+        const peer = peerWalkers[member.id];
+        if (!peer || !onlinePresence[member.id] || member.id === currentMember?.id) return null;
+        return (
+          <WalkingMember
+            key={member.id}
+            member={member}
+            pose={peer.pose}
+            reducedMotion={reducedMotion}
+            quality={quality}
+            reaction={activeReactions.filter((reaction) => reaction.memberId === member.id).at(-1) ?? null}
+            bubble={speechBubbles[member.id] ?? null}
+            speaking={(speakingUntil[member.id] ?? 0) > now}
+            onSelect={() => selectCampfireMember(member.id)}
           />
         );
       })}
@@ -147,7 +209,7 @@ function SceneContents() {
   );
 }
 
-export function CampfireScene() {
+export function CampfireScene({ paused = false, onOpenBulletin, onOpenShooting }: { paused?: boolean; onOpenBulletin: (tab: BulletinTab) => void; onOpenShooting: () => void }) {
   const quality = useUIStore((s) => s.graphicsQuality);
   const setFocusedMember = useCampfireStore((s) => s.setFocusedMember);
 
@@ -155,8 +217,9 @@ export function CampfireScene() {
     quality === 'low' ? [0.75, 1] : quality === 'medium' ? [1, 1.35] : [1, 1.75];
 
   return (
-    <div className="fixed inset-0 w-full h-full select-none">
+    <div className="fixed inset-0 w-full h-full select-none touch-none">
       <Canvas
+        frameloop={paused ? 'demand' : 'always'}
         shadows={quality !== 'low'}
         dpr={dpr}
         camera={{ fov: 44, near: 0.15, far: 180, position: [4.2, 6.2, 21.5] }}
@@ -171,7 +234,7 @@ export function CampfireScene() {
         }}
       >
         <Suspense fallback={null}>
-          <SceneContents />
+          <SceneContents onOpenBulletin={onOpenBulletin} onOpenShooting={onOpenShooting} />
         </Suspense>
       </Canvas>
     </div>

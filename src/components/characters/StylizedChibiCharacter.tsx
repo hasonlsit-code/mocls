@@ -1,7 +1,11 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { getMemberActivity } from '../../config/statuses';
+import { getAvatarStyle, OUTFITS } from '../../config/avatarStyles';
 import type { ActiveReaction, GraphicsQuality, Member } from '../../types';
+import { LapActivityProp, SpoonProp, Tears } from './ActivityProps';
+import { AvatarHair, AvatarHat, AvatarOutfitDetails, ShoeDetails, SleeveTrim } from './AvatarClothes';
 
 interface StylizedChibiCharacterProps {
   member: Member;
@@ -12,6 +16,8 @@ interface StylizedChibiCharacterProps {
   latestReaction: ActiveReaction | null;
   quality: GraphicsQuality;
   reducedMotion: boolean;
+  standing?: boolean;
+  moving?: boolean;
 }
 
 export function StylizedChibiCharacter({
@@ -23,6 +29,8 @@ export function StylizedChibiCharacter({
   latestReaction,
   quality,
   reducedMotion,
+  standing = false,
+  moving = false,
 }: StylizedChibiCharacterProps) {
   const rootRef = useRef<THREE.Group>(null);
   const torsoRef = useRef<THREE.Group>(null);
@@ -33,14 +41,22 @@ export function StylizedChibiCharacter({
   const rightEyeRef = useRef<THREE.Mesh>(null);
   const mouthRef = useRef<THREE.Mesh>(null);
   const saltMeshRef = useRef<THREE.InstancedMesh>(null);
+  const leftLegRef = useRef<THREE.Group>(null);
+  const rightLegRef = useRef<THREE.Group>(null);
+  const stride = useRef(0);
 
   const seedOffset = useMemo(() => member.seat_index * 1.73, [member.seat_index]);
 
-  const outfitColor = member.avatar_color || '#879A82';
-  const hairColor = member.avatar_config?.hairColor || '#231F20';
+  const style = getAvatarStyle(member.avatar_config);
+  const clothes = OUTFITS[style.outfit];
+  const original = style.outfit === 'original';
+  const outfitColor = original ? member.avatar_color || clothes.base : clothes.base;
+  const sleeveColor = original ? outfitColor : clothes.sleeve;
   const scarfColor = member.avatar_config?.scarfColor || '#EDE2CB';
   const accessory = member.avatar_config?.accessory || 'scarf';
   const skinColor = member.avatar_config?.skinColor || '#F2CEB3';
+  const activity = standing ? 'chill' : getMemberActivity(member.status);
+  const isCrying = activity === 'sad' || activity === 'heartbroken';
 
   // Stylized salt crystal particles for the signature 🧂 "Rắc muối" reaction
   const saltCount = 24;
@@ -61,6 +77,7 @@ export function StylizedChibiCharacter({
   useFrame(({ clock }, delta) => {
     const t = clock.getElapsedTime() + seedOffset;
     const motion = reducedMotion ? 0.15 : 1;
+    const bite = reducedMotion ? 0.48 : THREE.MathUtils.smoothstep((Math.cos(t * 2.65) + 1) * 0.5, 0.33, 0.92);
 
     // Smooth spring-in arrival animation
     const targetScale = 1;
@@ -74,12 +91,27 @@ export function StylizedChibiCharacter({
     }
 
     const activeReactionType = latestReaction?.reactionType ?? null;
+    const gait = standing && moving && !reducedMotion;
+    if (gait) stride.current += delta * 12.5;
+    const swing = gait ? Math.sin(stride.current) * 0.52 : 0;
+    if (leftLegRef.current && rightLegRef.current) {
+      leftLegRef.current.rotation.x = THREE.MathUtils.damp(leftLegRef.current.rotation.x, swing, 16, delta);
+      rightLegRef.current.rotation.x = THREE.MathUtils.damp(rightLegRef.current.rotation.x, -swing, 16, delta);
+    }
 
     // 1. Subtle breathing & reaction body motion
     if (torsoRef.current) {
       const breath = Math.sin(t * 2.1) * 0.022 * motion;
       let bounceY = 0;
       let tiltZ = Math.sin(t * 0.85) * 0.02 * motion;
+      let leanX = 0;
+      if (activity === 'working') leanX = 0.16;
+      if (activity === 'listening') leanX = 0.13;
+      if (activity === 'sleepy') tiltZ = -0.21;
+      if (isCrying) {
+        leanX = 0.18;
+        bounceY = Math.abs(Math.sin(t * 4.5)) * 0.019 * motion;
+      }
 
       if (activeReactionType === 'laugh' && !reducedMotion) {
         bounceY = Math.abs(Math.sin(t * 14)) * 0.055;
@@ -92,14 +124,17 @@ export function StylizedChibiCharacter({
       }
 
       torsoRef.current.scale.set(1 - breath * 0.3, 1 + breath, 1 - breath * 0.3);
-      torsoRef.current.position.y = 0.72 + bounceY;
-      torsoRef.current.rotation.z = tiltZ;
+      const stepRise = gait ? Math.abs(swing) * 0.055 : 0;
+      torsoRef.current.position.y = (standing ? 0.91 : 0.72) + bounceY + stepRise;
+      torsoRef.current.rotation.x = THREE.MathUtils.damp(torsoRef.current.rotation.x, leanX, 7, delta);
+      torsoRef.current.rotation.z = THREE.MathUtils.damp(torsoRef.current.rotation.z, tiltZ, 7, delta);
     }
 
     // 2. Head movement: glance toward active speaker or warm campfire gaze
     if (headRef.current) {
       let desiredYaw = Math.sin(t * 0.55) * 0.09 * motion;
       let desiredPitch = 0.04 + Math.sin(t * 0.8) * 0.03 * motion;
+      let desiredRoll = 0;
 
       if (targetLookAngle !== null) {
         // Compute relative yaw toward the speaking friend (clamped to natural neck range)
@@ -109,8 +144,21 @@ export function StylizedChibiCharacter({
         desiredYaw = THREE.MathUtils.clamp(diff * 0.42, -0.48, 0.48);
       }
 
-      if (activeReactionType === 'sleepy') {
+      if (activity === 'working') {
+        desiredYaw = 0;
+        desiredPitch = 0.31;
+      } else if (activity === 'eating') {
+        desiredYaw = -0.095;
+        desiredPitch = 0.33 - bite * 0.23;
+      } else if (isCrying) {
+        desiredPitch = 0.36;
+        desiredRoll = activity === 'heartbroken' ? -0.12 : 0.095;
+      } else if (activity === 'listening') {
+        desiredRoll = -0.21;
+        desiredPitch = -0.045;
+      } else if (activity === 'sleepy' || activeReactionType === 'sleepy') {
         desiredPitch = 0.28 + Math.sin(t * 2.2) * 0.08 * motion;
+        desiredRoll = -0.31;
       } else if (activeReactionType === 'laugh' && !reducedMotion) {
         desiredPitch = -0.12 + Math.sin(t * 15) * 0.08;
       } else if (isSpeaking && !reducedMotion) {
@@ -127,12 +175,13 @@ export function StylizedChibiCharacter({
         desiredPitch,
         Math.min(1, delta * 5)
       );
+      headRef.current.rotation.z = THREE.MathUtils.damp(headRef.current.rotation.z, desiredRoll, 6, delta);
     }
 
     // 3. Natural blinking
     const blinkCycle = (t * 0.75) % 4.2;
     const isBlinking =
-      activeReactionType === 'sleepy' ||
+      activity === 'sleepy' || activity === 'sad' || activeReactionType === 'sleepy' ||
       (blinkCycle > 3.98 && blinkCycle < 4.13);
     const eyeScaleY = isBlinking ? 0.12 : activeReactionType === 'laugh' ? 0.35 : 1;
     if (leftEyeRef.current && rightEyeRef.current) {
@@ -142,7 +191,11 @@ export function StylizedChibiCharacter({
 
     // 4. Speaking mouth animation when sending chat messages
     if (mouthRef.current) {
-      const talkOpen =
+      const talkOpen = activity === 'eating'
+        ? 0.75 + bite * 1.23
+        : isCrying
+          ? 0.8 + Math.abs(Math.sin(t * 5.5)) * 0.38 * motion
+          :
         isSpeaking && !reducedMotion
           ? 0.9 + Math.abs(Math.sin(t * 16)) * 1.6
           : activeReactionType === 'laugh'
@@ -157,6 +210,38 @@ export function StylizedChibiCharacter({
       let leftRotZ = 0.24;
       let rightRotX = -0.58 + Math.cos(t * 1.6) * 0.04 * motion;
       let rightRotZ = -0.24;
+
+      if (standing) {
+        leftRotX = -0.10 - swing * 0.85;
+        rightRotX = -0.10 + swing * 0.85;
+        leftRotZ = 0.12;
+        rightRotZ = -0.12;
+      }
+
+      if (activity === 'working') {
+        leftRotX = -1.15 + Math.sin(t * 16) * 0.135 * motion;
+        rightRotX = -1.12 + Math.sin(t * 17 + 1.8) * 0.135 * motion;
+        leftRotZ = 0.39;
+        rightRotZ = -0.39;
+      } else if (activity === 'eating') {
+        leftRotX = -1.33;
+        leftRotZ = 0.37;
+        rightRotX = -1.10 - 1.22 * bite;
+        rightRotZ = -0.49;
+      } else if (activity === 'listening') {
+        rightRotX = -2.48;
+        rightRotZ = -0.16;
+      } else if (isCrying) {
+        leftRotX = -1.22;
+        leftRotZ = 0.42;
+        rightRotX = -1.5 - (0.42 + Math.sin(t * 2.8) * 0.4) * motion;
+        rightRotZ = -0.45;
+      } else if (activity === 'sleepy') {
+        leftRotX = -0.94;
+        leftRotZ = 0.38;
+        rightRotX = -1.06;
+        rightRotZ = -0.38;
+      }
 
       if ((activeReactionType === 'wave' || isArriving) && !reducedMotion) {
         rightRotX = -2.35;
@@ -218,42 +303,56 @@ export function StylizedChibiCharacter({
   return (
     <group ref={rootRef}>
       {/* Sitting Hips & Cozy Autumn Trousers */}
-      <mesh position={[0, 0.53, -0.02]} castShadow={quality !== 'low'}>
+      <mesh position={[0, standing ? 0.70 : 0.53, -0.02]} castShadow={quality !== 'low'}>
         <boxGeometry args={[0.38, 0.16, 0.32]} />
-        <meshStandardMaterial color="#2E3036" roughness={0.9} flatShading />
+        <meshStandardMaterial color={clothes.pants} roughness={0.9} flatShading />
       </mesh>
 
       {/* Left & Right Sitting Thighs + Lower Legs + Boots */}
-      {[-0.11, 0.11].map((lx, idx) => (
+      {standing ? [leftLegRef, rightLegRef].map((leg, idx) => (
+        <group key={idx} ref={leg} position={[idx === 0 ? -0.105 : 0.105, 0.70, 0]}>
+          <mesh position={[0, -0.31, 0]} castShadow={quality === 'high'}>
+            <capsuleGeometry args={[0.074, 0.49, 4, 8]} />
+            <meshStandardMaterial color={clothes.pants} roughness={0.9} />
+          </mesh>
+          <mesh position={[0, -0.645, 0.035]}>
+            <boxGeometry args={[0.15, 0.11, 0.23]} />
+            <meshStandardMaterial color={clothes.shoe} roughness={0.88} flatShading />
+          </mesh>
+          <ShoeDetails outfit={style.outfit} at={[0, -0.645, 0.035]} />
+        </group>
+      )) : [-0.11, 0.11].map((lx, idx) => (
         <group key={idx} position={[lx, 0.51, 0.14]}>
           {/* Thigh extending forward on bench */}
           <mesh rotation={[Math.PI / 2, 0, 0]} castShadow={quality === 'high'}>
             <capsuleGeometry args={[0.072, 0.18, 4, 8]} />
-            <meshStandardMaterial color="#2E3036" roughness={0.9} />
+            <meshStandardMaterial color={clothes.pants} roughness={0.9} />
           </mesh>
           {/* Lower leg hanging down */}
           <mesh position={[0, -0.16, 0.13]}>
             <capsuleGeometry args={[0.064, 0.18, 4, 8]} />
-            <meshStandardMaterial color="#2E3036" roughness={0.9} />
+            <meshStandardMaterial color={clothes.pants} roughness={0.9} />
           </mesh>
           {/* Cozy Rounded Autumn Boot */}
           <mesh position={[0, -0.31, 0.17]}>
             <boxGeometry args={[0.13, 0.1, 0.19]} />
-            <meshStandardMaterial color="#4B3425" roughness={0.88} flatShading />
+            <meshStandardMaterial color={clothes.shoe} roughness={0.88} flatShading />
           </mesh>
+          <ShoeDetails outfit={style.outfit} at={[0, -0.31, 0.17]} />
         </group>
       ))}
 
       {/* Upper Body & Cozy Autumn Outfit */}
-      <group ref={torsoRef} position={[0, 0.72, 0]}>
+      <group ref={torsoRef} position={[0, standing ? 0.91 : 0.72, 0]}>
         {/* Sweater Torso */}
         <mesh position={[0, 0.08, 0]} castShadow={quality !== 'low'} receiveShadow>
-          <cylinderGeometry args={[0.17, 0.22, 0.42, 10]} />
+          <cylinderGeometry args={[original ? 0.17 : 0.185, original ? 0.22 : 0.225, 0.42, 10]} />
           <meshStandardMaterial color={outfitColor} roughness={0.86} flatShading />
         </mesh>
 
         {/* Configurable Cozy Scarf / Collar / Hoodie Trim */}
-        {(accessory === 'scarf' || accessory === 'hoodie') && (
+        <AvatarOutfitDetails outfit={style.outfit} standing={standing} />
+        {original && (accessory === 'scarf' || accessory === 'hoodie') && (
           <group position={[0, 0.28, 0.01]}>
             <mesh rotation={[Math.PI / 2, 0, 0]}>
               <torusGeometry args={[0.155, 0.052, 7, 14]} />
@@ -268,7 +367,7 @@ export function StylizedChibiCharacter({
           </group>
         )}
 
-        {accessory === 'collar' && (
+        {original && accessory === 'collar' && (
           <mesh position={[0, 0.28, 0]}>
             <cylinderGeometry args={[0.165, 0.175, 0.07, 10]} />
             <meshStandardMaterial color={scarfColor} roughness={0.85} flatShading />
@@ -278,22 +377,27 @@ export function StylizedChibiCharacter({
         {/* Left Arm */}
         <group ref={leftArmRef} position={[-0.22, 0.22, 0]}>
           <mesh position={[0, -0.13, 0]}>
-            <capsuleGeometry args={[0.058, 0.18, 4, 8]} />
-            <meshStandardMaterial color={outfitColor} roughness={0.86} />
+            <capsuleGeometry args={[original ? 0.058 : 0.067, 0.18, 4, 8]} />
+            <meshStandardMaterial color={sleeveColor} roughness={0.86} />
           </mesh>
+          <SleeveTrim outfit={style.outfit} />
           {/* Little chibi hand */}
           <mesh position={[0, -0.26, 0]}>
             <sphereGeometry args={[0.055, 8, 8]} />
             <meshStandardMaterial color={skinColor} roughness={0.78} />
           </mesh>
+          {activity === 'eating' && <SpoonProp />}
         </group>
+
+        <LapActivityProp activity={activity} />
 
         {/* Right Arm */}
         <group ref={rightArmRef} position={[0.22, 0.22, 0]}>
           <mesh position={[0, -0.13, 0]}>
-            <capsuleGeometry args={[0.058, 0.18, 4, 8]} />
-            <meshStandardMaterial color={outfitColor} roughness={0.86} />
+            <capsuleGeometry args={[original ? 0.058 : 0.067, 0.18, 4, 8]} />
+            <meshStandardMaterial color={sleeveColor} roughness={0.86} />
           </mesh>
+          <SleeveTrim outfit={style.outfit} />
           <mesh position={[0, -0.26, 0]}>
             <sphereGeometry args={[0.055, 8, 8]} />
             <meshStandardMaterial color={skinColor} roughness={0.78} />
@@ -333,6 +437,7 @@ export function StylizedChibiCharacter({
               <meshBasicMaterial color="#E59584" transparent opacity={0.62} />
             </mesh>
           ))}
+          {isCrying && <Tears reducedMotion={reducedMotion} offset={seedOffset} />}
 
           {/* Gentle Mouth */}
           <mesh ref={mouthRef} position={[0, -0.068, 0.22]}>
@@ -340,34 +445,8 @@ export function StylizedChibiCharacter({
             <meshBasicMaterial color="#59352C" />
           </mesh>
 
-          {/* Stylized Low-Poly Hair Cap */}
-          <mesh position={[0, 0.06, -0.02]}>
-            <sphereGeometry args={[0.246, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
-            <meshStandardMaterial color={hairColor} roughness={0.88} flatShading />
-          </mesh>
-          {/* Front Bangs Tufts */}
-          <mesh position={[-0.07, 0.13, 0.19]} rotation={[0.25, 0, 0.25]}>
-            <dodecahedronGeometry args={[0.078, 0]} />
-            <meshStandardMaterial color={hairColor} roughness={0.88} flatShading />
-          </mesh>
-          <mesh position={[0.06, 0.14, 0.185]} rotation={[0.25, 0, -0.2]}>
-            <dodecahedronGeometry args={[0.072, 0]} />
-            <meshStandardMaterial color={hairColor} roughness={0.88} flatShading />
-          </mesh>
-
-          {/* Optional Cozy Knit Beanie */}
-          {accessory === 'beanie' && (
-            <group position={[0, 0.12, -0.02]} rotation={[-0.14, 0, 0]}>
-              <mesh>
-                <sphereGeometry args={[0.254, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.52]} />
-                <meshStandardMaterial color={scarfColor} roughness={0.9} flatShading />
-              </mesh>
-              <mesh position={[0, 0.25, 0]}>
-                <dodecahedronGeometry args={[0.058, 0]} />
-                <meshStandardMaterial color={scarfColor} roughness={0.9} flatShading />
-              </mesh>
-            </group>
-          )}
+          <AvatarHair style={style.hair} color={style.hairColor} underHat={style.hat !== 'none' && style.hat !== 'headphones'} />
+          <AvatarHat hat={style.hat} color={original ? scarfColor : clothes.base} trim={original ? outfitColor : clothes.trim} />
         </group>
       </group>
 

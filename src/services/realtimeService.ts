@@ -1,5 +1,6 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { UI_STRINGS } from '../config/constants';
+import { isWalkPose, type WalkPose } from '../config/world';
 import type { BackendMode, ChatMessage, Member, PresenceRecord, ReactionType } from '../types';
 import { getSupabaseClient } from './supabaseClient';
 
@@ -10,6 +11,8 @@ export interface RealtimeCallbacks {
   onTypingUpdate: (payload: { memberId: string; isTyping: boolean }) => void;
   onReaction: (payload: { id: string; memberId: string; reactionType: ReactionType }) => void;
   onStatusChange: (payload: { memberId: string; status: string }) => void;
+  onWalkPose: (memberId: string, pose: WalkPose | null) => void;
+  onAvatarChanged: () => void;
   onConnectionState?: (connected: boolean) => void;
 }
 
@@ -18,6 +21,8 @@ export interface CampfireRealtimeConnection {
   broadcastReaction: (reactionType: ReactionType) => void;
   broadcastStatus: (status: string) => void;
   broadcastMessageFallback: (msg: ChatMessage) => void;
+  broadcastWalkPose: (pose: WalkPose | null) => void;
+  broadcastAvatarChanged: () => void;
   disconnect: () => void;
 }
 
@@ -34,9 +39,15 @@ export function connectCampfireRealtime(params: {
   callbacks: RealtimeCallbacks;
 }): CampfireRealtimeConnection {
   const { mode, sessionToken, currentMember, seats, callbacks } = params;
+  const receiveWalkPose = (payload: { memberId?: unknown; pose?: unknown } | null) => {
+    const memberId = payload?.memberId;
+    const pose = payload?.pose;
+    if (typeof memberId !== 'string' || memberId === currentMember.id || !seats.some((seat) => seat.id === memberId)) return;
+    if (pose === null || isWalkPose(pose)) callbacks.onWalkPose(memberId, pose);
+  };
 
   // ==========================================================================
-  // 1. SUPABASE PRODUCTION REALTIME (Presence + Broadcast + Postgres Changes)
+  // 1. SUPABASE PRESENCE AND BROADCAST
   // ==========================================================================
   if (mode === 'supabase') {
     const client = getSupabaseClient(sessionToken);
@@ -46,6 +57,8 @@ export function connectCampfireRealtime(params: {
         broadcastReaction: () => {},
         broadcastStatus: () => {},
         broadcastMessageFallback: () => {},
+        broadcastWalkPose: () => {},
+        broadcastAvatarChanged: () => {},
         disconnect: () => {},
       };
     }
@@ -53,6 +66,7 @@ export function connectCampfireRealtime(params: {
     const knownOnlineIds = new Set<string>();
     const leaveGraceTimers = new Map<string, number>();
     let initialSyncDone = false;
+    let subscribed = false;
 
     // Using member.id as presence key naturally deduplicates multiple browser tabs per member
     const channel: RealtimeChannel = client.channel('binh-nguyen-ban-muoi-room', {
@@ -148,6 +162,10 @@ export function connectCampfireRealtime(params: {
 
     channel
       .on('presence', { event: 'sync' }, syncSupabasePresence)
+      .on('broadcast', { event: 'walk_pose' }, ({ payload }) => receiveWalkPose(payload))
+      .on('broadcast', { event: 'avatar_changed' }, ({ payload }) => {
+        if (seats.some((member) => member.id === payload?.memberId)) callbacks.onAvatarChanged();
+      })
       .on('broadcast', { event: 'typing' }, ({ payload }) => {
         if (payload?.memberId) {
           callbacks.onTypingUpdate({
@@ -173,34 +191,8 @@ export function connectCampfireRealtime(params: {
           });
         }
       })
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'messages' },
-        (payload) => {
-          callbacks.onMessageNew(payload.new as ChatMessage);
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'messages' },
-        (payload) => {
-          const updated = payload.new as ChatMessage;
-          if (updated.deleted_at) {
-            callbacks.onMessageDeleted({ id: updated.id, deleted_at: updated.deleted_at });
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'members' },
-        (payload) => {
-          const updated = payload.new as Member;
-          if (updated?.id && updated?.status) {
-            callbacks.onStatusChange({ memberId: updated.id, status: updated.status });
-          }
-        }
-      )
       .subscribe(async (status) => {
+        subscribed = status === 'SUBSCRIBED';
         if (status === 'SUBSCRIBED') {
           callbacks.onConnectionState?.(true);
           await channel.track({
@@ -247,7 +239,16 @@ export function connectCampfireRealtime(params: {
         });
       },
       broadcastMessageFallback() {},
+      broadcastWalkPose(pose) {
+        if (!subscribed) return;
+        void channel.send({ type: 'broadcast', event: 'walk_pose', payload: { memberId: currentMember.id, pose } });
+      },
+      broadcastAvatarChanged() {
+        if (!subscribed) return;
+        void channel.send({ type: 'broadcast', event: 'avatar_changed', payload: { memberId: currentMember.id } });
+      },
       disconnect() {
+        subscribed = false;
         for (const timer of leaveGraceTimers.values()) {
           window.clearTimeout(timer);
         }
@@ -320,6 +321,15 @@ export function connectCampfireRealtime(params: {
         }
       });
 
+      es.addEventListener('walk_pose', (ev) => {
+        try {
+          receiveWalkPose(JSON.parse((ev as MessageEvent).data));
+        } catch {
+          // Ignore malformed payloads.
+        }
+      });
+      es.addEventListener('avatar_changed', callbacks.onAvatarChanged);
+
       es.addEventListener('reaction_new', (ev) => {
         try {
           const payload = JSON.parse((ev as MessageEvent).data) as {
@@ -380,6 +390,15 @@ export function connectCampfireRealtime(params: {
       broadcastMessageFallback() {
         // Handled by POST /api/local-campfire/messages which broadcasts message_new
       },
+      broadcastWalkPose(pose) {
+        if (es?.readyState !== EventSource.OPEN) return;
+        void fetch('/api/local-campfire/walk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-campfire-session': sessionToken },
+          body: JSON.stringify({ pose }),
+        }).catch(() => {});
+      },
+      broadcastAvatarChanged() {},
       disconnect() {
         closedByUser = true;
         if (reconnectTimer) window.clearTimeout(reconnectTimer);
@@ -440,6 +459,10 @@ export function connectCampfireRealtime(params: {
         callbacks.onStatusChange(data.payload);
       } else if (data.type === 'message') {
         callbacks.onMessageNew(data.payload);
+      } else if (data.type === 'walk_pose') {
+        receiveWalkPose(data.payload);
+      } else if (data.type === 'avatar_changed') {
+        callbacks.onAvatarChanged();
       }
     };
   }
@@ -474,6 +497,12 @@ export function connectCampfireRealtime(params: {
     },
     broadcastMessageFallback(msg: ChatMessage) {
       bc?.postMessage({ type: 'message', payload: msg });
+    },
+    broadcastWalkPose(pose) {
+      bc?.postMessage({ type: 'walk_pose', payload: { memberId: currentMember.id, pose } });
+    },
+    broadcastAvatarChanged() {
+      bc?.postMessage({ type: 'avatar_changed' });
     },
     disconnect() {
       window.clearInterval(hbInterval);

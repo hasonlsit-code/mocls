@@ -8,7 +8,8 @@ export function useAmbientAudioSync(): void {
   const ambientVolume = useUIStore((s) => s.ambientVolume);
   const musicVolume = useUIStore((s) => s.musicVolume);
   const isMuted = useUIStore((s) => s.isMuted);
-  const environmentPreset = useUIStore((s) => s.environmentPreset);
+  const timeOfDay = useUIStore((s) => s.timeOfDay);
+  const weather = useUIStore((s) => s.weather);
   const cameraPreset = useUIStore((s) => s.cameraPreset);
   const audioUnlocked = useUIStore((s) => s.audioUnlocked);
 
@@ -38,8 +39,8 @@ export function useAmbientAudioSync(): void {
   }, [ambientVolume, musicVolume, isMuted, audioUnlocked]);
 
   useEffect(() => {
-    campfireAudio.setEnvironment(environmentPreset);
-  }, [environmentPreset]);
+    campfireAudio.setEnvironment(timeOfDay, weather);
+  }, [timeOfDay, weather]);
 
   // Debounced durable settings sync to backend once logged in
   const saveTimerRef = useRef<number | null>(null);
@@ -54,7 +55,8 @@ export function useAmbientAudioSync(): void {
         patch: {
           ambientVolume,
           musicVolume,
-          preferredEnvironment: environmentPreset,
+          preferredTime: timeOfDay,
+          preferredWeather: weather,
           preferredCamera: cameraPreset,
         },
       });
@@ -63,5 +65,5 @@ export function useAmbientAudioSync(): void {
     return () => {
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
     };
-  }, [ambientVolume, musicVolume, environmentPreset, cameraPreset, phase, mode, sessionToken]);
+  }, [ambientVolume, musicVolume, timeOfDay, weather, cameraPreset, phase, mode, sessionToken]);
 }

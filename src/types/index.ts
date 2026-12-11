@@ -1,6 +1,10 @@
+import type { AvatarStyle } from '../config/avatarStyles';
+
 export type BackendMode = 'supabase' | 'local_demo' | 'static_demo';
 
 export type EnvironmentPresetId = 'sunset' | 'starry_night' | 'rainy_night' | 'early_mist';
+export type TimeOfDayId = 'morning' | 'noon' | 'sunset' | 'night';
+export type WeatherId = 'clear' | 'drizzle' | 'storm' | 'snow' | 'autumn';
 
 export type CameraPresetId = 'default' | 'panorama' | 'campfire' | 'my_seat';
 
@@ -21,6 +25,8 @@ export interface AvatarConfig {
   scarfColor?: string;
   accessory?: 'scarf' | 'hoodie' | 'beanie' | 'collar' | 'none' | string;
   skinColor?: string;
+  style?: AvatarStyle;
+  styleUpdatedAt?: string;
 }
 
 export interface Member {
@@ -38,6 +44,8 @@ export interface MemberSettings {
   ambient_volume: number;
   music_volume: number;
   preferred_environment: EnvironmentPresetId;
+  preferred_time?: TimeOfDayId | null;
+  preferred_weather?: WeatherId | null;
   preferred_camera: CameraPresetId;
   updated_at: string;
 }

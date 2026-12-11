@@ -151,8 +151,7 @@ export function SettingsModal() {
                 <span>Lưu ý bảo mật & Kết nối</span>
               </div>
               <p className="text-[11px] text-ivory/65 leading-relaxed">
-                Họ và tên là định danh nhận diện người nhà cho bản thử nghiệm, không thay thế mật khẩu bảo mật cao. Khi triển khai công khai trên Internet, hãy bật{' '}
-                <code className="text-ivory/85">CAMPFIRE_REQUIRE_PIN=true</code> trên Supabase Edge Functions để kích hoạt mã PIN hoặc mã mời riêng cho từng thành viên.
+                Ai biết đúng họ tên đầy đủ có dấu của một thành viên đều có thể đăng nhập bằng tên đó.
               </p>
               <p className="text-[10px] text-ivory/45">
                 Chế độ hiện tại:{' '}

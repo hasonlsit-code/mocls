@@ -1,11 +1,13 @@
 import { create } from 'zustand';
 import {
+  discardStoredSession,
   loginWithFullName,
   logoutCurrentSession,
   verifyStoredSession,
 } from '../services/authService';
 import type { BackendMode, Member, MemberSettings } from '../types';
 import { useUIStore } from './useUIStore';
+import type { MemberAvatar } from '../services/avatarService';
 
 export type AuthPhase = 'checking' | 'login' | 'entering' | 'ready';
 
@@ -17,17 +19,18 @@ interface AuthState {
   seats: Member[];
   welcomeBanner: string | null;
   loginError: string | null;
-  requiresPin: boolean;
   isSubmitting: boolean;
 
   initializeSession: () => Promise<void>;
-  login: (params: { fullName: string; pin?: string; inviteToken?: string }) => Promise<boolean>;
+  login: (fullName: string) => Promise<boolean>;
   completeEntrance: () => void;
   skipEntrance: () => void;
   dismissWelcome: () => void;
   updateCurrentMemberStatusLocal: (status: string) => void;
   updateSeatMemberStatusLocal: (memberId: string, status: string) => void;
+  applyMemberAvatars: (updates: MemberAvatar[]) => void;
   logout: () => Promise<void>;
+  expireSession: (token: string) => void;
 }
 
 function applyServerSettings(settings?: MemberSettings | null) {
@@ -43,7 +46,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   seats: [],
   welcomeBanner: null,
   loginError: null,
-  requiresPin: import.meta.env.VITE_REQUIRE_MEMBER_PIN === 'true',
   isSubmitting: false,
 
   async initializeSession() {
@@ -71,10 +73,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
   },
 
-  async login({ fullName, pin, inviteToken }) {
+  async login(fullName) {
+    if (get().isSubmitting) return false;
     set({ isSubmitting: true, loginError: null });
     try {
-      const result = await loginWithFullName({ fullName, pin, inviteToken });
+      const result = await loginWithFullName(fullName);
       applyServerSettings(result.settings);
 
       const reduced = useUIStore.getState().reducedMotion;
@@ -90,13 +93,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
       return true;
     } catch (err) {
-      const typedErr = err as Error & { requiresPin?: boolean };
       set({
         isSubmitting: false,
         loginError:
-          typedErr.message ||
-          'Hình như bạn đi lạc rồi. Bình nguyên này chỉ dành cho người nhà.',
-        requiresPin: Boolean(typedErr.requiresPin || get().requiresPin),
+          err instanceof Error ? err.message : 'Hình như bạn đi lạc rồi. Bình nguyên này chỉ dành cho người nhà.',
       });
       return false;
     }
@@ -135,6 +135,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
   },
 
+  applyMemberAvatars(updates) {
+    if (!updates.length) return;
+    const { currentMember, seats } = get();
+    const configs = new Map(updates.map(({ id, avatar_config }) => [id, avatar_config]));
+    const apply = (member: Member) => {
+      const config = configs.get(member.id);
+      if (!config?.styleUpdatedAt || config.styleUpdatedAt <= (member.avatar_config?.styleUpdatedAt ?? '')) return member;
+      return { ...member, avatar_config: config };
+    };
+    const nextSeats = seats.map(apply);
+    const nextMember = currentMember ? apply(currentMember) : null;
+    if (nextMember !== currentMember || nextSeats.some((member, index) => member !== seats[index])) {
+      set({ currentMember: nextMember, seats: nextSeats });
+    }
+  },
+
   async logout() {
     const { sessionToken, mode } = get();
     await logoutCurrentSession(sessionToken, mode);
@@ -146,5 +162,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       welcomeBanner: null,
       loginError: null,
     });
+  },
+
+  expireSession(token) {
+    if (get().sessionToken !== token) return;
+    discardStoredSession(token);
+    set({ phase: 'login', sessionToken: '', currentMember: null, seats: [], welcomeBanner: null, loginError: 'Phiên này đã hết hạn. Bạn hãy vào lại nhé.' });
   },
 }));

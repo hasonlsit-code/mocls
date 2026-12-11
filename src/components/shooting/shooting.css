@@ -1,0 +1,60 @@
+.shooting-dialog {
+  width: min(1080px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  color: #f5e6d1;
+  background: #182329;
+  border: 1px solid #d79a5b88;
+  border-radius: 22px;
+  box-shadow: 0 24px 90px #080d13c7;
+}
+.shooting-dialog::-webkit-scrollbar { display: none; }
+.shooting-dialog::backdrop { background: #0d141bd9; backdrop-filter: blur(5px); }
+.shooting-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 18px; border-bottom: 1px solid #e5b07838; background: linear-gradient(110deg, #493126, #212c32 65%); }
+.shooting-header > div { display: flex; align-items: center; gap: 10px; }
+.shooting-header svg { color: #f5bb82; }
+.shooting-header h2 { margin: 0; font-size: 26px; font-weight: 750; }
+.shooting-close { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid #e6bd9342; border-radius: 12px; background: #17242b; }
+.shooting-layout { padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(185px, 255px); gap: 13px; }
+.shooting-game, .shooting-leaders { min-width: 0; }
+.shooting-metrics { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; color: #d5bda3; padding: 0 4px 9px; font-size: 12px; }
+.shooting-metrics span { display: flex; align-items: center; gap: 5px; }
+.shooting-metrics span:last-child { justify-self: end; }
+.shooting-metrics b { font-size: 18px; color: #ffcea0; font-variant-numeric: tabular-nums; }
+.shooting-metrics .shooting-ammo { color: #abeedb; font-weight: 650; }
+.shooting-stage { position: relative; overflow: hidden; border: 1px solid #ecb77d65; background: #14242a; border-radius: 13px; }
+.shooting-stage canvas { width: 100%; height: auto; display: block; touch-action: none; cursor: crosshair; }
+.shooting-stage canvas:focus-visible { outline: 2px solid #ffc486; outline-offset: -4px; }
+.shooting-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; padding: 12px 16px; overflow: auto; text-align: center; background: radial-gradient(ellipse at center, #141c25ee, #14232b9e); }
+.shooting-overlay h3 { color: #ffe3b7; font-size: clamp(19px, 4vw, 32px); font-weight: 750; }
+.shooting-overlay p { color: #e1cbb4; max-width: 405px; font-size: 13px; line-height: 1.42; }
+.shooting-overlay button { padding: 9px 13px; font-size: 13px; font-weight: 800; border-radius: 9px; background: #edad73; color: #261a14; }
+.shooting-dialog button { cursor: pointer; }
+.shooting-dialog button:hover { filter: brightness(1.12); }
+.shooting-dialog button:focus-visible { outline: 2px solid #ffc486; outline-offset: 2px; }
+.shooting-result-actions { display: flex; gap: 6px; }
+.shooting-error { color: #ffb0a1 !important; }
+.shooting-countdown { position: absolute; top: 20%; left: 50%; transform: translateX(-50%); background: #251b16ee; color: #ffd385; padding: 8px 12px; border-radius: 11px; white-space: nowrap; pointer-events: none; }
+.shooting-tip { display: flex; gap: 6px; align-items: flex-start; padding: 10px 2px 0; color: #c7b6a4; font-size: 12px; }
+.shooting-tip svg { color: #f0b87c; flex: none; }
+.shooting-leaders { border: 1px solid #d39b6347; border-radius: 13px; background: #223036; }
+.shooting-leaders h3 { display: flex; gap: 6px; align-items: center; border-bottom: 1px solid #deaa7740; padding: 12px 10px; color: #ffd09a; font-size: 14px; font-weight: 700; }
+.shooting-leaders ol { list-style: none; margin: 0; padding: 6px; }
+.shooting-leaders li { display: grid; grid-template-columns: 22px minmax(0,1fr) auto; gap: 5px; align-items: center; min-height: 37px; padding: 5px; font-size: 12px; border-bottom: 1px solid #f8ca9c21; }
+.shooting-leaders li[data-current='true'] { background: #e6a6611f; border-radius: 7px; }
+.shooting-leaders li:last-child { border-bottom: 0; }
+.shooting-rank { text-align: center; color: #e5b584; }
+.shooting-leaders strong { color: #ffcd93; font-variant-numeric: tabular-nums; }
+.shooting-leaders p { color: #b7a795; font-size: 12px; padding: 10px; }
+@media (max-width: 730px) {
+  .shooting-layout { grid-template-columns: 1fr; padding: 8px; }
+  .shooting-header { padding: 8px 10px; }
+  .shooting-overlay { gap: 5px; padding: 5px 8px; }
+  .shooting-overlay p { font-size: 11px; }
+  .shooting-leaders ol { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+}
