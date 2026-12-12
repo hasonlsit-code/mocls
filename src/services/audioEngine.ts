@@ -1,4 +1,5 @@
 import type { TimeOfDayId, WeatherId } from '../types';
+import { VehicleAudio } from './vehicleAudio';
 
 /**
  * Procedural Web Audio API cozy campfire soundscape engine.
@@ -13,6 +14,7 @@ import type { TimeOfDayId, WeatherId } from '../types';
  */
 class CampfireAudioEngine {
   private ctx: AudioContext | null = null;
+  private vehicleAudio: VehicleAudio | null = null;
   private masterAmbientGain: GainNode | null = null;
   private masterMusicGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
@@ -31,17 +33,18 @@ class CampfireAudioEngine {
   private weather: WeatherId = 'clear';
   private chordStep = 0;
 
-  public unlockAndStart(): void {
+  public async unlockAndStart(): Promise<boolean> {
     try {
       if (!this.initialized) {
         this.initGraph();
       }
-      if (this.ctx && this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
-      }
+      const ctx = this.ctx;
+      if (!ctx) return false;
+      if (ctx.state !== 'running') await ctx.resume();
       this.applyVolumes();
+      return ctx.state === 'running';
     } catch {
-      // Graceful silent fallback if audio hardware/API is unavailable
+      return false;
     }
   }
 
@@ -56,6 +59,12 @@ class CampfireAudioEngine {
     this.timeOfDay = timeOfDay;
     this.weather = weather;
     this.applyEnvironmentMix();
+  }
+
+  public getVehicleAudio(): VehicleAudio | null {
+    if (this.ctx?.state !== 'running' || !this.masterAmbientGain) return null;
+    this.vehicleAudio ??= new VehicleAudio(this.ctx, this.masterAmbientGain);
+    return this.vehicleAudio;
   }
 
   private createNoiseBuffer(ctx: AudioContext, seconds = 3): AudioBuffer {
@@ -401,6 +410,8 @@ class CampfireAudioEngine {
   }
 
   public dispose(): void {
+    this.vehicleAudio?.dispose();
+    this.vehicleAudio = null;
     if (this.crackleTimer) window.clearTimeout(this.crackleTimer);
     if (this.insectTimer) window.clearTimeout(this.insectTimer);
     if (this.musicTimer) window.clearTimeout(this.musicTimer);

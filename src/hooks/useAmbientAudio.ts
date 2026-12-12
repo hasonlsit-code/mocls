@@ -22,14 +22,17 @@ export function useAmbientAudioSync(): void {
     if (audioUnlocked) return;
 
     const unlock = () => {
-      campfireAudio.unlockAndStart();
-      useUIStore.getState().markAudioUnlocked();
+      void campfireAudio.unlockAndStart().then((running) => {
+        if (running) useUIStore.getState().markAudioUnlocked();
+      });
     };
 
-    window.addEventListener('pointerdown', unlock, { once: true, passive: true });
-    window.addEventListener('keydown', unlock, { once: true, passive: true });
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('pointerup', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
     return () => {
       window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('pointerup', unlock);
       window.removeEventListener('keydown', unlock);
     };
   }, [audioUnlocked]);

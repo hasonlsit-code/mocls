@@ -4,6 +4,7 @@ export const SHORTCUTS = [
   { keys: ['E'], label: 'Tương tác khi đứng gần, gồm thang máy và đồ đạc trong nhà' },
   { keys: ['1 – 9', '0', '−'], label: 'Chọn tầng trong thang máy: 0 là tầng 10, phím trừ là sân thượng' },
   { keys: ['V'], label: 'Đổi góc thứ nhất, thứ ba và góc rộng, cả khi ngồi trên xe' },
+  { keys: ['B'], label: 'Bấm còi ô tô' },
   { keys: ['Space'], label: 'Nhảy khi đang đi bộ' },
   { keys: ['G'], label: 'Mở bàn bài' },
   { keys: ['I'], label: 'Mở Ai là gián điệp?' },

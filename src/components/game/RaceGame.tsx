@@ -1,10 +1,12 @@
-import { useEffect, useRef } from 'react';
-import { Camera, Flag, Gauge, LogOut, RotateCcw, Timer, Trophy, X, Zap } from 'lucide-react';
+import { useEffect, useRef, type CSSProperties } from 'react';
+import { AudioLines, Camera, Flag, LogOut, RotateCcw, Timer, Trophy, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { CAR_MODELS } from '../../config/mapRides';
-import { atRaceGate, raceAt, RACE_CAPACITY, RACE_LAPS, RACE_NAME, RACE_POINTS, RACE_START, RACE_TOTAL, raceTime } from '../../config/raceTrack';
+import { atRaceGate, raceAt, RACE_CAPACITY, RACE_LAPS, RACE_NAME, RACE_POINTS, RACE_SPEED, RACE_START, RACE_TOTAL, raceTime } from '../../config/raceTrack';
+import { vehicleGear } from '../../services/vehicleAudio';
 import { closeRacePanel, openRacePanel, raceLap, raceTouch, resetRaceCar, sendRaceAction, useRaceStore } from '../../stores/useRaceStore';
 import { useAuthStore } from '../../stores/useAuthStore';
-import { toggleWalkView, useWalkStore } from '../../stores/useWalkStore';
+import { useUIStore } from '../../stores/useUIStore';
+import { soundCarHorn, toggleWalkView, useWalkStore } from '../../stores/useWalkStore';
 import type { RaceDriver } from '../../types/raceGame';
 import './raceGame.css';
 
@@ -15,6 +17,20 @@ const minX = Math.min(...RACE_POINTS.map((p) => p.x));
 const maxX = Math.max(...RACE_POINTS.map((p) => p.x));
 const minZ = Math.min(...RACE_POINTS.map((p) => p.z));
 const maxZ = Math.max(...RACE_POINTS.map((p) => p.z));
+const streakAngles = [-168, -149, -130, -112, -88, -72, -54, 47, 65, 83, 105, 124, 143, 164];
+const speedBars = Array.from({ length: 18 }, (_, index) => index + 1);
+
+function RaceVelocity({ speed, boosting }: { speed: number; boosting: boolean }) {
+  const reducedMotion = useUIStore((state) => state.reducedMotion);
+  const intensity = Math.max(0, Math.min(1, (speed - 85) / 84));
+  if (reducedMotion || (!boosting && intensity === 0)) return null;
+  return <div className="race-velocity" data-boosting={boosting || undefined} aria-hidden="true"
+    style={{ '--intensity': intensity, '--streak-time': `${0.82 - intensity * 0.38}s` } as CSSProperties}>
+    {streakAngles.map((angle, index) => <i key={angle} style={{
+      '--angle': `${angle}deg`, '--offset': `${-(index % 7) * 0.13}s`, '--length': `${2.7 + index % 4 * 1.45}vmin`,
+    } as CSSProperties} />)}
+  </div>;
+}
 
 function RaceMap({ distance, drivers, member }: { distance: number; drivers: RaceDriver[]; member?: string }) {
   const element = useRef<HTMLCanvasElement>(null);
@@ -56,6 +72,8 @@ export function RaceHud() {
   const hud = useRaceStore((state) => state.hud);
   const room = useRaceStore((state) => state.view?.room);
   const member = useAuthStore((state) => state.currentMember?.id);
+  const muted = useUIStore((state) => state.isMuted);
+  const toggleMute = useUIStore((state) => state.toggleMute);
   const participant = room?.drivers.find((driver) => driver.memberId === member && !driver.left);
   if (!race) return nearby || (room?.phase === 'waiting' && participant) ? <button className="race-gate-button" type="button" aria-label={participant && room?.phase === 'waiting' ? 'Phòng đua' : `Bãi đua ${RACE_NAME}`} onClick={(event) => {
     if (event.detail > 0) event.currentTarget.blur();
@@ -65,19 +83,31 @@ export function RaceHud() {
   const position = [...drivers.map((item) => item.memberId === member && item.finishMs === undefined ? { ...item, distance: hud.distance } : item)].sort(order).findIndex((driver) => driver.memberId === member) + 1;
   const elapsed = participant?.finishMs ?? hud.elapsed;
   const finished = participant?.finishMs !== undefined || room?.phase === 'finished';
+  const pace = Math.round(Math.abs(hud.speed) * 3.6);
+  const filledBars = Math.round(pace / (RACE_SPEED.boosted * 3.6) * speedBars.length);
+  const volumeLabel = muted ? 'Bật âm thanh' : 'Tắt âm thanh';
   return <div className="race-hud">
-    <div className="race-readings">
+    <RaceVelocity speed={pace} boosting={hud.boosting} />
+    <div className="race-readings" data-boosting={hud.boosting || undefined} data-impact={hud.impact > 0.17 || undefined}>
       <div className="race-timing"><span>Vòng <strong>{raceLap(hud.distance)}/{RACE_LAPS}</strong></span><span>Hạng <strong>{position || '–'}/{drivers.length || '–'}</strong></span><time>{raceTime(elapsed).slice(0, -1)}</time></div>
-      <div className="race-pace"><Gauge size={21} aria-hidden="true" /><strong>{Math.round(Math.abs(hud.speed) * 3.6)}</strong><span>km/h</span></div>
+      <div className="race-pace">
+        <strong>{pace}</strong><span>km/h</span>
+        <div className="race-gear"><span>Số</span><b>{hud.speed < -0.2 ? 'R' : pace > 0 ? vehicleGear(pace) : 'N'}</b></div>
+      </div>
+      <div className="race-speed-bars" aria-hidden="true">
+        {speedBars.map((bar) => <i key={bar} data-filled={bar <= filledBars || undefined} data-turbo={bar > 12 || undefined} />)}
+      </div>
       <div className="race-energy" data-boosting={hud.boosting || undefined}>
         <Zap size={16} aria-hidden="true" />
         <div className="race-energy-track" role="progressbar" aria-label="Năng lượng tăng tốc" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hud.mana)}><span style={{ width: `${hud.mana}%` }} /></div>
-        <span>{hud.boosting ? 'Tăng tốc' : hud.charging ? 'Cua đẹp' : `${Math.floor(hud.mana)}%`}</span>
+        <span>{hud.impact > 0.17 ? 'Va chạm' : hud.boosting ? 'Tăng tốc' : hud.charging ? 'Cua đẹp' : `${Math.floor(hud.mana)}%`}</span>
       </div>
     </div>
     <RaceMap distance={hud.distance} drivers={drivers} member={member} />
     {hud.startsIn > 0 && <div className="race-countdown" role="status"><Flag size={25} aria-hidden="true" /><strong>{Math.ceil(hud.startsIn / 1000)}</strong><span>Chuẩn bị xuất phát</span></div>}
     <div className="race-actions">
+      <button type="button" className="race-tool" aria-label="Bấm còi" title="Bấm còi (B)" onClick={() => soundCarHorn()}><AudioLines size={17} aria-hidden="true" /></button>
+      <button type="button" className="race-tool" aria-label={volumeLabel} title={volumeLabel} onClick={toggleMute}>{muted ? <VolumeX size={17} aria-hidden="true" /> : <Volume2 size={17} aria-hidden="true" />}</button>
       <button type="button" className="race-tool" aria-label="Đổi góc nhìn" title="Đổi góc nhìn (V)" onClick={toggleWalkView}><Camera size={17} aria-hidden="true" /></button>
       <button type="button" className="race-tool" aria-label="Đưa xe về giữa đường" title="Đưa xe về giữa đường (R)" disabled={finished} onClick={resetRaceCar}><RotateCcw size={17} aria-hidden="true" /></button>
       <button type="button" className="race-tool" title="Phòng đua (E)" onClick={openRacePanel}><Flag size={16} aria-hidden="true" /> {finished ? 'Kết quả' : 'Phòng đua'}</button>
@@ -87,7 +117,7 @@ export function RaceHud() {
       onPointerUp={() => { raceTouch.boost = false; }} onPointerCancel={() => { raceTouch.boost = false; }} onLostPointerCapture={() => { raceTouch.boost = false; }}>
       <Zap size={23} aria-hidden="true" /><span>Tăng tốc</span>
     </button>
-    <div className="race-keys"><span><kbd>Shift</kbd> Tăng tốc</span><span><kbd>R</kbd> Đặt lại xe</span></div>
+    <div className="race-keys"><span><kbd>Shift</kbd> Tăng tốc</span><span><kbd>B</kbd> Còi</span><span><kbd>R</kbd> Đặt lại xe</span></div>
   </div>;
 }
 

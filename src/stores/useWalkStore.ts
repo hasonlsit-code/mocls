@@ -85,7 +85,20 @@ export const useWalkStore = create<WalkState>((set, get) => ({
 }));
 
 export const touchWalkDirections = new Map<number, WalkDirection>();
-export const walkFrame = { pose: null as WalkPose | null, jumpQueued: false, gestureUntil: 0, raceWaiting: false, raceSlot: 2 };
+export const walkFrame = { pose: null as WalkPose | null, jumpQueued: false, gestureUntil: 0, raceWaiting: false, raceSlot: 2, throttle: 0 };
+export const HORN_VISIBLE_MS = 1250;
+let lastHornAt = 0;
+
+export function soundCarHorn() {
+  const pose = walkFrame.pose;
+  const horn = Date.now();
+  if (pose?.ride?.kind !== 'car' || horn - lastHornAt < 520) return false;
+  lastHornAt = horn;
+  const next = { ...pose, horn };
+  walkFrame.pose = next;
+  useWalkStore.setState({ localPose: next });
+  return true;
+}
 
 interface RideLease {
   rideId: RideId;
@@ -186,6 +199,7 @@ function clearLodgeLift() {
 }
 
 function setWorldPose(pose: WalkPose, view: WalkView) {
+  walkFrame.throttle = 0;
   if (!pose.lift) clearLodgeLift();
   touchWalkDirections.clear();
   walkFrame.jumpQueued = false;
@@ -554,6 +568,7 @@ export function returnToSeat() {
   clearLodgeLift();
   touchWalkDirections.clear();
   walkFrame.pose = null;
+  walkFrame.throttle = 0;
   walkFrame.raceWaiting = false;
   walkFrame.jumpQueued = false;
   walkFrame.gestureUntil = 0;

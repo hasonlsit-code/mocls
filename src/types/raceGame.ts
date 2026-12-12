@@ -14,10 +14,12 @@ export interface RaceRecord {
   memberId: string;
   carId: CarId;
   timeMs: number;
+  course?: string;
 }
 
 export interface RaceRoomView {
   id: string;
+  course: string;
   phase: 'waiting' | 'running' | 'finished';
   host: string;
   drivers: RaceDriver[];

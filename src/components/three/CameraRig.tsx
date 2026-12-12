@@ -16,12 +16,12 @@ import {
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useCampfireStore } from '../../stores/useCampfireStore';
 import { useUIStore } from '../../stores/useUIStore';
-import { raceStep, raceTouch, resetRaceCar } from '../../stores/useRaceStore';
-import { raceGround } from '../../config/raceTrack';
+import { raceFeedback, raceStep, raceTouch, resetRaceCar, useRaceStore } from '../../stores/useRaceStore';
+import { raceGround, RACE_SPEED } from '../../config/raceTrack';
 import { CAR_MODELS, SWING } from '../../config/mapRides';
 import { lodgeCameraBlocked } from '../../config/lodge';
 import { furnitureKind, getPoseGround, getWalkingHeight, stepVehicle, stepJump, stepWalk, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
-import { checkRideExpiry, lodgeLiftSway, requestWalkJump, toggleWalkView, touchWalkDirections, useWalkStore, walkFrame, walksIntoLodgeLift, walksOutOfLodgeLift, type WalkDirection } from '../../stores/useWalkStore';
+import { checkRideExpiry, HORN_VISIBLE_MS, lodgeLiftSway, requestWalkJump, toggleWalkView, touchWalkDirections, useWalkStore, walkFrame, walksIntoLodgeLift, walksOutOfLodgeLift, type WalkDirection } from '../../stores/useWalkStore';
 import { bindCharacterCamera } from './characterCameraInput';
 
 const WALK_KEYS: Record<string, WalkDirection> = {
@@ -67,6 +67,20 @@ export function CameraRig() {
   const isWalking = useWalkStore((s) => s.localPose !== null);
   const isCharacterCamera = phase === 'ready' && (cameraPreset === 'my_seat' || isWalking) && seatIndex !== undefined;
 
+  const updateLens = (pose: WalkPose | null, delta: number) => {
+    if (!(camera instanceof THREE.PerspectiveCamera)) return;
+    const race = pose?.race && pose.ride?.kind === 'car' ? pose.ride : null;
+    const speed = race && !reducedMotion ? Math.abs(race.speed) : 0;
+    const fov = race ? 50 + speed / RACE_SPEED.boosted * 21 + (!reducedMotion && raceFeedback()?.boosting ? 4 : 0) : 44;
+    const far = race ? 540 : 180;
+    const next = THREE.MathUtils.damp(camera.fov, fov, 4.5, delta);
+    if (Math.abs(camera.fov - next) > 0.015 || camera.far !== far) {
+      camera.fov = Math.abs(fov - next) < 0.05 ? fov : next;
+      camera.far = far;
+      camera.updateProjectionMatrix();
+    }
+  };
+
   const applySeatLook = (yaw = seatAngles.current.yaw, pitch = seatAngles.current.pitch) => {
     const horizontal = Math.cos(pitch);
     const target = seatLookTarget.current.set(
@@ -107,15 +121,16 @@ export function CameraRig() {
     }
 
     const wide = view === 'wide';
+    const pace = pose.race && ride?.kind === 'car' && !reducedMotion ? Math.abs(ride.speed) / RACE_SPEED.boosted : 0;
     const aimX = pose.x + (wide ? widePan.current.x : 0);
     const aimZ = pose.z + (wide ? widePan.current.y : 0);
     const seatedKind = furnitureKind(pose);
     const aimY = ground + (pose.race ? 1.36 : seatedKind === 'bed' || seatedKind === 'press' ? 0.7 : seatedKind === 'chair' || seatedKind === 'cycle' || ride?.kind === 'car' ? 0.94 : 1.02);
-    const rise = THREE.MathUtils.clamp((wide ? 0.50 : 0.29) - pitch, -0.06, wide ? 1.32 : 1.04);
+    const rise = THREE.MathUtils.clamp((wide ? 0.50 : pose.race ? 0.24 : 0.29) - pitch, -0.06, wide ? 1.32 : 1.04);
     const backX = -Math.sin(yaw) * Math.cos(rise);
     const backZ = -Math.cos(yaw) * Math.cos(rise);
     const up = Math.sin(rise);
-    let distance = pose.race ? (wide ? Math.max(10.2, wideDistance.current) : 6.25) : wide ? wideDistance.current : ride?.kind === 'bike' ? 3.75 : ride?.kind === 'car' && ride.id !== 'car' ? 5.6 : ride ? 4.45 : 3.4;
+    let distance = pose.race ? (wide ? Math.max(10.2, wideDistance.current) : 6.05 + pace * 1.38) : wide ? wideDistance.current : ride?.kind === 'bike' ? 3.75 : ride?.kind === 'car' && ride.id !== 'car' ? 5.6 : ride ? 4.45 : 3.4;
     for (let sample = 0.40; !pose.race && sample < distance; sample += 0.25) {
       const x = aimX + backX * sample;
       const z = aimZ + backZ * sample;
@@ -130,8 +145,12 @@ export function CameraRig() {
     const cameraX = aimX + backX * distance;
     const cameraZ = aimZ + backZ * distance;
     const floor = pose.race ? raceGround(cameraX, cameraZ) : pose.floor === undefined ? getWalkingHeight(cameraX, cameraZ) : getPoseGround(pose);
-    camera.position.set(cameraX, Math.max(aimY + up * distance, floor + 0.27), cameraZ);
-    camera.lookAt(aimX + Math.sin(yaw) * 0.22, aimY, aimZ + Math.cos(yaw) * 0.22);
+    const impact = pose.race && !reducedMotion ? raceFeedback()?.impact ?? 0 : 0;
+    const time = impact ? performance.now() * 0.075 : 0;
+    const bump = Math.sin(time) * impact * 0.13;
+    const lookAhead = pose.race ? 0.75 + pace * 1.25 : 0.22;
+    camera.position.set(cameraX + Math.cos(yaw) * bump, Math.max(aimY + up * distance + Math.cos(time * 1.37) * impact * 0.09, floor + 0.27), cameraZ - Math.sin(yaw) * bump);
+    camera.lookAt(aimX + Math.sin(yaw) * lookAhead, aimY, aimZ + Math.cos(yaw) * lookAhead);
   };
 
   const lookFromSeatAt = ([x, y, z]: CameraPose['target']) => {
@@ -425,6 +444,7 @@ export function CameraRig() {
       raceTouch.boost = false;
       touchWalkDirections.clear();
       walkFrame.jumpQueued = false;
+      walkFrame.throttle = 0;
     };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
@@ -443,11 +463,13 @@ export function CameraRig() {
     walkKeys.current.clear();
     touchWalkDirections.clear();
     walkFrame.jumpQueued = false;
+    walkFrame.throttle = 0;
   }, [isWalking]);
 
   // Pre-login slow cinematic drift toward the cabin + protective ground/cabin bounds
   useFrame(({ clock }, delta) => {
     const t = clock.getElapsedTime();
+    if (!isWalking) updateLens(null, delta);
 
     if (phase === 'login' || phase === 'checking') {
       if (!reducedMotion) {
@@ -477,6 +499,8 @@ export function CameraRig() {
       const now = performance.now();
       const timeStep = Math.min(delta, 0.05);
       const activeRide = previous.ride;
+      walkFrame.throttle = activeRide?.kind === 'car' && !walkFrame.raceWaiting && (!previous.race || useRaceStore.getState().hud.startsIn <= 0)
+        ? Math.abs(forward) : 0;
       // Arriving at another floor keeps the view of a player who stays in the lift.
       if ((previous.race !== walkPose.current.race || activeRide?.kind !== walkPose.current.ride?.kind || previous.floor !== walkPose.current.floor ||
         previous.furniture !== walkPose.current.furniture || previous.lift !== walkPose.current.lift) &&
@@ -519,21 +543,24 @@ export function CameraRig() {
         if (forward || right || jump.height > 0) walkFrame.gestureUntil = 0;
         pose.gesture = now < walkFrame.gestureUntil ? walkFrame.pose?.gesture : undefined;
       }
+      if (pose.horn && Date.now() - pose.horn > HORN_VISIBLE_MS) pose = { ...pose, horn: undefined };
       walkFrame.jumpQueued = false;
       walkFrame.pose = pose;
       walkPose.current = pose;
+      updateLens(pose, delta);
       applyWalkLook(pose);
 
       const published = useWalkStore.getState().localPose;
       const gestureChanged = pose.gesture?.id !== published?.gesture?.id;
+      const hornChanged = pose.horn !== published?.horn;
       const rideChanged = published?.ride?.kind !== pose.ride?.kind ||
         (pose.ride && pose.ride.kind !== 'swing' && published?.ride && published.ride.kind !== 'swing' &&
           (pose.ride.speed !== published.ride.speed || pose.ride.steer !== published.ride.steer)) ||
         (pose.ride?.kind === 'swing' && published?.ride?.kind === 'swing' && Math.abs(pose.ride.angle - published.ride.angle) > 0.012);
       const floorChanged = pose.floor !== published?.floor;
-      if (published && (floorChanged || gestureChanged || now - lastWalkPublish.current >= 130) && (
+      if (published && (floorChanged || gestureChanged || hornChanged || now - lastWalkPublish.current >= 130) && (
         pose.x !== published.x || pose.z !== published.z || pose.yaw !== published.yaw || pose.moving !== published.moving ||
-        (pose.height ?? 0) !== (published.height ?? 0) || floorChanged || gestureChanged || rideChanged
+        (pose.height ?? 0) !== (published.height ?? 0) || floorChanged || gestureChanged || hornChanged || rideChanged
       )) {
         lastWalkPublish.current = now;
         useWalkStore.setState({ localPose: pose });

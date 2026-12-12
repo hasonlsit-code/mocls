@@ -88,7 +88,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
   return (
     <>
       <color attach="background" args={[raceId ? '#9ab6b5' : preset.fogColor]} />
-      <fogExp2 attach="fog" args={raceId ? ['#9ab6b5', 0.007] : [preset.fogColor, preset.fogDensity]} />
+      <fogExp2 attach="fog" args={raceId ? ['#9ab6b5', 0.0035] : [preset.fogColor, preset.fogDensity]} />
 
       {/* Atmospheric Environmental Lighting */}
       <ambientLight color={raceId ? '#e0e9dd' : preset.ambientColor} intensity={raceId ? 0.62 : preset.ambientIntensity + (quality === 'high' ? 0.055 : 0)} />

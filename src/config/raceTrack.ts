@@ -1,10 +1,14 @@
 export const RACE_NAME = 'Đèo Mây';
+export const RACE_COURSE_VERSION = 'deo-may-express';
 export const RACE_GATE = { x: 26.6, z: 17.9, range: 3.4 } as const;
-export const RACE_ORIGIN = { x: 640, z: 590 } as const;
+export const RACE_ORIGIN = { x: 940, z: 760 } as const;
+export const RACE_SCALE = 2.18;
 export const RACE_LAPS = 3;
 export const RACE_CAPACITY = 5;
-export const RACE_START = 12;
-export const RACE_SPEED = { forward: 14.45, reverse: 3.4, boosted: 18 } as const;
+export const RACE_START = 18;
+export const RACE_SPEED = { forward: 32.2, reverse: 5.2, boosted: 47 } as const;
+export const RACE_SHOULDER = 1.45;
+export const RACE_CAR = { halfWidth: 0.88, halfLength: 2.12 } as const;
 export const RACE_COUNTDOWN = 5800;
 export const RACE_LIMIT = 6 * 60_000;
 
@@ -47,10 +51,10 @@ const raw = route.flatMap((b, i) => {
   return Array.from({ length: subdivisions }, (_, step) => {
     const t = step / subdivisions;
     return {
-      x: RACE_ORIGIN.x + smooth(a[0], b[0], c[0], d[0], t),
-      z: RACE_ORIGIN.z + smooth(a[1], b[1], c[1], d[1], t),
-      y: smooth(a[2], b[2], c[2], d[2], t),
-      half: smooth(a[3], b[3], c[3], d[3], t),
+      x: RACE_ORIGIN.x + smooth(a[0], b[0], c[0], d[0], t) * RACE_SCALE,
+      z: RACE_ORIGIN.z + smooth(a[1], b[1], c[1], d[1], t) * RACE_SCALE,
+      y: smooth(a[2], b[2], c[2], d[2], t) * 1.58,
+      half: smooth(a[3], b[3], c[3], d[3], t) * 1.19,
     };
   });
 });
@@ -73,6 +77,8 @@ export const RACE_PADS = [
   { at: 0.058, side: -4.6 }, { at: 0.235, side: 4.2 }, { at: 0.432, side: -4.0 },
   { at: 0.587, side: 4.6 }, { at: 0.766, side: -4.3 }, { at: 0.914, side: 4.5 },
 ] as const;
+export const RACE_PAD_LENGTH = 12;
+export const RACE_PAD_WIDTH = 4.8;
 
 export function raceWrap(distance: number) {
   return ((distance % RACE_LENGTH) + RACE_LENGTH) % RACE_LENGTH;
@@ -125,10 +131,41 @@ export function projectRace(x: number, z: number) {
   return { ...point, side: (x - point.x) * point.tz - (z - point.z) * point.tx, gap: Math.sqrt(best) };
 }
 
+export const RACE_BOULDERS = [
+  [0.145, 1, 1.24], [0.248, -1, 1.43], [0.548, 1, 1.31], [0.707, -1, 1.47], [0.842, 1, 1.31],
+].map(([fraction, side, radius]) => {
+  const road = raceAt(fraction * RACE_LENGTH);
+  return { ...raceAt(road.distance, side * (road.half + 0.40)), radius };
+});
+
 export function inRaceRoad(x: number, z: number) {
-  if (Math.abs(x - RACE_ORIGIN.x) > 180 || Math.abs(z - RACE_ORIGIN.z) > 145) return false;
+  if (Math.abs(x - RACE_ORIGIN.x) > 182 * RACE_SCALE || Math.abs(z - RACE_ORIGIN.z) > 150 * RACE_SCALE) return false;
   const point = projectRace(x, z);
-  return point.gap <= point.half + 1.28;
+  return point.gap <= point.half + RACE_SHOULDER && !RACE_BOULDERS.some((rock) => Math.hypot(x - rock.x, z - rock.z) < rock.radius);
+}
+
+const chassis = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]] as const;
+
+export function raceVehicleBlocked(x: number, z: number, yaw: number, center = projectRace(x, z)) {
+  const limit = center.half + RACE_SHOULDER - 0.16;
+  if (!(center.gap <= limit)) return true;
+  const sin = Math.sin(yaw);
+  const cos = Math.cos(yaw);
+  for (const rock of RACE_BOULDERS) {
+    const dx = rock.x - x;
+    const dz = rock.z - z;
+    if (Math.abs(dx) > 4.2 || Math.abs(dz) > 4.2) continue;
+    const side = Math.max(0, Math.abs(dx * cos - dz * sin) - RACE_CAR.halfWidth);
+    const front = Math.max(0, Math.abs(dx * sin + dz * cos) - RACE_CAR.halfLength);
+    if (side ** 2 + front ** 2 < rock.radius ** 2) return true;
+  }
+  if (center.gap < limit - 2.8) return false;
+  return chassis.some(([s, f]) => {
+    const side = s * RACE_CAR.halfWidth;
+    const front = f * RACE_CAR.halfLength;
+    const corner = projectRace(x + side * cos + front * sin, z - side * sin + front * cos);
+    return corner.gap > corner.half + RACE_SHOULDER - 0.16;
+  });
 }
 
 export function raceGround(x: number, z: number) {

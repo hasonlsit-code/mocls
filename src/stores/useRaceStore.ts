@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { newRaceMeter, stepRaceCar } from '../config/raceMotion';
-import { atRaceGate, projectRace, raceAt, raceDelta, RACE_LAPS, RACE_LENGTH, RACE_TOTAL } from '../config/raceTrack';
+import { atRaceGate, projectRace, raceAt, raceDelta, RACE_COURSE_VERSION, RACE_LAPS, RACE_LENGTH, RACE_TOTAL } from '../config/raceTrack';
 import type { MovingRide } from '../config/mapRides';
 import type { WalkPose } from '../config/world';
 import type { RaceInput, RaceView } from '../types/raceGame';
@@ -18,9 +18,10 @@ interface RaceHud {
   distance: number;
   startsIn: number;
   elapsed: number;
+  impact: number;
 }
 
-const emptyHud: RaceHud = { speed: 0, mana: 0, boosting: false, charging: false, distance: 0, startsIn: 0, elapsed: 0 };
+const emptyHud: RaceHud = { speed: 0, mana: 0, boosting: false, charging: false, distance: 0, startsIn: 0, elapsed: 0, impact: 0 };
 
 interface RaceState {
   open: boolean;
@@ -48,6 +49,7 @@ let active: {
 } | null = null;
 
 export const raceTouch = { boost: false };
+export const raceFeedback = () => active?.meter;
 
 function receiveRace(view: RaceView, latency: number) {
   useRaceStore.setState({ view, error: '' });
@@ -88,7 +90,7 @@ async function queryRace(input: RaceInput, showError = false) {
   try {
     const response = await fetch(mode === 'local_demo' ? '/api/local-campfire/race' : '/api/campfire-race', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-campfire-session': sessionToken },
-      body: JSON.stringify(input), signal: AbortSignal.timeout(7000), keepalive: input.action === 'leave',
+      body: JSON.stringify({ ...input, course: RACE_COURSE_VERSION }), signal: AbortSignal.timeout(7000), keepalive: input.action === 'leave',
     });
     const data = await response.json();
     if (revision !== epoch || sessionToken !== useAuthStore.getState().sessionToken) return;
@@ -198,7 +200,7 @@ export function raceStep(pose: ActiveCar, forward: number, right: number, boost:
     const previous = useRaceStore.getState().hud;
     useRaceStore.setState({ hud: { speed: next.ride.speed, mana: active.meter.mana, boosting: ready && active.meter.boosting,
       charging: ready && active.meter.charging, distance: Math.min(RACE_TOTAL, Math.max(0, active.distance)), startsIn: Math.max(0, active.starts - now),
-      elapsed: active.stopped ? previous.elapsed : Math.max(0, now - active.starts) } });
+      elapsed: active.stopped ? previous.elapsed : Math.max(0, now - active.starts), impact: ready ? active.meter.impact : 0 } });
   }
   return next;
 }

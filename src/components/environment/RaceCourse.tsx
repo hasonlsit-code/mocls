@@ -1,15 +1,14 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { projectRace, raceAt, RACE_BRIDGE, RACE_GATE, RACE_LENGTH, RACE_NAME, RACE_ORIGIN, RACE_PADS, RACE_POINTS, RACE_SECTORS, RACE_START, type RacePoint } from '../../config/raceTrack';
+import { projectRace, raceAngle, raceAt, RACE_BOULDERS, RACE_BRIDGE, RACE_GATE, RACE_LENGTH, RACE_NAME, RACE_ORIGIN, RACE_PAD_LENGTH, RACE_PAD_WIDTH, RACE_PADS, RACE_POINTS, RACE_SCALE, RACE_SECTORS, RACE_SHOULDER, RACE_START, type RacePoint } from '../../config/raceTrack';
 import { getTerrainHeight } from '../../config/world';
 import { mergeColoredParts, type ColoredPart, type Point3 } from '../../utils/coloredGeometry';
 import { box } from './LandmarkModels';
 
-const asphalt = '#38474d';
-const rim = '#c7d0bc';
+const asphalt = '#333e43';
+const rim = '#d1dfcc';
 const gold = '#efad63';
 const signal = '#54e8d4';
-const slate = '#425a61';
 
 function offset(point: RacePoint, side: number, height: number): Point3 {
   return [point.x + point.tz * side, point.y + height, point.z - point.tx * side];
@@ -42,9 +41,13 @@ class ColoredSurface {
 }
 
 function stripe(surface: ColoredSurface, start: number, end: number, side: number, width: number, y: number, color: string) {
-  const a = raceAt(start);
-  const b = raceAt(end);
-  surface.quad(offset(a, side - width / 2, y), offset(b, side - width / 2, y), offset(b, side + width / 2, y), offset(a, side + width / 2, y), color);
+  const steps = Math.ceil((end - start) / 3);
+  let a = raceAt(start);
+  for (let i = 1; i <= steps; i += 1) {
+    const b = raceAt(start + (end - start) * i / steps);
+    surface.quad(offset(a, side - width / 2, y), offset(b, side - width / 2, y), offset(b, side + width / 2, y), offset(a, side + width / 2, y), color);
+    a = b;
+  }
 }
 
 function rail(from: Point3, to: Point3, size: number, color: string): ColoredPart {
@@ -56,17 +59,17 @@ function rail(from: Point3, to: Point3, size: number, color: string): ColoredPar
 
 function terrain() {
   const surface = new ColoredSurface();
-  const n = 96;
-  const m = 78;
+  const n = 138;
+  const m = 104;
   const points = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, j): Point3 => {
     const lx = -205 + i * 405 / n;
     const lz = -154 + j * 303 / m;
-    const x = RACE_ORIGIN.x + lx;
-    const z = RACE_ORIGIN.z + lz;
+    const x = RACE_ORIGIN.x + lx * RACE_SCALE;
+    const z = RACE_ORIGIN.z + lz * RACE_SCALE;
     const near = projectRace(x, z);
-    const drop = Math.max(0, Math.min(1, (near.gap - near.half - 4) / 28));
+    const drop = Math.max(0, Math.min(1, (near.gap - near.half - 5) / 38));
     const valley = 2.0 + 4.4 * Math.sin(lx * 0.038 + lz * 0.019) ** 2 + 3.2 * Math.sin(lz * 0.071 - lx * 0.026);
-    const bridgeGap = Math.max(0, Math.min(1, (near.distance - RACE_BRIDGE.from) / 11, (RACE_BRIDGE.to - near.distance) / 11));
+    const bridgeGap = Math.max(0, Math.min(1, (near.distance - RACE_BRIDGE.from) / 20, (RACE_BRIDGE.to - near.distance) / 20));
     const ravine = bridgeGap * Math.max(0, Math.min(1, (near.half + 15 - near.gap) / 8));
     return [x, ((near.y - 0.50) * (1 - drop) + valley * drop) * (1 - ravine) - 0.9 * ravine, z];
   }));
@@ -92,15 +95,16 @@ function trackModels() {
   for (let i = 0; i < RACE_POINTS.length; i += 1) {
     const a = RACE_POINTS[i];
     const b = RACE_POINTS[(i + 1) % RACE_POINTS.length];
-    road.quad(offset(a, -a.half, 0), offset(b, -b.half, 0), offset(b, b.half, 0), offset(a, a.half, 0), i % 4 === 0 ? '#3b4b50' : asphalt);
+    road.quad(offset(a, -a.half, 0), offset(b, -b.half, 0), offset(b, b.half, 0), offset(a, a.half, 0), i % 4 === 0 ? '#37444a' : asphalt);
     for (const side of [-1, 1]) {
       const edge = (p: RacePoint, swell: number, y: number) => offset(p, side * (p.half + swell), y);
-      road.quad(edge(a, 0, -0.002), edge(b, 0, -0.002), edge(b, 1.45, -0.12), edge(a, 1.45, -0.12), '#947d62');
+      road.quad(edge(a, 0, -0.002), edge(b, 0, -0.002), edge(b, RACE_SHOULDER, -0.12), edge(a, RACE_SHOULDER, -0.12), '#8f7e65');
       accents.quad(edge(a, -0.42, 0.019), edge(b, -0.42, 0.019), edge(b, -0.62, 0.019), edge(a, -0.62, 0.019), rim);
       const overBridge = a.distance > RACE_BRIDGE.from && a.distance < RACE_BRIDGE.to;
-      const dangerous = overBridge || a.y > 10 || i % 34 < 16;
-      if (dangerous) guard.push(rail(edge(a, 1.42, 0.61), edge(b, 1.42, 0.61), 0.118, i % 4 < 2 ? '#756c5a' : '#c4b79c'));
-      if (dangerous && i % 2 === 0) guard.push(box([0.152, 0.78, 0.152], edge(a, 1.42, 0.29), '#343f40'));
+      const guardColor = overBridge ? '#c4c9be' : i % 6 < 3 ? '#9eaaa1' : '#737f7b';
+      guard.push(rail(edge(a, RACE_SHOULDER, 0.57), edge(b, RACE_SHOULDER, 0.57), 0.148, guardColor));
+      guard.push(box([0.19, 0.80, 0.19], edge(a, RACE_SHOULDER, 0.32), '#303c40'));
+      if (i % 2 === 0) guard.push(box([0.19, 0.19, 0.19], edge(a, RACE_SHOULDER - 0.04, 0.72), side === 1 ? '#e5ac64' : '#b4e0c7'));
       if (overBridge) {
         guard.push(rail(edge(a, 1.39, -0.43), edge(b, 1.39, -0.43), 0.59, '#a9ae9f'));
         guard.push(rail(edge(a, 1.45, -0.55), edge(b, 1.44, 0.65), 0.14, '#69817c'));
@@ -134,17 +138,34 @@ function trackModels() {
   }
   for (const pad of RACE_PADS) {
     const start = pad.at * RACE_LENGTH;
-    stripe(accents, start - 3.48, start + 3.48, pad.side, 4.10, 0.028, '#196c6f');
-    for (let i = -2; i <= 2; i += 1) {
-      const base = start + i * 1.10;
-      accents.triangle(raceOffset(base, pad.side - 1.64), raceOffset(base + 0.84, pad.side), raceOffset(base, pad.side + 1.64), signal);
+    stripe(accents, start - RACE_PAD_LENGTH / 2, start + RACE_PAD_LENGTH / 2, pad.side, RACE_PAD_WIDTH, 0.028, '#196c6f');
+    for (let i = -3; i <= 3; i += 1) {
+      const base = start + i * 1.51;
+      accents.triangle(raceOffset(base, pad.side - 1.98), raceOffset(base + 1.18, pad.side), raceOffset(base, pad.side + 1.98), signal);
+    }
+  }
+  for (let s = 24; s < RACE_LENGTH - 4; s += 4.2) {
+    const here = raceAt(s);
+    const turn = raceAngle(raceAt(s + 26).yaw - here.yaw);
+    if (Math.abs(turn) < 0.32) continue;
+    const side = Math.sign(turn);
+    stripe(accents, s, s + 4.15, side * (here.half - 1.08), 0.64, 0.024, Math.floor(s / 4.2) % 2 === 0 ? '#c66c40' : '#e8d1b7');
+  }
+  for (const rock of RACE_BOULDERS) {
+    scenery.push({ geometry: new THREE.DodecahedronGeometry(1), at: [rock.x, rock.y + rock.radius * 0.36, rock.z], color: '#7a7970',
+      scale: [rock.radius, rock.radius * 0.76, rock.radius], rotation: [0.13, rock.yaw, 0.18] });
+    const road = raceAt(rock.distance);
+    const side = (rock.x - road.x) * road.tz - (rock.z - road.z) * road.tx;
+    for (const lead of [-5, 4]) {
+      const marker = raceAt(rock.distance + lead, Math.sign(side) * (road.half + RACE_SHOULDER - 0.28));
+      scenery.push({ geometry: new THREE.ConeGeometry(0.23, 0.68, 9), at: [marker.x, marker.y + .32, marker.z], color: '#ed9b57' });
     }
   }
   for (let i = 0; i < 14; i += 1) {
     const a = i / 14 * Math.PI * 2;
-    const x = RACE_ORIGIN.x + Math.cos(a) * (183 + i % 3 * 16);
-    const z = RACE_ORIGIN.z + Math.sin(a) * (139 + i % 3 * 14);
-    scenery.push({ geometry: new THREE.ConeGeometry(1, 1, 5), at: [x, 10, z], scale: [27 + i % 4 * 6, 26 + i % 6 * 8, 31], rotation: [0, a, 0], color: i % 2 ? '#6d7b7e' : '#72898b' });
+    const x = RACE_ORIGIN.x + Math.cos(a) * (183 + i % 3 * 16) * RACE_SCALE;
+    const z = RACE_ORIGIN.z + Math.sin(a) * (139 + i % 3 * 14) * RACE_SCALE;
+    scenery.push({ geometry: new THREE.ConeGeometry(1, 1, 5), at: [x, 14, z], scale: [(27 + i % 4 * 6) * RACE_SCALE, 46 + i % 6 * 12, 31 * RACE_SCALE], rotation: [0, a, 0], color: i % 2 ? '#6d7b7e' : '#72898b' });
   }
   return { road: road.geometry(), accents: accents.geometry(), ground: terrain(), guard: mergeColoredParts(guard), scenery: mergeColoredParts(scenery) };
 }
@@ -203,7 +224,7 @@ export function RaceCourse() {
     <mesh geometry={models.guard}><meshStandardMaterial vertexColors roughness={0.78} /></mesh>
     <mesh geometry={models.scenery}><meshStandardMaterial vertexColors roughness={0.93} /></mesh>
     <mesh position={[RACE_ORIGIN.x, 0.84, RACE_ORIGIN.z]} rotation={[-Math.PI / 2, 0, 0]}>
-      <planeGeometry args={[393, 291]} /><meshStandardMaterial color="#496f70" roughness={0.43} metalness={0.13} />
+      <planeGeometry args={[393 * RACE_SCALE, 291 * RACE_SCALE]} /><meshStandardMaterial color="#496f70" roughness={0.43} metalness={0.13} />
     </mesh>
     {[RACE_START + 0.5, ...RACE_SECTORS.slice(0, -1).map((value) => value * RACE_LENGTH + RACE_START)].map((distance, index) => {
       const p = raceAt(distance);

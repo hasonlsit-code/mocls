@@ -12,13 +12,14 @@ import { ShortcutGuide } from './components/ui/ShortcutGuide';
 import { TacticsBoardPanel } from './components/board/TacticsBoardPanel';
 import { useSessionHeartbeat } from './hooks/useSessionHeartbeat';
 import { useAmbientAudioSync } from './hooks/useAmbientAudio';
+import { useVehicleAudio } from './hooks/useVehicleAudio';
 import { useRealtimeCampfireEngine } from './hooks/useRealtimeCampfire';
 import { useWebGLSupport } from './hooks/useWebGLSupport';
 import { useAuthStore } from './stores/useAuthStore';
 import { useUIStore } from './stores/useUIStore';
 import { useChatStore } from './stores/useChatStore';
 import type { LodgeFloor } from './config/lodge';
-import { chooseLodgeFloor, interactWithLodge, interactWithRide, releaseRideOnPageHide, returnToSeat, selectCampfireMember, spawnStanding, standUp, useWalkStore, walkFrame, watchRidePlacements } from './stores/useWalkStore';
+import { chooseLodgeFloor, interactWithLodge, interactWithRide, releaseRideOnPageHide, returnToSeat, selectCampfireMember, soundCarHorn, spawnStanding, standUp, useWalkStore, walkFrame, watchRidePlacements } from './stores/useWalkStore';
 import { SHOOTING_RANGE, BULLETIN_BOARD } from './config/world';
 import { getSeatTransform } from './config/constants';
 import type { BulletinTab } from './types/bulletin';
@@ -109,6 +110,7 @@ export function App() {
       const auth = useAuthStore.getState();
       if (auth.phase !== 'ready' || !auth.currentMember || e.repeat || e.altKey || e.ctrlKey || e.metaKey || ui.chillMode || ui.isSettingsOpen ||
         document.activeElement?.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('dialog[open]')) return;
+      if (e.code === 'KeyB' && soundCarHorn()) { e.preventDefault(); return; }
       if (walkFrame.pose?.race && e.code !== 'KeyE') return;
 
       // 1–9 pick those floors, 0 is floor 10 and minus is the roof terrace.
@@ -155,6 +157,7 @@ export function App() {
 
   // Synchronize ambient audio & music layers after user gesture
   useAmbientAudioSync();
+  useVehicleAudio();
 
   const showProtectedHud = phase === 'ready' && Boolean(currentMember) && !chillMode;
 

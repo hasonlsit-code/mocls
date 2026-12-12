@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isCarId, type CarId } from '../src/config/mapRides.js';
 import { canDriveAt, isRidePosition } from '../src/config/world.js';
-import { atRaceGate, inRaceRoad, isRaceId, projectRace, raceDelta, raceGrid, RACE_CAPACITY, RACE_COUNTDOWN, RACE_LAPS, RACE_LENGTH, RACE_LIMIT, RACE_SECTORS, RACE_SPEED, RACE_TOTAL } from '../src/config/raceTrack.js';
+import { atRaceGate, inRaceRoad, isRaceId, projectRace, raceDelta, raceGrid, RACE_CAPACITY, RACE_COUNTDOWN, RACE_COURSE_VERSION, RACE_LAPS, RACE_LENGTH, RACE_LIMIT, RACE_SECTORS, RACE_SPEED, RACE_TOTAL } from '../src/config/raceTrack.js';
 import type { RaceDriver, RaceRecord, RaceRoomView, RaceView } from '../src/types/raceGame.js';
 
 interface Driver extends RaceDriver {
@@ -32,7 +32,7 @@ export class RaceError extends Error {
 function view(state: RaceState, now: number): RaceView {
   const room = state.room;
   return { room: room ? { ...room, drivers: room.drivers.map(({ seenAt, lastAt, lastDistance, ...driver }) => driver) } : null,
-    records: state.records, serverNow: now };
+    records: state.records.filter((record) => record.course === RACE_COURSE_VERSION), serverNow: now };
 }
 
 function finishIfDone(room: Room, now: number) {
@@ -45,6 +45,7 @@ function finishIfDone(room: Room, now: number) {
 function refresh(state: RaceState, now: number) {
   const room = state.room;
   if (!room) return false;
+  if (room.course !== RACE_COURSE_VERSION) { state.room = null; return true; }
   if (room.phase !== 'waiting') return finishIfDone(room, now);
   const waiting = room.drivers.filter((driver) => now - driver.seenAt < 22_000);
   if (waiting.length === room.drivers.length) return false;
@@ -75,9 +76,10 @@ function registerProgress(state: RaceState, room: Room, driver: Driver, input: R
     const crossing = (RACE_TOTAL - driver.distance) / change;
     const minimum = Math.ceil(RACE_TOTAL / (RACE_SPEED.boosted * 1.1) * 1000);
     driver.finishMs = Math.max(minimum, Math.round(previous + (now - previous) * crossing - room.startsAt));
-    const record = state.records.find((item) => item.memberId === driver.memberId);
+    const ownRecord = (item: RaceRecord) => item.memberId === driver.memberId && item.course === RACE_COURSE_VERSION;
+    const record = state.records.find(ownRecord);
     if (!record || driver.finishMs < record.timeMs) {
-      state.records = [...state.records.filter((item) => item.memberId !== driver.memberId), { memberId: driver.memberId, carId: driver.carId, timeMs: driver.finishMs }]
+      state.records = [...state.records.filter((item) => !ownRecord(item)), { memberId: driver.memberId, carId: driver.carId, timeMs: driver.finishMs, course: RACE_COURSE_VERSION }]
         .sort((a, b) => a.timeMs - b.timeMs);
     }
   }
@@ -91,6 +93,7 @@ function registerProgress(state: RaceState, room: Room, driver: Driver, input: R
 export async function actOnRace(store: RaceStore, memberId: string, value: unknown, now = Date.now()): Promise<RaceView> {
   if (!value || typeof value !== 'object') throw new RaceError('Thiếu thao tác trên đường đua.', 400);
   const input = value as Record<string, unknown>;
+  if (input.course !== RACE_COURSE_VERSION) throw new RaceError('Đèo Mây đã đổi đường đua. Hãy tải lại trang để chơi bản mới.', 409);
   const { action, raceId, carId, leaseId } = input;
   if (action === 'create' || action === 'join') {
     if (!isCarId(carId) || !isRaceId(leaseId) || !isRidePosition(input) || !atRaceGate(input.x, input.z) || !canDriveAt(carId, input.x, input.z, input.yaw)) {
@@ -111,7 +114,7 @@ export async function actOnRace(store: RaceStore, memberId: string, value: unkno
       if (room?.phase === 'running') throw new RaceError('Đang có một cuộc đua. Hãy chờ ván tiếp theo.', 409);
       if (action === 'create') {
         if (room?.phase === 'waiting') throw new RaceError('Đã có phòng đang chờ. Bạn có thể tham gia.', 409);
-        state.room = { id: randomUUID(), phase: 'waiting', host: memberId, drivers: [{ memberId, carId, slot: 0, distance: 0, gates: 0, seenAt: now }] };
+        state.room = { id: randomUUID(), course: RACE_COURSE_VERSION, phase: 'waiting', host: memberId, drivers: [{ memberId, carId, slot: 0, distance: 0, gates: 0, seenAt: now }] };
       } else {
         if (room?.phase !== 'waiting') throw new RaceError('Phòng đua đã đóng.', 409);
         if (driver) {

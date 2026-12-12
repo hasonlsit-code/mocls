@@ -3,7 +3,7 @@ import { isStandingGesture, type StandingGesture } from './standingGestures.js';
 import { LANDMARKS, POND_PIER, hitsLandmark, isPavilionDeck, isPierDeck, walkablePier } from './mapLandmarks.js';
 import { BIKE_PARKING, CAR_MODELS, CAR_PARK, carParkRoadDistance, inCarPark, isBikeId, isCarId, MAP_RIDES, SWING, VEHICLE_SPEED, type MapRide, type MovingRide, type RidePosition, type VehicleId } from './mapRides.js';
 import { canWalkInLodge, hitsLodge, isLodgeFloor, isLodgeFurniture, lodgeDoorway, lodgeFloorY, lodgeFurnitureSpot, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE, LODGE_ENTRY, LODGE_LIFT, withinLodge, type LodgeFloor, type LodgeFurnitureId, type LodgeFurnitureKind } from './lodge.js';
-import { inRaceApproach, inRaceRoad, isRaceId, raceGround, RACE_GATE, RACE_SPEED } from './raceTrack.js';
+import { inRaceApproach, isRaceId, raceGround, raceVehicleBlocked, RACE_GATE, RACE_SPEED } from './raceTrack.js';
 
 export const POND = { x: 10.4, z: -4.9, radiusX: 3.55, radiusZ: 3.05, waterY: 0.04 };
 export const BULLETIN_BOARD = { x: -5.30, z: -4.45, yaw: 0.34, width: 3.32 };
@@ -25,6 +25,7 @@ export interface WalkPose {
   furniture?: LodgeFurnitureId;
   lift?: true;
   race?: string;
+  horn?: number;
 }
 
 export function stepJump(height: number, velocity: number, delta: number, jump: boolean) {
@@ -196,15 +197,16 @@ export function isRidePosition(position: unknown): position is RidePosition {
 
 export function isWalkPose(pose: unknown): pose is WalkPose {
   if (!isRidePosition(pose)) return false;
-  const { x, z, yaw, moving, height, gesture, ride, floor, furniture, lift, race } = pose as WalkPose;
+  const { x, z, yaw, moving, height, gesture, ride, floor, furniture, lift, race, horn } = pose as WalkPose;
   const valid = typeof moving === 'boolean'
     && (height === undefined || (typeof height === 'number' && height >= 0 && height <= 0.9))
     && (gesture === undefined || isStandingGesture(gesture));
   if (!valid) return false;
+  if (horn !== undefined && (typeof horn !== 'number' || !Number.isSafeInteger(horn) || horn <= 0 || ride?.kind !== 'car')) return false;
   if (race !== undefined) {
     return isRaceId(race) && floor === undefined && furniture === undefined && lift === undefined && !gesture && !height &&
       ride?.kind === 'car' && isCarId(ride.id) && typeof ride.speed === 'number' && ride.speed >= -RACE_SPEED.reverse && ride.speed <= RACE_SPEED.boosted &&
-      typeof ride.steer === 'number' && Math.abs(ride.steer) <= 1 && inRaceRoad(x, z);
+      typeof ride.steer === 'number' && Math.abs(ride.steer) <= 1 && !raceVehicleBlocked(x, z, yaw);
   }
   if (floor !== undefined) {
     if (!isLodgeFloor(floor) || ride !== undefined) return false;
@@ -267,5 +269,5 @@ export function stepVehicle(pose: WalkPose & { ride: MovingRide }, forward: numb
   const x = pose.x + Math.sin(yaw) * speed * delta;
   const z = pose.z + Math.cos(yaw) * speed * delta;
   if (!canDriveAt(pose.ride.id, x, z, yaw)) return { ...pose, moving: false, ride: { ...pose.ride, speed: 0, steer } };
-  return { x, z, yaw, moving: Math.abs(speed) > 0.03, ride: { ...pose.ride, speed, steer } };
+  return { ...pose, x, z, yaw, moving: Math.abs(speed) > 0.03, ride: { ...pose.ride, speed, steer } };
 }

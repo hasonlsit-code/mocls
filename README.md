@@ -98,7 +98,7 @@ Với dự án Supabase mới, chạy `server/migrations/004_spy_room.sql` trong
 
 ### Đường đua Đèo Mây
 
-Lái ô tô từ bãi xe về phía đông đến cổng Đèo Mây. Bấm **E** hoặc **Bãi đua Đèo Mây** để tạo hoặc vào phòng. Chủ phòng có thể bắt đầu khi có 2–5 người. Ô tô có cùng tốc độ cơ bản trong ba vòng. Cua đúng hướng ở tốc độ cao để tích năng lượng, giữ **Shift** hoặc nút **Tăng tốc** để dùng. Cán dải xanh để tăng tốc tự động, hoặc bấm **R** để đưa xe về giữa đường. Máy chủ lưu thành tích tốt nhất của từng người.
+Lái ô tô từ bãi xe về phía đông đến cổng Đèo Mây. Bấm **E** hoặc **Bãi đua Đèo Mây** để tạo hoặc vào phòng. Chủ phòng có thể bắt đầu khi có 2–5 người. Đường đua dài khoảng 8 km qua ba vòng, với tốc độ trung bình mục tiêu khoảng 120 km/h. Cua đúng hướng ở tốc độ cao để tích năng lượng, giữ **Shift** hoặc nút **Tăng tốc** để dùng. Cán dải xanh để tăng tốc tự động, hoặc bấm **R** để đưa xe về giữa đường sau va chạm. Bấm **B** hoặc nút còi để những người gần đó nghe tiếng còi. Máy chủ lưu thành tích tốt nhất của từng người theo phiên bản đường đua.
 
 Sau các migration xe và không gian chung, chạy `server/migrations/009_race.sql` hoặc `node scripts/migrate-campfire.mjs race` với `POSTGRES_URL` để mở phòng đua trên Vercel.
 

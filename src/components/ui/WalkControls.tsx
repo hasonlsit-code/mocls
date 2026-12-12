@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import { Armchair, Bike, Camera, CarFront, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Footprints } from 'lucide-react';
+import { Armchair, AudioLines, Bike, Camera, CarFront, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Footprints } from 'lucide-react';
 import { getRideId, MAP_RIDES } from '../../config/mapRides';
-import { interactWithRide, isRideOccupied, nearbyRide, standUp, toggleSwingPush, toggleWalkView, touchWalkDirections, useWalkStore, WALK_VIEW_LABELS, type WalkDirection } from '../../stores/useWalkStore';
+import { interactWithRide, isRideOccupied, nearbyRide, soundCarHorn, standUp, toggleSwingPush, toggleWalkView, touchWalkDirections, useWalkStore, WALK_VIEW_LABELS, type WalkDirection } from '../../stores/useWalkStore';
 import { LodgeControls } from './LodgeControls';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useRaceStore } from '../../stores/useRaceStore';
@@ -35,6 +35,9 @@ function RideControls() {
       {ride && kind !== 'swing' && <span className="hearth-pill hidden rounded-full px-3 py-2 text-[11px] text-ivory/80 [@media(pointer:fine)]:inline">W/S tiến lùi · A/D rẽ</span>}
       {ride === 'swing' && <button type="button" aria-pressed={pumping} onClick={toggleSwingPush} className="hearth-pill min-h-10 rounded-full px-3 text-xs font-semibold text-ivory aria-pressed:border-campfire aria-pressed:text-campfire-glow">
         Đung đưa
+      </button>}
+      {ride && kind === 'car' && <button type="button" aria-label="Bấm còi" title="Bấm còi (B)" onClick={() => soundCarHorn()} className="hearth-pill grid min-h-10 min-w-10 place-items-center rounded-full text-campfire">
+        <AudioLines size={17} aria-hidden="true" />
       </button>}
       {ride && <button type="button" aria-label="Đổi góc nhìn" title="Đổi góc nhìn (V)" onClick={(event) => {
         if (event.detail > 0) event.currentTarget.blur();
