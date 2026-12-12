@@ -5,6 +5,9 @@ import type { EnvironmentPresetConfig } from '../../config/environments';
 import type { GraphicsQuality } from '../../types';
 import { SHOOTING_RANGE, getTerrainHeight, pondRadius, POND } from '../../config/world';
 import { nearLandmark } from '../../config/mapLandmarks';
+import { inCarPark } from '../../config/mapRides';
+import { DRIVE_ROUTES, routeDistance, WALK_ROUTES } from '../../config/mapRoutes';
+import { RACE_GATE } from '../../config/raceTrack';
 import { PANORAMA_CAMERA_POSE } from '../../config/cameras';
 import { applyWind, windUniforms } from './windMaterial';
 
@@ -238,9 +241,15 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
       const vz = pos.getZ(i);
       const patches = Math.sin(vx * 0.55 + vz * 0.14) * Math.cos(vz * 0.41 - vx * 0.15);
       const shade = 0.95 + patches * 0.19 + (seededRandom(i) - 0.5) * 0.1;
+      const roadSnow = snowDepth && vx > -15 && vx < 39 && vz > -17 && vz < 27
+        ? inCarPark(vx, vz, 0.5) || (Math.abs(vx - RACE_GATE.x - 0.67) < 4.85 && Math.abs(vz - RACE_GATE.z) < 4.65)
+          ? 0
+          : THREE.MathUtils.smoothstep(Math.min(routeDistance(vx, vz, DRIVE_ROUTES), routeDistance(vx, vz, WALK_ROUTES)), 0.66, 1.55)
+        : 1;
       const exposed = snowDepth
         ? THREE.MathUtils.smoothstep(Math.hypot(vx, vz) + patches * 0.5, 3.5, 5.1)
           * THREE.MathUtils.smoothstep(pondRadius(vx, vz), 0.95, 1.22)
+          * roadSnow
         : 0;
       pos.setY(i, getTerrainHeight(vx, vz) + snowDepth * exposed * (0.76 + patches * 0.32));
       colors[i * 3] = snowDepth ? shade * (0.20 + exposed * 0.76) : shade + patches * 0.1;
