@@ -448,8 +448,8 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
     const count = 22;
     for (let i = 0; i < count; i += 1) {
       const a = (i / count) * Math.PI * 2;
-      const dist = 52 + (i % 3) * 7;
       const radius = 14 + ((i * 5) % 4) * 4.5;
+      const dist = Math.max(52 + (i % 3) * 7, radius + 43);
       const height = 13 + ((i * 7) % 5) * 4.2;
       peaks.push({
         pos: [Math.sin(a) * dist, height * 0.42 - 1.5, Math.cos(a) * dist - 4],
