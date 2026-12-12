@@ -31,24 +31,25 @@ function measure(points: readonly MapPoint[]) {
   };
 }
 
-class Paving {
+class RoadSurface {
   private positions: number[] = [];
   private colors: number[] = [];
   private tint = new THREE.Color();
 
-  private point(x: number, z: number, height: number) {
+  private point(x: number, z: number, height: number, textured: boolean) {
     this.positions.push(x, getWalkingHeight(x, z) + height, z);
-    this.colors.push(this.tint.r, this.tint.g, this.tint.b);
+    const shade = textured ? 1 + 0.042 * Math.sin(x * 1.65 + z * 0.85) * Math.cos(z * 1.14 - x * 0.58) : 1;
+    this.colors.push(this.tint.r * shade, this.tint.g * shade, this.tint.b * shade);
   }
 
-  quad(a: MapPoint, b: MapPoint, c: MapPoint, d: MapPoint, height: number, color: string) {
+  quad(a: MapPoint, b: MapPoint, c: MapPoint, d: MapPoint, height: number, color: string, textured = false) {
     this.tint.set(color);
-    for (const p of [a, b, c, a, c, d]) this.point(p[0], p[1], height);
+    for (const p of [a, b, c, a, c, d]) this.point(p[0], p[1], height, textured);
   }
 
-  strip(a: Sample, b: Sample, l: number, r: number, height: number, color: string) {
+  strip(a: Sample, b: Sample, l: number, r: number, height: number, color: string, textured = false) {
     const edge = (p: Sample, width: number): MapPoint => [p.x + p.nx * width, p.z + p.nz * width];
-    this.quad(edge(a, l), edge(a, r), edge(b, r), edge(b, l), height, color);
+    this.quad(edge(a, l), edge(a, r), edge(b, r), edge(b, l), height, color, textured);
   }
 
   geometry() {
@@ -61,28 +62,21 @@ class Paving {
 }
 
 function roads(snow: boolean) {
-  const paving = new Paving();
-  const markings = new Paving();
-  const pavers = snow ? ['#b8b7ae', '#c2bdb3', '#aaa99f'] : ['#a0927d', '#afa18a', '#9a8b77', '#a69a85'];
-  const mortar = snow ? '#898e8b' : '#776e5f';
-  const stone = snow ? '#c5c9bc' : '#c3ae8e';
+  const paths = new RoadSurface();
+  const drive = new RoadSurface();
+  const markings = new RoadSurface();
+  const soil = snow ? '#918370' : '#927250';
 
   for (const [rank, route] of WALK_ROUTES.entries()) {
     const line = measure(route.points);
     const half = route.width / 2;
-    const bed = 0.029 + rank * 0.004;
-    for (let start = 0, i = 0; start < line.length; start += 0.42, i += 1) {
-      const end = Math.min(line.length, start + 0.42);
+    const bed = 0.041 + rank * 0.004;
+    for (let start = 0; start < line.length; start += 0.37) {
+      const end = Math.min(line.length, start + 0.37);
       const a = line.at(start);
       const b = line.at(end);
-      paving.strip(a, b, -half - 0.07, half + 0.07, bed, mortar);
-      paving.strip(a, b, -half - 0.07, -half + 0.065, bed + 0.012, stone);
-      paving.strip(a, b, half - 0.065, half + 0.07, bed + 0.012, stone);
-      const from = line.at(Math.min(end, start + 0.014));
-      const to = line.at(Math.max(start, end - 0.014));
-      const seam = i % 2 === 0 ? -half * 0.24 : half * 0.24;
-      paving.strip(from, to, -half + 0.08, seam - 0.013, bed + 0.012, pavers[i % pavers.length]);
-      paving.strip(from, to, seam + 0.013, half - 0.08, bed + 0.012, pavers[(i + 2) % pavers.length]);
+      paths.strip(a, b, -half, 0, bed, soil, true);
+      paths.strip(a, b, 0, half, bed, soil, true);
     }
   }
 
@@ -94,8 +88,8 @@ function roads(snow: boolean) {
     for (let start = 0; start < line.length; start += 0.37) {
       const a = line.at(start);
       const b = line.at(Math.min(line.length, start + 0.37));
-      paving.strip(a, b, -half - 0.18, half + 0.18, 0.097, '#79786d');
-      paving.strip(a, b, -half, half, top, asphalt);
+      drive.strip(a, b, -half - 0.18, half + 0.18, 0.097, '#79786d');
+      drive.strip(a, b, -half, half, top, asphalt);
       if (route.id === 'race' && start < 2.75) continue;
       for (const side of [-1, 1]) {
         markings.strip(a, b, side * (half - 0.12) - 0.031, side * (half - 0.12) + 0.031, top + 0.012, '#e1d9c0');
@@ -110,19 +104,18 @@ function roads(snow: boolean) {
     markings.quad([10.15, z], [10.92, z], [10.92, z + 0.21], [10.15, z + 0.21], 0.134, '#e6d5ac');
   }
 
-  // Pavers fan out at the junction where the village paths meet.
+  const sectors = 36;
   for (let ring = 0; ring < 5; ring += 1) {
-    const r0 = ring * 0.39 + 0.016;
-    const r1 = r0 + 0.369;
-    const sectors = Math.max(8, ring * 8);
+    const r0 = ring * 0.39;
+    const r1 = (ring + 1) * 0.39;
     for (let i = 0; i < sectors; i += 1) {
-      const start = (i + (ring % 2) * 0.5) * Math.PI * 2 / sectors + 0.016;
-      const end = start + Math.PI * 2 / sectors - 0.032;
+      const start = i * Math.PI * 2 / sectors;
+      const end = (i + 1) * Math.PI * 2 / sectors;
       const corner = (radius: number, angle: number): MapPoint => [1.95 + Math.cos(angle) * radius, 6.65 + Math.sin(angle) * radius];
-      paving.quad(corner(r0, start), corner(r1, start), corner(r1, end), corner(r0, end), 0.103, ring === 4 ? stone : pavers[(ring + i) % pavers.length]);
+      paths.quad(corner(r0, start), corner(r1, start), corner(r1, end), corner(r0, end), 0.103, soil, true);
     }
   }
-  return { paving: paving.geometry(), markings: markings.geometry() };
+  return { paths: paths.geometry(), drive: drive.geometry(), markings: markings.geometry() };
 }
 
 type SignRow = { label: string; arrow?: string };
@@ -198,7 +191,8 @@ export function MapRoads({ snow, night }: { snow: boolean; night: boolean }) {
   useEffect(() => () => Object.values(surfaces).forEach((mesh) => mesh.dispose()), [surfaces]);
   useEffect(() => () => Object.values(details).forEach((mesh) => mesh.dispose()), [details]);
   return <group name="Bình Nguyên road network">
-    <mesh geometry={surfaces.paving} receiveShadow><meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.93} /></mesh>
+    <mesh name="Compacted dirt paths" geometry={surfaces.paths} receiveShadow><meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={1} /></mesh>
+    <mesh geometry={surfaces.drive} receiveShadow><meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.93} /></mesh>
     <mesh geometry={surfaces.markings}><meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.77} /></mesh>
     <mesh geometry={details.posts} receiveShadow><meshStandardMaterial vertexColors roughness={0.83} /></mesh>
     <mesh geometry={details.bulbs}><meshStandardMaterial vertexColors emissive="#f4ae58" emissiveIntensity={night ? 0.84 : 0.08} /></mesh>

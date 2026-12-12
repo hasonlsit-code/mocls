@@ -70,13 +70,13 @@ export const WAYFINDING = [
 ] as const;
 
 export const MAP_DESTINATIONS = [
-  { id: 'gate', name: 'Cổng Bình Nguyên', at: [3.15, 10.95], hint: 'Đi theo lối lát đá giữa quảng trường.' },
-  { id: 'fire', name: 'Lửa trại', at: [0, 0], hint: 'Qua cổng và đi thẳng theo trục lát đá.' },
+  { id: 'gate', name: 'Cổng Bình Nguyên', at: [3.15, 10.95], hint: 'Từ quảng trường, đi theo lối đất về phía nam.' },
+  { id: 'fire', name: 'Lửa trại', at: [0, 0], hint: 'Qua cổng và đi thẳng theo lối đất.' },
   { id: 'lodge', name: 'Anh Em Home', at: [-13.9, 4.05], hint: 'Từ quảng trường, rẽ sang nhánh phía tây.' },
   { id: 'pond', name: 'Hồ cá và chòi ngắm thác', at: [11.5, 0.42], hint: 'Từ quảng trường, rẽ sang nhánh phía đông.' },
   { id: 'range', name: 'Sân bắn', at: [6.35, 5.15], hint: 'Đi nhánh phía đông và theo biển ở lối rẽ đầu tiên.' },
   { id: 'mill', name: 'Cối xay gió', at: [-10.35, -6.8], hint: 'Đi nhánh tây, rẽ về phía bắc trước Anh Em Home.' },
-  { id: 'tea', name: 'Quầy trà và bãi xe đạp', at: [-2.65, 14.64], hint: 'Theo lối lát đá phía tây của cổng.' },
+  { id: 'tea', name: 'Quầy trà và bãi xe đạp', at: [-2.65, 14.64], hint: 'Theo lối đất phía tây của cổng.' },
   { id: 'garage', name: 'Gara Anh Em', at: [17.5, 17.9], hint: 'Theo đường nhựa từ sân trước cổng đến cửa cuốn.' },
   { id: 'race', name: 'Đèo Mây', at: [RACE_GATE.x, RACE_GATE.z], hint: 'Từ gara, chạy theo đường nhựa vòng phía bắc.' },
 ] as const;

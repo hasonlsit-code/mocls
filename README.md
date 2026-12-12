@@ -92,7 +92,7 @@ Với dự án Supabase mới, chạy `server/migrations/004_spy_room.sql` trong
 
 ### Bản đồ Bình Nguyên
 
-Bấm **M** hoặc **Bản đồ** để xem vị trí của bạn và chọn một địa điểm. Trục lát đá từ cổng dẫn tới quảng trường và lửa trại. Nhánh tây dẫn đến Anh Em Home, cối xay và bảng tin. Nhánh đông nối sân bắn, hồ cá và cầu gỗ. Đường nhựa nối sân trước cổng với gara và cổng đua Đèo Mây. Ba quỹ đất Bắc, Tây và Đông đã có lối tiếp cận cho công trình tương lai.
+Bấm **M** hoặc **Bản đồ** để xem vị trí của bạn và chọn một địa điểm. Lối đất nện từ cổng dẫn tới quảng trường và lửa trại. Nhánh tây dẫn đến Anh Em Home, cối xay và bảng tin. Nhánh đông nối sân bắn, hồ cá và cầu gỗ. Đường nhựa nối sân trước cổng với gara và cổng đua Đèo Mây. Ba quỹ đất Bắc, Tây và Đông đã có lối tiếp cận cho công trình tương lai.
 
 ### Xe mui trần, xe đạp và xích đu
 
