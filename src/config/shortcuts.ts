@@ -11,5 +11,6 @@ export const SHORTCUTS = [
   { keys: ['T'], label: 'Mở tủ đồ' },
   { keys: ['C'], label: 'Mở hoặc thu gọn trò chuyện' },
   { keys: ['H'], label: 'Mở bảng hướng dẫn' },
+  { keys: ['M'], label: 'Mở bản đồ Bình Nguyên' },
   { keys: ['Esc'], label: 'Đóng cửa sổ đang mở' },
 ];

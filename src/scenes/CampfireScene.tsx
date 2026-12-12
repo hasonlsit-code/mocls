@@ -10,6 +10,7 @@ import { CabinBulletinBoard } from '../components/environment/CabinBulletinBoard
 import { ShootingRange } from '../components/environment/ShootingRange';
 import { ClearingDetails } from '../components/environment/ClearingDetails';
 import { CampfireLandmarks } from '../components/environment/CampfireLandmarks';
+import { MapRoads } from '../components/environment/MapRoads';
 import { RideLandmarks } from '../components/environment/MapRides';
 import { RaceCourse, RaceEntrance } from '../components/environment/RaceCourse';
 import { isLodgeExterior } from '../config/lodge';
@@ -134,7 +135,8 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
       <ShootingRange quality={quality} active={phase === 'ready'} onOpen={onOpenShooting} />
       <ClearingDetails quality={quality} />
       <CampfireLandmarks preset={preset} quality={quality} reducedMotion={reducedMotion} />
-      <RideLandmarks quality={quality} snow={preset.snowDepth > 0} />
+      <MapRoads snow={preset.snowDepth > 0} night={preset.celestialType === 'moon'} />
+      <RideLandmarks quality={quality} />
       <RaceEntrance />
       <LodgeBuilding floor={lodgeFloor} quality={quality} night={preset.celestialType === 'moon'} />
       <MeadowDetails quality={quality} weather={preset.weather} />

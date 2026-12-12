@@ -10,6 +10,7 @@ import { GarageControls } from './components/ui/GarageControls';
 import { RaceDialog, RaceHud } from './components/game/RaceGame';
 import { interactWithRace, watchRace } from './stores/useRaceStore';
 import { ShortcutGuide } from './components/ui/ShortcutGuide';
+import { MeadowMap } from './components/ui/MeadowMap';
 import { TacticsBoardPanel } from './components/board/TacticsBoardPanel';
 import { useSessionHeartbeat } from './hooks/useSessionHeartbeat';
 import { useAmbientAudioSync } from './hooks/useAmbientAudio';
@@ -54,6 +55,7 @@ export function App() {
   const [bulletinTab, setBulletinTab] = useState<BulletinTab | null>(null);
   const [shootingOpen, setShootingOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
   const arrivedToken = useRef('');
 
   // Restore valid member session on page load/refresh
@@ -81,6 +83,7 @@ export function App() {
       setBulletinTab(null);
       setShootingOpen(false);
       setGuideOpen(false);
+      setMapOpen(false);
       return;
     }
     if (phase === 'ready' && currentMember && webglSupported && arrivedToken.current !== sessionToken) {
@@ -129,6 +132,7 @@ export function App() {
         case 'KeyT': setWardrobeOpen(true); break;
         case 'KeyC': useChatStore.getState().toggleOpen(); break;
         case 'KeyH': setGuideOpen(true); break;
+        case 'KeyM': setMapOpen(true); break;
         case 'KeyE': {
           const pose = walkFrame.pose;
           if (!pose) return;
@@ -167,7 +171,7 @@ export function App() {
       {/* Lazy-loaded Full-screen Interactive 3D Environment (or 2D Fallback if WebGL is unavailable) */}
       {webglSupported ? (
         <Suspense fallback={<div className="fixed inset-0 bg-midnight" />}>
-          <CampfireScene paused={wardrobeOpen || bulletinTab !== null || cardsOpen || spyOpen || shootingOpen || guideOpen} onOpenBulletin={setBulletinTab} onOpenShooting={openShooting} />
+          <CampfireScene paused={wardrobeOpen || bulletinTab !== null || cardsOpen || spyOpen || shootingOpen || guideOpen || mapOpen} onOpenBulletin={setBulletinTab} onOpenShooting={openShooting} />
         </Suspense>
       ) : (
         <WebGLFallback2D />
@@ -180,7 +184,7 @@ export function App() {
       {showProtectedHud && (
         <>
           <div hidden={racing}>
-          <TopBar onOpenCards={() => setCardsOpen(true)} onOpenSpy={() => setSpyOpen(true)} onOpenWardrobe={() => setWardrobeOpen(true)} onOpenGuide={() => setGuideOpen(true)} onOpenShooting={webglSupported ? undefined : openShooting} onOpenBulletin={webglSupported ? undefined : () => setBulletinTab('news')} />
+          <TopBar onOpenCards={() => setCardsOpen(true)} onOpenSpy={() => setSpyOpen(true)} onOpenWardrobe={() => setWardrobeOpen(true)} onOpenGuide={() => setGuideOpen(true)} onOpenMap={() => setMapOpen(true)} onOpenShooting={webglSupported ? undefined : openShooting} onOpenBulletin={webglSupported ? undefined : () => setBulletinTab('news')} />
           <BottomControls />
           <ChatPanel />
           </div>
@@ -196,6 +200,7 @@ export function App() {
             {shootingOpen && <ShootingGame onClose={() => setShootingOpen(false)} />}
           </Suspense>
           {guideOpen && <ShortcutGuide onClose={() => setGuideOpen(false)} />}
+          {mapOpen && <MeadowMap onClose={() => setMapOpen(false)} />}
         </>
       )}
 

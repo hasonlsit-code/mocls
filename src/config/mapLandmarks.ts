@@ -1,8 +1,7 @@
-import { BIKE_PARKING, carParkRoadDistance, inCarPark, MAP_RIDES } from './mapRides.js';
+import { BIKE_PARKING, inCarPark, MAP_RIDES } from './mapRides.js';
 import { withinLodge } from './lodge.js';
 import { inRaceApproach } from './raceTrack.js';
-
-type MapPoint = readonly [x: number, z: number];
+import { DRIVE_ROUTES, RESERVED_PLOTS, routeDistance, WALK_ROUTES, WAYFINDING } from './mapRoutes.js';
 
 export const LANDMARKS = {
   gate: { x: 3.15, z: 10.95, yaw: 0.06, clearing: 2.5 },
@@ -16,18 +15,6 @@ export const POND_PIER = {
   x: 10.35, shoreZ: -0.84, length: 3.37, landingStart: 1.98,
   halfWidth: 0.76, halfLanding: 1.16, deckY: 0.29, ramp: 0.97,
 } as const;
-
-export const LANDMARK_PATHS = [
-  [[1.12, 4.8], [-0.12, 5.95], [-2.44, 6.1], [-4.42, 5.98], [-5.31, 5.86]],
-  [[-4.42, 5.98], [-5.2, 3.72], [-7.84, 1.69], [-9.33, 0.24], [-9.67, -2.24], [-9.22, -4.63], [-9.52, -5.31]],
-  [[3.24, 0.75], [4.92, 0.96], [6.56, 1.12], [8.03, 0.87], [9.18, 0.63], [10.1, 0.17], [10.35, -0.94]],
-  [[9.18, 0.63], [10.7, 1.78], [12.1, 2.19], [12.71, 1.5]],
-  [[-4.42, 5.98], [-4.92, 6.76], [-4.74, 7.68]],
-  [[3.15, 11.65], [4.19, 12.42], [5.54, 13.32]],
-  [[2.61, 11.03], [1.01, 11.67], [-2.61, 11.7], [-5.38, 11.74]],
-  [[-5.20, 3.72], [-7.16, 3.27], [-8.99, 3.62], [-10.33, 4.05]],
-  [[1.01, 11.67], [1.92, 12.86], [2.02, 14.62], [0.82, 15.42], [-0.86, 15.56], [-2.65, 15.42]],
-] as const satisfies readonly (readonly MapPoint[])[];
 
 export function pierHalfWidth(depth: number) {
   return depth >= POND_PIER.landingStart ? POND_PIER.halfLanding : POND_PIER.halfWidth;
@@ -60,6 +47,8 @@ export function isPavilionDeck(x: number, z: number) {
 }
 
 export function hitsLandmark(x: number, z: number) {
+  if (WAYFINDING.some((sign) => Math.hypot(x - sign.x, z - sign.z) < 0.14) ||
+    RESERVED_PLOTS.some(({ sign }) => Math.hypot(x - sign.x, z - sign.z) < 0.14)) return true;
   if (Math.hypot(x - LANDMARKS.mill.x, z - LANDMARKS.mill.z) < 1.4) return true;
   if (localBox(x, z, LANDMARKS.tea, 0, -0.19, 1.12, 0.72)) return true;
   if (localBox(x, z, LANDMARKS.pavilion, 0, -0.93, 1, 0.24)) return true;
@@ -70,20 +59,14 @@ export function hitsLandmark(x: number, z: number) {
   return isPierDeck(x, z) && !walkablePier(x, z);
 }
 
-function distanceToSegment(x: number, z: number, a: MapPoint, b: MapPoint) {
-  const dx = b[0] - a[0];
-  const dz = b[1] - a[1];
-  const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
-  return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
-}
-
 export function nearLandmark(x: number, z: number, buffer: number, pathHalfWidth: number) {
   return Object.values(LANDMARKS).some((spot) => Math.hypot(x - spot.x, z - spot.z) < spot.clearing + buffer) ||
     inRaceApproach(x, z, Math.max(0, buffer)) ||
     (Math.abs(x - BIKE_PARKING.x) < BIKE_PARKING.clearing + buffer && Math.abs(z - BIKE_PARKING.z) < 2.2 + buffer) ||
     Math.hypot(x - MAP_RIDES.swing.x, z - MAP_RIDES.swing.z) < 2.18 + buffer ||
-    inCarPark(x, z, 1.2 + buffer) || carParkRoadDistance(x, z) < 1.9 + Math.max(0, buffer) ||
+    inCarPark(x, z, 1.2 + buffer) ||
     withinLodge(x, z, Math.max(0.55, buffer + 0.8)) ||
     isPierDeck(x, z, buffer) ||
-    LANDMARK_PATHS.some((path) => path.some((point, index) => index > 0 && distanceToSegment(x, z, path[index - 1], point) < pathHalfWidth));
+    RESERVED_PLOTS.some((plot) => Math.abs(x - plot.x) < plot.halfX + Math.max(0, buffer) && Math.abs(z - plot.z) < plot.halfZ + Math.max(0, buffer)) ||
+    routeDistance(x, z, WALK_ROUTES) < pathHalfWidth || routeDistance(x, z, DRIVE_ROUTES) < pathHalfWidth;
 }

@@ -1,9 +1,10 @@
 import { ALL_SEAT_TRANSFORMS, getSeatTransform } from './constants.js';
 import { isStandingGesture, type StandingGesture } from './standingGestures.js';
 import { LANDMARKS, POND_PIER, hitsLandmark, isPavilionDeck, isPierDeck, walkablePier } from './mapLandmarks.js';
-import { BIKE_PARKING, CAR_MODELS, CAR_PARK, carParkRoadDistance, GARAGE, garageDoorway, garageWall, inCarPark, isBikeId, isCarId, MAP_RIDES, SWING, VEHICLE_SPEED, type MapRide, type MovingRide, type RidePosition, type VehicleId } from './mapRides.js';
+import { BIKE_PARKING, CAR_MODELS, CAR_PARK, GARAGE, garageDoorway, garageWall, inCarPark, isBikeId, isCarId, MAP_RIDES, SWING, VEHICLE_SPEED, type MapRide, type MovingRide, type RidePosition, type VehicleId } from './mapRides.js';
 import { canWalkInLodge, hitsLodge, isLodgeFloor, isLodgeFurniture, lodgeDoorway, lodgeFloorY, lodgeFurnitureSpot, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE, LODGE_ENTRY, LODGE_LIFT, withinLodge, type LodgeFloor, type LodgeFurnitureId, type LodgeFurnitureKind } from './lodge.js';
 import { inRaceApproach, isRaceId, raceGround, raceVehicleBlocked, RACE_GATE, RACE_SPEED } from './raceTrack.js';
+import { DRIVE_ROUTES, RESERVED_PLOTS, routeDistance, WALK_ROUTES } from './mapRoutes.js';
 
 export const POND = { x: 10.4, z: -4.9, radiusX: 3.55, radiusZ: 3.05, waterY: 0.04 };
 export const BULLETIN_BOARD = { x: -5.30, z: -4.45, yaw: 0.34, width: 3.32 };
@@ -47,6 +48,12 @@ export function getTerrainHeight(x: number, z: number): number {
   const bank = Math.max(0, Math.min(1, (radius - 0.79) / 0.23));
   const basin = -0.64 + (meadow + 0.74) * bank * bank * (3 - 2 * bank);
   if (radius < 1.02) return basin;
+  for (const plot of RESERVED_PLOTS) {
+    const edge = Math.max(Math.abs(x - plot.x) - plot.halfX, Math.abs(z - plot.z) - plot.halfZ, 0);
+    if (edge >= 1.65) continue;
+    const t = edge / 1.65;
+    return plot.height + (meadow - plot.height) * t * t * (3 - 2 * t);
+  }
   const laneOutside = Math.max(Math.abs(z - RACE_GATE.z) - 4.5, x - (RACE_GATE.x + 6), RACE_GATE.x - 4.1 - x, 0);
   if (laneOutside < 2.4) {
     const t = laneOutside / 2.4;
@@ -120,7 +127,8 @@ export function withinBulletinBoard(x: number, z: number) {
 
 export function canWalkAt(x: number, z: number, floor?: LodgeFloor, garageOpen = true): boolean {
   if (floor !== undefined) return canWalkInLodge(x, z, floor);
-  if ((Math.hypot(x, z + 1) > 24 && !inCarPark(x, z, -0.2) && !inRaceApproach(x, z) && carParkRoadDistance(x, z) > 1.6) || Math.hypot(x, z) < 1.23) return false;
+  const beyondVillage = Math.hypot(x, z + 1) > 24 && !inCarPark(x, z, -0.2) && !inRaceApproach(x, z);
+  if ((beyondVillage && routeDistance(x, z, DRIVE_ROUTES) > 0.70 && routeDistance(x, z, WALK_ROUTES) > 0.25) || Math.hypot(x, z) < 1.23) return false;
   if (garageWall(x, z) || (!garageOpen && garageDoorway(x, z, 0.12))) return false;
   if (Math.hypot(x - RACE_GATE.x, Math.abs(z - RACE_GATE.z) - 4.28) < 0.33) return false;
   if (Math.abs(x) < 3.5 && z > -9.75 && z < -3.4) return false;

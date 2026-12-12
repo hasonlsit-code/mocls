@@ -3,7 +3,7 @@ import { roadDistance } from './mapRides.js';
 export const RACE_NAME = 'Đèo Mây';
 export const RACE_COURSE_VERSION = 'deo-may-express';
 export const RACE_GATE = { x: 31.2, z: 5.9, range: 3.4 } as const;
-export const RACE_ACCESS_ROAD = [[9.6, 16.7], [8.3, 12.4], [9.8, 8.1], [14.1, 5.9], [RACE_GATE.x - 4, RACE_GATE.z]] as const;
+export const RACE_ACCESS_ROAD = [[9.8, 17.94], [8.94, 15.36], [8.3, 12.4], [9.8, 8.1], [14.1, 5.9], [RACE_GATE.x - 3.72, RACE_GATE.z]] as const;
 export const RACE_ORIGIN = { x: 940, z: 760 } as const;
 export const RACE_SCALE = 2.18;
 export const RACE_LAPS = 3;

@@ -256,34 +256,6 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
   useEffect(() => () => clearingTexture.dispose(), [clearingTexture]);
   useEffect(() => () => meadowTexture.dispose(), [meadowTexture]);
 
-  // Winding dirt & stepping-stone path leading from meadow foreground to campfire & cabin porch
-  const pathSegments = useMemo(() => {
-    const stones: Array<{ pos: [number, number, number]; scale: [number, number, number]; rotY: number }> = [];
-    // Foreground meadow path -> campfire clearing
-    for (let i = 0; i < 24; i += 1) {
-      const t = i / 23;
-      const z = 4.1 + t * 21.5;
-      const x = Math.sin(t * Math.PI * 1.65) * 2.6 + t * 1.4;
-      const y = getTerrainHeight(x, z) + 0.025;
-      stones.push({
-        pos: [x, y, z],
-        scale: [0.68 + (i % 3) * 0.14, 0.06, 0.48 + ((i + 1) % 3) * 0.1],
-        rotY: Math.cos(t * Math.PI * 1.65) * 0.28 + (i % 2) * 0.15,
-      });
-    }
-    // Campfire ring -> Cabin porch steps
-    for (let j = 0; j < 5; j += 1) {
-      const z = -1.45 - j * 0.48;
-      const x = Math.sin(j * 0.8) * 0.12;
-      stones.push({
-        pos: [x, 0.025, z],
-        scale: [0.56, 0.06, 0.34],
-        rotY: (j % 2 === 0 ? 1 : -1) * 0.08,
-      });
-    }
-    return stones;
-  }, []);
-
   // Pine trees around the meadow clearing (keeping sightline along winding path open)
   const treeCount = quality === 'low' ? 46 : quality === 'medium' ? 68 : 88;
   const trees = useMemo(() => {
@@ -622,24 +594,6 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
         <planeGeometry args={[8.7, 8.7]} />
         <meshStandardMaterial map={clearingTexture} color="#6a5340" roughness={0.96} transparent depthWrite={false} />
       </mesh>
-
-      {/* Winding Stepping-Stone & Earth Path */}
-      {pathSegments.map((seg, idx) => (
-        <mesh
-          key={idx}
-          position={seg.pos}
-          rotation={[0, seg.rotY, 0]}
-          scale={seg.scale}
-          receiveShadow
-        >
-          <cylinderGeometry args={[0.55, 0.62, 1, 7]} />
-          <meshStandardMaterial
-            color={idx % 2 === 0 ? '#655c51' : '#554d44'}
-            roughness={0.95}
-            flatShading
-          />
-        </mesh>
-      ))}
 
       {/* Instanced Pine Trees */}
       <instancedMesh

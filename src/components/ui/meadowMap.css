@@ -1,0 +1,37 @@
+.meadow-map {
+  width: min(57rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  margin: auto;
+  overflow: auto;
+  border: 1px solid #ab9474;
+  border-radius: .85rem;
+  color: #f2e6ce;
+  background: #233739;
+  box-shadow: 0 18px 62px #0e1718bf;
+}
+.meadow-map::backdrop { background: #101b20c7; }
+.meadow-map > header { display: flex; justify-content: space-between; align-items: center; padding: .6rem 1rem; border-bottom: 1px solid #99846785; }
+.meadow-map h2 { font: 700 clamp(1.18rem, 4vw, 1.7rem)/1.13 Georgia, serif; }
+.meadow-map-close { display: grid; width: 2.75rem; aspect-ratio: 1; place-items: center; border-radius: .42rem; }
+.meadow-map-close:hover { background: #354e50; }
+.meadow-map-grid { display: grid; grid-template-columns: minmax(0, 2.5fr) minmax(13rem, 1fr); gap: 1rem; padding: .95rem; }
+.meadow-map canvas { display: block; width: 100%; height: auto; border: 1px solid #b0a28a; border-radius: .44rem; background: #ebe3d1; cursor: crosshair; }
+.meadow-map-key { display: flex; flex-wrap: wrap; gap: .4rem .9rem; list-style: none; margin: .65rem 0 0; padding: 0; color: #dfd2ba; font-size: .75rem; }
+.meadow-map-key li { display: flex; align-items: center; gap: .32rem; }
+.meadow-map-key i { display: inline-block; width: .82rem; height: .48rem; border: 1px solid #ece2bb44; border-radius: .12rem; }
+.meadow-key-walking { background: #ba9b6f; }
+.meadow-key-driving { background: #56646a; }
+.meadow-key-plot { background: #d4d5ad; }
+.meadow-map-key .meadow-key-position { width: .55rem; height: .55rem; border-color: #f2e6ce; border-radius: 50%; background: #277b72; }
+.meadow-map-places { display: grid; gap: .23rem; }
+.meadow-map-places button { display: flex; align-items: center; gap: .46rem; min-height: 2.3rem; text-align: left; padding: .26rem .42rem; border: 1px solid #75847c66; border-radius: .36rem; background: #2c4547; font-size: .78rem; }
+.meadow-map-places button:hover { background: #395758; }
+.meadow-map-places button[aria-pressed=true] { background: #514639; border-color: #d1ad7a; }
+.meadow-map-places span { min-width: 1.2rem; text-align: center; color: #f2d19b; font-variant-numeric: tabular-nums; }
+.meadow-map-hint { min-height: 2.5rem; margin-top: .6rem; color: #e9d4ae; font-size: .79rem; line-height: 1.35; }
+.meadow-map button:focus-visible { outline: 2px solid #f2d19b; outline-offset: 2px; }
+@media (max-width: 670px) {
+  .meadow-map-grid { grid-template-columns: 1fr; gap: .65rem; padding: .7rem; }
+  .meadow-map-places { grid-template-columns: 1fr 1fr; }
+  .meadow-map-places button { min-height: 2.65rem; }
+}

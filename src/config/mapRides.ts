@@ -29,7 +29,7 @@ export const GARAGE = {
 export interface GarageState { open: boolean; revision: number; resetId: string | null }
 export const INITIAL_GARAGE: GarageState = { open: false, revision: 0, resetId: null };
 /** Centre line of the road from the gate path to the car park aisle. */
-export const CAR_PARK_ROAD = [[5.0, 12.9], [7.6, 15.0], [10.1, 16.9], [12.6, 17.9]] as const;
+export const CAR_PARK_ROAD = [[4.68, 20.63], [6.42, 19.18], [8.6, 18.04], [10.25, 17.90], [11.62, 17.90]] as const;
 
 interface CarModel {
   name: string;
@@ -129,11 +129,6 @@ function distanceToSegment(x: number, z: number, a: readonly [number, number], b
   const dz = b[1] - a[1];
   const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
   return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
-}
-
-/** Distance from the access road's centre line. */
-export function carParkRoadDistance(x: number, z: number) {
-  return roadDistance(x, z, CAR_PARK_ROAD);
 }
 
 export function roadDistance(x: number, z: number, road: readonly (readonly [number, number])[]) {

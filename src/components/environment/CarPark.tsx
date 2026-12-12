@@ -1,9 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { CAR_PARK, CAR_PARK_ROAD, GARAGE } from '../../config/mapRides';
-import { RACE_ACCESS_ROAD } from '../../config/raceTrack';
-import { getTerrainHeight } from '../../config/world';
+import { CAR_PARK, GARAGE } from '../../config/mapRides';
 import { useUIStore } from '../../stores/useUIStore';
 import { interactWithGarage, useWalkStore } from '../../stores/useWalkStore';
 import type { GraphicsQuality } from '../../types';
@@ -12,56 +10,6 @@ import { box } from './LandmarkModels';
 import { RideSign } from './MapRides';
 
 const { minX, maxX, minZ, maxZ, ground, aisleZ, northZ, southZ, bay } = CAR_PARK;
-
-function asphaltTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = '#3b3e41';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 6000; i += 1) {
-      const shade = 40 + Math.random() * 60;
-      ctx.fillStyle = `rgba(${shade},${shade},${shade + 3},0.55)`;
-      ctx.fillRect(Math.random() * 256, Math.random() * 256, 1.4, 1.4);
-    }
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(6, 7);
-  texture.anisotropy = 8;
-  return texture;
-}
-
-/** Road ribbon draped over the meadow from the gate path to the car park aisle. */
-function buildRoad(points: typeof CAR_PARK_ROAD | typeof RACE_ACCESS_ROAD, halfWidth: number) {
-  const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
-  const steps = 78;
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-  for (let i = 0; i <= steps; i += 1) {
-    const t = i / steps;
-    const point = curve.getPointAt(t);
-    const tangent = curve.getTangentAt(t);
-    const side = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize().multiplyScalar(halfWidth);
-    for (const sign of [-1, 1]) {
-      const edge = point.x + side.x * sign;
-      const x = points === CAR_PARK_ROAD ? Math.min(edge, minX + 0.02) : edge;
-      const z = point.z + side.z * sign;
-      positions.push(x, getTerrainHeight(x, z) + 0.035, z);
-      uvs.push(sign < 0 ? 0 : 1, t * 6);
-    }
-    if (i < steps) indices.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
-}
 
 const steel = '#26373a';
 const concrete = '#747874';
@@ -159,21 +107,15 @@ function RollerDoor() {
   </instancedMesh>;
 }
 
-export function CarPark({ quality, snow }: { quality: GraphicsQuality; snow: boolean }) {
-  const texture = useMemo(asphaltTexture, []);
-  const road = useMemo(() => buildRoad(CAR_PARK_ROAD, 1.55), []);
-  const raceRoad = useMemo(() => buildRoad(RACE_ACCESS_ROAD, 2.15), []);
+export function CarPark({ quality }: { quality: GraphicsQuality }) {
   const models = useMemo(showroomGeometry, []);
   const open = useWalkStore((state) => state.garage.open);
-  useEffect(() => () => { texture.dispose(); road.dispose(); raceRoad.dispose(); Object.values(models).forEach((geometry) => geometry.dispose()); }, [texture, road, raceRoad, models]);
+  useEffect(() => () => Object.values(models).forEach((geometry) => geometry.dispose()), [models]);
   return <group name="Anh Em Auto showroom">
     <mesh position={[centerX, ground + 0.004, (minZ + maxZ) / 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
       <planeGeometry args={[maxX - minX, maxZ - minZ]} />
       <meshStandardMaterial color="#707b7a" roughness={0.39} metalness={0.16} />
     </mesh>
-    {[road, raceRoad].map((geometry) => <mesh key={geometry.id} geometry={geometry} receiveShadow>
-      <meshStandardMaterial side={THREE.DoubleSide} map={texture} color={snow ? '#c3c8c9' : '#f0f0f0'} roughness={0.92} />
-    </mesh>)}
     <mesh geometry={models.shell} castShadow={quality === 'high'} receiveShadow><meshStandardMaterial vertexColors roughness={0.69} /></mesh>
     <mesh geometry={models.decals}><meshStandardMaterial vertexColors roughness={0.6} /></mesh>
     <mesh geometry={models.lights}><meshBasicMaterial vertexColors toneMapped={false} /></mesh>
@@ -201,10 +143,6 @@ export function CarPark({ quality, snow }: { quality: GraphicsQuality; snow: boo
         <boxGeometry args={[0.38, 0.52, 0.14]} /><meshStandardMaterial color="#253638" />
       </mesh>
       <mesh position={[0, 1.24, 0.095]}><circleGeometry args={[0.069, 18]} /><meshBasicMaterial color={open ? '#95e0b5' : '#f3b677'} /></mesh>
-    </group>
-    <group position={[12.9, getTerrainHeight(12.9, 9.2), 9.2]} rotation={[0, -Math.PI / 6, 0]}>
-      <mesh position={[0, 0.64, 0]}><boxGeometry args={[0.1, 1.27, 0.1]} /><meshStandardMaterial color={steel} /></mesh>
-      <RideSign label="Đèo Mây →" position={[0, 1.44, 0.06]} size={[1.71, 0.39]} palette="garage" />
     </group>
   </group>;
 }

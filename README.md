@@ -90,6 +90,10 @@ Bấm **Gián điệp** hoặc phím **I** sau khi đăng nhập. Bàn dành cho
 
 Với dự án Supabase mới, chạy `server/migrations/004_spy_room.sql` trong SQL Editor hoặc chạy `node scripts/migrate-campfire.mjs spy` với `POSTGRES_URL` trên máy chủ.
 
+### Bản đồ Bình Nguyên
+
+Bấm **M** hoặc **Bản đồ** để xem vị trí của bạn và chọn một địa điểm. Trục lát đá từ cổng dẫn tới quảng trường và lửa trại. Nhánh tây dẫn đến Anh Em Home, cối xay và bảng tin. Nhánh đông nối sân bắn, hồ cá và cầu gỗ. Đường nhựa nối sân trước cổng với gara và cổng đua Đèo Mây. Ba quỹ đất Bắc, Tây và Đông đã có lối tiếp cận cho công trình tương lai.
+
 ### Xe mui trần, xe đạp và xích đu
 
 7 ô tô có chỗ đỗ trong Gara Anh Em ở phía đông nam. Đến gần để mở cửa cuốn hoặc bấm **Đưa xe về gara** để thu hồi cả 7 xe. Bãi xe đạp nằm gần cổng. Đến gần xe hoặc xích đu cạnh quầy trà, rồi bấm nút trên màn hình hoặc phím **E**. Dùng **WASD**, phím mũi tên hoặc nút điều hướng cảm ứng để lái. Xe giữ nguyên vị trí khi người lái xuống. Bấm **V** hoặc nút đổi góc nhìn để chuyển giữa góc thứ nhất, góc thứ ba và góc rộng. Khi ngồi xích đu, bấm **Đung đưa** để lấy đà.

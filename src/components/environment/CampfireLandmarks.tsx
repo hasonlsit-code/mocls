@@ -2,33 +2,11 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { EnvironmentPresetConfig } from '../../config/environments';
-import { isPierDeck, LANDMARKS, LANDMARK_PATHS, POND_PIER } from '../../config/mapLandmarks';
-import { canWalkAt, getTerrainHeight, pavilionFloorHeight, pierHeight } from '../../config/world';
+import { LANDMARKS, POND_PIER } from '../../config/mapLandmarks';
+import { getTerrainHeight, pavilionFloorHeight, pierHeight } from '../../config/world';
 import type { GraphicsQuality } from '../../types';
-import { mergeColoredParts, type ColoredPart, type Point3 } from '../../utils/coloredGeometry';
+import { type Point3 } from '../../utils/coloredGeometry';
 import { gateModel, millModel, pavilionModel, pierModel, sailsModel, teaModel } from './LandmarkModels';
-
-const trailColors = ['#756953', '#87775e', '#716857', '#958066', '#797a66'];
-
-function trailModel(snow: boolean) {
-  const parts: ColoredPart[] = [];
-  let stone = 0;
-  for (const route of LANDMARK_PATHS) {
-    const curve = new THREE.CatmullRomCurve3(route.map(([x, z]) => new THREE.Vector3(x, 0, z)));
-    const count = Math.ceil(curve.getLength() / 0.56);
-    for (let i = 0; i <= count; i += 1) {
-      const progress = i / count;
-      const { x, z } = curve.getPointAt(progress);
-      if (!canWalkAt(x, z) || isPierDeck(x, z)) continue;
-      const direction = curve.getTangentAt(progress);
-      const height = getTerrainHeight(x, z) + (snow ? 0.16 : 0.025);
-      const width = 0.43 + stone % 4 * 0.073;
-      parts.push({ geometry: new THREE.CylinderGeometry(0.52, 0.61, 1, 7), at: [x, height, z], scale: [width, 0.067, 0.40], rotation: [0, Math.atan2(direction.x, direction.z) + (stone % 3 - 1) * 0.15, 0], color: snow ? '#b9b9aa' : trailColors[stone % trailColors.length] });
-      stone += 1;
-    }
-  }
-  return mergeColoredParts(parts);
-}
 
 function carving(text: string) {
   const canvas = document.createElement('canvas');
@@ -114,7 +92,7 @@ export function CampfireLandmarks({ preset, quality, reducedMotion }: {
   const cast = quality === 'high';
   const glow = preset.celestialType === 'moon' ? 1.55 : 0.73;
   const sails = useRef<THREE.Group>(null);
-  const structures = useMemo(() => ({ gate: gateModel(snow), tea: teaModel(snow), mill: millModel(snow), pavilion: pavilionModel(snow), trail: trailModel(snow) }), [snow]);
+  const structures = useMemo(() => ({ gate: gateModel(snow), tea: teaModel(snow), mill: millModel(snow), pavilion: pavilionModel(snow) }), [snow]);
   const sailsGeometry = useMemo(sailsModel, []);
   const pier = useMemo(pierModel, []);
   useEffect(() => () => Object.values(structures).forEach((geometry) => geometry.dispose()), [structures]);
@@ -127,9 +105,6 @@ export function CampfireLandmarks({ preset, quality, reducedMotion }: {
   });
 
   return <group name="Bình Nguyên landmarks">
-    <mesh name="Branching stone paths" geometry={structures.trail} receiveShadow>
-      <meshStandardMaterial vertexColors roughness={0.94} />
-    </mesh>
     <group name="Bình Nguyên entrance gate" position={location(LANDMARKS.gate, snow)} rotation={[0, LANDMARKS.gate.yaw, 0]}>
       <mesh geometry={structures.gate} castShadow={cast} receiveShadow><meshStandardMaterial vertexColors roughness={0.87} /></mesh>
       <CarvedSign text="Bình Nguyên" at={[0, 2.48, 0.224]} width={2.05} height={0.374} />

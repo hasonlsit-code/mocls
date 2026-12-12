@@ -33,6 +33,7 @@ export function ShortcutGuide({ onClose }: { onClose: () => void }) {
         </section>
         <section className="space-y-2 rounded-xl border border-ivory/10 bg-[#1d2b34] p-3.5">
           <h3 className="flex items-center gap-2 font-semibold"><MapPin size={17} className="text-campfire" aria-hidden="true" /> Khám phá bản đồ</h3>
+          <p className="text-sm text-ivory/85">Bấm M hoặc nút Bản đồ để xem vị trí của bạn và chọn địa điểm. Từ cổng, theo lối lát đá đến quảng trường. Đường nhựa từ sân trước cổng dẫn vào gara và nối đến Đèo Mây.</p>
           <p className="text-sm text-ivory/85">Bấm ghế có tên bạn để ngồi lại. Bảng tin nằm bên trái hiên nhà gỗ. Sân bắn súng nằm bên phải lối vào khi bạn nhìn về phía nhà.</p>
           <p className="text-sm text-ivory/85">Theo lối đá về phía trái đống lửa để đến cối xay gió. Quầy trà nằm ngay sau bãi xe đạp gần cổng. Cầu gỗ và chòi ngắm thác nằm bên hồ cá.</p>
           <p className="text-sm text-ivory/85">Bãi xe đạp ở ngay sau cổng. Gara Anh Em ở cuối đường nhựa về phía đông nam. Đến gần để mở cửa cuốn hoặc dùng nút Đưa xe về gara để xếp lại cả 7 ô tô. Dùng W/S để tiến hoặc lùi và A/D để rẽ. Khi ngồi trên xe hoặc xích đu, bấm V để đổi góc nhìn. Xích đu nằm trên lối đá phía trái đống lửa.</p>

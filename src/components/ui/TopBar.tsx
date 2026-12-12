@@ -6,6 +6,7 @@ import {
   Flame,
   Spade,
   LogOut,
+  Map,
   Maximize2,
   Minimize2,
   Music,
@@ -27,8 +28,9 @@ import { getInitials } from '../../utils/formatTime';
 import { selectCampfireMember } from '../../stores/useWalkStore';
 import { VoiceChat } from '../chat/VoiceChat';
 
-export function TopBar({ onOpenCards, onOpenSpy, onOpenWardrobe, onOpenGuide, onOpenShooting, onOpenBulletin }: {
+export function TopBar({ onOpenCards, onOpenSpy, onOpenWardrobe, onOpenGuide, onOpenMap, onOpenShooting, onOpenBulletin }: {
   onOpenCards: () => void; onOpenSpy: () => void; onOpenWardrobe: () => void; onOpenGuide: () => void;
+  onOpenMap: () => void;
   onOpenShooting?: () => void; onOpenBulletin?: () => void;
 }) {
   const mode = useAuthStore((s) => s.mode);
@@ -98,6 +100,9 @@ export function TopBar({ onOpenCards, onOpenSpy, onOpenWardrobe, onOpenGuide, on
           </button>}
           <button type="button" onClick={onOpenSpy} title="Ai là gián điệp? (I)" aria-label="Ai là gián điệp?" className="hearth-pill rounded-full px-2.5 py-1.5 flex items-center gap-1.5 text-xs font-semibold text-campfire-glow cursor-pointer">
             <Fingerprint className="w-3.5 h-3.5" aria-hidden="true" /> Gián điệp
+          </button>
+          <button type="button" onClick={onOpenMap} title="Bản đồ (M)" className="hearth-pill rounded-full px-2.5 py-1.5 flex items-center gap-1.5 text-xs font-semibold text-campfire-glow cursor-pointer">
+            <Map className="w-3.5 h-3.5" aria-hidden="true" /> Bản đồ
           </button>
         </div>
 

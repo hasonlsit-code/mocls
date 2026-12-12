@@ -390,10 +390,10 @@ export function RideLantern({ position }: { position: Point3 }) {
   </group>;
 }
 
-export function RideLandmarks({ quality, snow }: { quality: GraphicsQuality; snow: boolean }) {
+export function RideLandmarks({ quality }: { quality: GraphicsQuality }) {
   const swing = MAP_RIDES.swing;
   return <>
-    <CarPark quality={quality} snow={snow} />
+    <CarPark quality={quality} />
     <group name="Bicycle parking rack" position={[BIKE_PARKING.x, getWalkingHeight(BIKE_PARKING.x, BIKE_PARKING.z), BIKE_PARKING.z]} rotation={[0, BIKE_PARKING.yaw, 0]}>
       <mesh geometry={bikeRack} castShadow={quality === 'high'} receiveShadow><meshStandardMaterial vertexColors roughness={0.86} /></mesh>
       <RideSign label="Bãi xe đạp" position={[0, 2.17, -1.218]} size={[1.51, 0.34]} />
