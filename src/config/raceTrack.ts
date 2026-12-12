@@ -1,6 +1,9 @@
+import { roadDistance } from './mapRides.js';
+
 export const RACE_NAME = 'Đèo Mây';
 export const RACE_COURSE_VERSION = 'deo-may-express';
-export const RACE_GATE = { x: 26.6, z: 17.9, range: 3.4 } as const;
+export const RACE_GATE = { x: 31.2, z: 5.9, range: 3.4 } as const;
+export const RACE_ACCESS_ROAD = [[9.6, 16.7], [8.3, 12.4], [9.8, 8.1], [14.1, 5.9], [RACE_GATE.x - 4, RACE_GATE.z]] as const;
 export const RACE_ORIGIN = { x: 940, z: 760 } as const;
 export const RACE_SCALE = 2.18;
 export const RACE_LAPS = 3;
@@ -174,7 +177,8 @@ export function raceGround(x: number, z: number) {
 }
 
 export function inRaceApproach(x: number, z: number, margin = 0) {
-  return x >= 21.8 - margin && x <= 32.1 + margin && Math.abs(z - RACE_GATE.z) <= 4.5 + margin;
+  return (x >= RACE_GATE.x - 4.1 - margin && x <= RACE_GATE.x + 6 + margin &&
+    Math.abs(z - RACE_GATE.z) <= 4.5 + margin) || roadDistance(x, z, RACE_ACCESS_ROAD) <= 2.4 + margin;
 }
 
 export function atRaceGate(x: number, z: number) {
@@ -186,7 +190,7 @@ export function raceGrid(slot: number) {
 }
 
 export function raceExit(slot = 2) {
-  return { x: 26.65 + (slot % 2) * 2.25, z: RACE_GATE.z + (slot - 2) * 1.43, yaw: -Math.PI / 2 };
+  return { x: RACE_GATE.x + 0.8 + (slot % 2) * 2.25, z: RACE_GATE.z + (slot - 2) * 1.43, yaw: -Math.PI / 2 };
 }
 
 export function isRaceId(value: unknown): value is string {

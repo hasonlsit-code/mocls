@@ -18,14 +18,16 @@ export const BIKE_COLORS = {
 export type BikeId = keyof typeof BIKE_COLORS;
 export const BIKE_IDS = Object.keys(BIKE_COLORS) as BikeId[];
 
-/**
- * The car park south-east of the gate: a carport row of four bays to the north and an open row of three to the south,
- * either side of an aisle that the access road joins from the west.
- */
 export const CAR_PARK = {
   minX: 11.6, maxX: 23.4, minZ: 10.6, maxZ: 25.0, ground: 0.42,
   aisleZ: 17.9, northZ: 13.3, southZ: 22.5, bay: 2.6,
 } as const;
+export const GARAGE = {
+  doorX: CAR_PARK.minX + 0.14, doorHalf: 2.85, doorHeight: 3.12,
+  panelX: CAR_PARK.minX - 0.45, panelZ: CAR_PARK.aisleZ + 3.3,
+} as const;
+export interface GarageState { open: boolean; revision: number; resetId: string | null }
+export const INITIAL_GARAGE: GarageState = { open: false, revision: 0, resetId: null };
 /** Centre line of the road from the gate path to the car park aisle. */
 export const CAR_PARK_ROAD = [[5.0, 12.9], [7.6, 15.0], [10.1, 16.9], [12.6, 17.9]] as const;
 
@@ -131,7 +133,22 @@ function distanceToSegment(x: number, z: number, a: readonly [number, number], b
 
 /** Distance from the access road's centre line. */
 export function carParkRoadDistance(x: number, z: number) {
+  return roadDistance(x, z, CAR_PARK_ROAD);
+}
+
+export function roadDistance(x: number, z: number, road: readonly (readonly [number, number])[]) {
   let best = Infinity;
-  for (let i = 1; i < CAR_PARK_ROAD.length; i += 1) best = Math.min(best, distanceToSegment(x, z, CAR_PARK_ROAD[i - 1], CAR_PARK_ROAD[i]));
+  for (let i = 1; i < road.length; i += 1) best = Math.min(best, distanceToSegment(x, z, road[i - 1], road[i]));
   return best;
+}
+
+export function garageDoorway(x: number, z: number, pad = 0) {
+  return Math.abs(x - GARAGE.doorX) < 0.22 + pad && Math.abs(z - CAR_PARK.aisleZ) < GARAGE.doorHalf + pad;
+}
+
+export function garageWall(x: number, z: number) {
+  const { minX, maxX, minZ, maxZ } = CAR_PARK;
+  if (!inCarPark(x, z, 0.15)) return false;
+  return z < minZ + 0.28 || z > maxZ - 0.28 || x > maxX - 0.28 ||
+    (x < GARAGE.doorX + 0.13 && Math.abs(z - CAR_PARK.aisleZ) >= GARAGE.doorHalf);
 }

@@ -18,10 +18,10 @@ import { useCampfireStore } from '../../stores/useCampfireStore';
 import { useUIStore } from '../../stores/useUIStore';
 import { raceFeedback, raceStep, raceTouch, resetRaceCar, useRaceStore } from '../../stores/useRaceStore';
 import { raceGround, RACE_SPEED } from '../../config/raceTrack';
-import { CAR_MODELS, SWING } from '../../config/mapRides';
+import { CAR_MODELS, garageDoorway, garageWall, SWING } from '../../config/mapRides';
 import { lodgeCameraBlocked } from '../../config/lodge';
 import { furnitureKind, getPoseGround, getWalkingHeight, stepVehicle, stepJump, stepWalk, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
-import { checkRideExpiry, HORN_VISIBLE_MS, lodgeLiftSway, requestWalkJump, toggleWalkView, touchWalkDirections, useWalkStore, walkFrame, walksIntoLodgeLift, walksOutOfLodgeLift, type WalkDirection } from '../../stores/useWalkStore';
+import { checkRideExpiry, garagePassable, HORN_VISIBLE_MS, lodgeLiftSway, requestWalkJump, toggleWalkView, touchWalkDirections, useWalkStore, walkFrame, walksIntoLodgeLift, walksOutOfLodgeLift, type WalkDirection } from '../../stores/useWalkStore';
 import { bindCharacterCamera } from './characterCameraInput';
 
 const WALK_KEYS: Record<string, WalkDirection> = {
@@ -136,7 +136,8 @@ export function CameraRig() {
       const z = aimZ + backZ * sample;
       const y = aimY + up * sample;
       const insideCabin = Math.abs(x) < 3.53 && z < -3.36 && z > -9.77 && y < 4.7;
-      if (insideCabin || lodgeCameraBlocked(x, y, z, pose.floor) || (y < 2.68 && withinBulletinBoard(x, z)) ||
+      const garageObstruction = y < 4.16 && pose.floor === undefined && (garageWall(x, z) || (!garagePassable() && garageDoorway(x, z)));
+      if (insideCabin || garageObstruction || lodgeCameraBlocked(x, y, z, pose.floor) || (y < 2.68 && withinBulletinBoard(x, z)) ||
         (pose.floor === undefined && y < getWalkingHeight(x, z) + 0.27)) {
         distance = Math.max(0.25, sample - 0.28);
         break;
@@ -525,7 +526,7 @@ export function CameraRig() {
       } else if (previous.furniture || previous.lift) {
         pose = previous;
       } else if (activeRide && activeRide.kind !== 'swing') {
-        pose = stepVehicle({ ...previous, ride: activeRide }, forward, right, timeStep);
+        pose = stepVehicle({ ...previous, ride: activeRide }, forward, right, timeStep, garagePassable());
       } else if (activeRide?.kind === 'swing') {
         const motion = swing.current;
         motion.time += timeStep * 2.38;
@@ -533,7 +534,7 @@ export function CameraRig() {
         motion.amplitude = THREE.MathUtils.damp(motion.amplitude, pumping ? (reducedMotion ? 0.23 : 0.4) : reducedMotion ? 0 : 0.115, 4.8, delta);
         pose = { ...previous, ride: { kind: 'swing', angle: Math.sin(motion.time) * motion.amplitude } };
       } else {
-        pose = stepWalk(previous, seatAngles.current.yaw, forward, right, timeStep * 3.2);
+        pose = stepWalk(previous, seatAngles.current.yaw, forward, right, timeStep * 3.2, garagePassable());
         if (useWalkStore.getState().view === 'wide') {
           pose.yaw = pose.moving ? Math.atan2(pose.x - previous.x, pose.z - previous.z) : previous.yaw;
         }

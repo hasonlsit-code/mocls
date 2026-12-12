@@ -212,7 +212,7 @@ export function campfireLocalBackendPlugin(): Plugin {
   const dbPath = path.resolve(process.cwd(), '.local-campfire-store.json');
   const cardRoom = createLocalCardRoomStore();
   const spyRoom = createLocalSpyRoomStore();
-  const rides = createLocalRideStore();
+  const rides = createLocalRideStore(() => race.clearRoom());
   const race = createLocalRaceStore(rides.ownsCar);
   const shootingRounds = new Map<string, RoundEntry>();
 

@@ -1,11 +1,11 @@
 import { create } from 'zustand';
 import { canWalkAt, chooseArrival, getStandingPose, type WalkPose } from '../config/world';
 import { lodgeDoorway, lodgeFurniture, lodgeFurnitureSpot, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE_ENTRY, LODGE_LIFT, type LodgeFloor, type LodgeFurnitureId } from '../config/lodge';
-import { CAR_MODELS, getRideId, getRidePosition, isBikeId, isCarId, MAP_RIDES, RIDE_IDS, type MapRide, type RideId, type RidePlacements, type RidePosition } from '../config/mapRides';
+import { CAR_MODELS, GARAGE, garageDoorway, garageWall, getRideId, getRidePosition, INITIAL_GARAGE, isBikeId, isCarId, MAP_RIDES, RIDE_IDS, type GarageState, type MapRide, type RideId, type RidePlacements, type RidePosition } from '../config/mapRides';
 import { STANDING_GESTURES, type StandingAction } from '../config/standingGestures';
 import { atRaceGate, raceExit, raceGrid } from '../config/raceTrack';
 import { campfireAudio } from '../services/audioEngine';
-import { requestRide, RideRequestError } from '../services/rideService';
+import { requestGarage, requestRide, RideRequestError } from '../services/rideService';
 import type { BackendMode } from '../types';
 import { useAuthStore } from './useAuthStore';
 import { useCampfireStore } from './useCampfireStore';
@@ -35,6 +35,8 @@ interface WalkState {
   view: WalkView;
   peers: Record<string, { pose: WalkPose; seenAt: number }>;
   rides: RidePlacements;
+  garage: GarageState;
+  garagePending: boolean;
   ridePending: boolean;
   swingPush: boolean;
   lodgeLift: LodgeLiftTrip | null;
@@ -47,6 +49,8 @@ export const useWalkStore = create<WalkState>((set, get) => ({
   view: 'first',
   peers: {},
   rides: {},
+  garage: INITIAL_GARAGE,
+  garagePending: false,
   ridePending: false,
   swingPush: false,
   lodgeLift: null,
@@ -115,9 +119,82 @@ let placementRevision = 0;
 let peerRefreshTimer: number | undefined;
 let lodgeLiftTimer: number | undefined;
 const pendingReleases = new Map<RideId, RideLease>();
+let garageOpenedAt = 0;
+
+export function garagePassable() {
+  return useWalkStore.getState().garage.open && (useUIStore.getState().reducedMotion || performance.now() >= garageOpenedAt);
+}
+
+function applyRidePlacements(rides: RidePlacements, garage?: GarageState) {
+  const state = useWalkStore.getState();
+  if (garage && garage.revision < state.garage.revision) return;
+  const reset = garage?.resetId && garage.resetId !== state.garage.resetId;
+  if (garage?.open && !state.garage.open) garageOpenedAt = performance.now() + 720;
+  for (const id of pendingReleases.keys()) {
+    if (reset && isCarId(id)) pendingReleases.delete(id);
+    else rides[id] = state.rides[id];
+  }
+  const lease = rideLease;
+  if (reset && lease && isCarId(lease.rideId)) {
+    if (!rides[lease.rideId]?.occupied) {
+      window.clearTimeout(lease.timer);
+      rideLease = null;
+      dismountRide('Ô tô đã được đưa về showroom.');
+    } else {
+      window.clearTimeout(lease.timer);
+      keepRide(lease, 0);
+    }
+  }
+  useWalkStore.setState({ rides, garage: garage ?? state.garage });
+}
+
+export async function changeGarage(reset = false): Promise<boolean> {
+  const { mode, sessionToken } = useAuthStore.getState();
+  const state = useWalkStore.getState();
+  if (!sessionToken || mode === 'static_demo' || state.garagePending) return false;
+  const open = !state.garage.open;
+  if (!reset && !open && [walkFrame.pose, ...Object.values(state.peers).map(({ pose }) => pose)].some(
+    (pose) => pose && !pose.race && pose.floor === undefined && garageDoorway(pose.x, pose.z, pose.ride ? 2.15 : 0.4)
+  )) {
+    useUIStore.getState().showToast('Lối cửa đang có người hoặc xe.');
+    return false;
+  }
+  placementRevision += 1;
+  useWalkStore.setState({ garagePending: true });
+  try {
+    const { garage, rides } = await requestGarage(mode, sessionToken, reset ? 'garage-reset' : 'garage-door', open);
+    if (sessionToken !== useAuthStore.getState().sessionToken || !rides || !garage) return false;
+    placementRevision += 1;
+    applyRidePlacements(rides, garage);
+    if (reset) useUIStore.getState().showToast('Đã đưa cả 7 ô tô về showroom.');
+    return true;
+  } catch (error) {
+    useUIStore.getState().showToast(error instanceof RideRequestError ? error.message : 'Chưa cập nhật được gara. Hãy thử lại.');
+    return false;
+  } finally {
+    if (sessionToken === useAuthStore.getState().sessionToken) useWalkStore.setState({ garagePending: false });
+  }
+}
+
+export function interactWithGarage() {
+  const pose = walkFrame.pose;
+  if (!pose || pose.race || pose.floor !== undefined || Math.hypot(pose.x - GARAGE.panelX, pose.z - GARAGE.panelZ) > 1.55) return false;
+  void changeGarage();
+  return true;
+}
 
 export function isRideOccupied(rideId: RideId, state: WalkState) {
   return state.rides[rideId]?.occupied || Object.values(state.peers).some(({ pose }) => pose.ride && getRideId(pose.ride) === rideId);
+}
+
+function reachesCar(pose: WalkPose, position: RidePosition) {
+  const open = garagePassable();
+  for (let step = 1; step < 13; step += 1) {
+    const x = pose.x + (position.x - pose.x) * step / 13;
+    const z = pose.z + (position.z - pose.z) * step / 13;
+    if (garageWall(x, z) || (!open && garageDoorway(x, z))) return false;
+  }
+  return true;
 }
 
 export function nearbyRide(pose: WalkPose | null, state = useWalkStore.getState()): RideId | null {
@@ -129,7 +206,7 @@ export function nearbyRide(pose: WalkPose | null, state = useWalkStore.getState(
   for (const id of RIDE_IDS) {
     const spot = state.rides[id]?.position ?? MAP_RIDES[id];
     const distance = Math.hypot(pose.x - spot.x, pose.z - spot.z);
-    if (distance > MAP_RIDES[id].range) continue;
+    if (distance > MAP_RIDES[id].range || (isCarId(id) && !reachesCar(pose, spot))) continue;
     if (isRideOccupied(id, state)) {
       if (distance < nearestOccupied) { nearestOccupied = distance; occupied = id; }
     } else if (distance < nearest) {
@@ -144,10 +221,9 @@ async function refreshRidePlacements(mode: BackendMode, token: string) {
   if (!token || mode === 'static_demo') return;
   const revision = ++placementRevision;
   try {
-    const { rides } = await requestRide(mode, token, 'list');
+    const { rides, garage } = await requestRide(mode, token, 'list');
     if (!rides || revision !== placementRevision || useAuthStore.getState().sessionToken !== token) return;
-    for (const id of pendingReleases.keys()) rides[id] = useWalkStore.getState().rides[id];
-    useWalkStore.setState({ rides });
+    applyRidePlacements(rides, garage);
   } catch { /* retry on the next poll */ }
 }
 
@@ -162,7 +238,7 @@ export function watchRidePlacements(mode: BackendMode, token: string) {
     window.clearTimeout(peerRefreshTimer);
     document.removeEventListener('visibilitychange', refresh);
     placementRevision += 1;
-    useWalkStore.setState({ rides: {} });
+    useWalkStore.setState({ rides: {}, garage: INITIAL_GARAGE, garagePending: false });
   };
 }
 
@@ -478,6 +554,7 @@ export function interactWithRide(): boolean {
     const lease: RideLease = { rideId, id: leaseId, mode, token: sessionToken, expiresAt: requestedAt + duration };
     const current = walkFrame.pose;
     if (revision !== rideRequest || !current || current.ride || (current.height ?? 0) > 0.12 ||
+      (isCarId(rideId) && !reachesCar(current, position)) ||
       Math.hypot(current.x - position.x, current.z - position.z) > MAP_RIDES[rideId].range + 0.1 || useAuthStore.getState().sessionToken !== sessionToken) {
       releaseRide(lease);
       return;

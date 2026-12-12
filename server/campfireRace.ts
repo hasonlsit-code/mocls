@@ -99,10 +99,12 @@ export async function actOnRace(store: RaceStore, memberId: string, value: unkno
     if (!isCarId(carId) || !isRaceId(leaseId) || !isRidePosition(input) || !atRaceGate(input.x, input.z) || !canDriveAt(carId, input.x, input.z, input.yaw)) {
       throw new RaceError('Lái ô tô tới cổng Đèo Mây để vào phòng.', 400);
     }
-    if (!await store.ownsCar(memberId, carId, leaseId, now)) throw new RaceError('Hãy lên một chiếc ô tô còn trống rồi thử lại.', 409);
   }
   for (let attempt = 0; attempt < 8; attempt += 1) {
     const row = await store.read();
+    if ((action === 'create' || action === 'join') && !await store.ownsCar(memberId, carId as CarId, leaseId as string, now)) {
+      throw new RaceError('Hãy lên một chiếc ô tô còn trống rồi thử lại.', 409);
+    }
     const state = structuredClone(row.state);
     let changed = refresh(state, now);
     const room = state.room;
@@ -155,10 +157,14 @@ export async function actOnRace(store: RaceStore, memberId: string, value: unkno
   throw new RaceError('Phòng đang bận cập nhật. Hãy thử lại.', 503);
 }
 
-export function createLocalRaceStore(ownsCar: RaceStore['ownsCar']): RaceStore {
+export function createLocalRaceStore(ownsCar: RaceStore['ownsCar']): RaceStore & { clearRoom(): void } {
   let state: RaceState = { room: null, records: [] };
   let revision = 0;
   return {
+    clearRoom() {
+      state = { ...state, room: null };
+      revision += 1;
+    },
     async read() { return { state, revision }; },
     async write(expected, next) {
       if (revision !== expected) return false;

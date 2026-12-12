@@ -1,6 +1,10 @@
 import { actOnRide, RideError, savedRidePosition } from '../server/campfireRides.js';
 import { findSessionMember, getAdminClient } from '../server/supabaseSession.js';
-import { isRideId, type RidePlacements } from '../src/config/mapRides.js';
+import { isRideId, type GarageState, type RidePlacements } from '../src/config/mapRides.js';
+
+function garageState(row: { is_open: boolean; revision: number; reset_id: string | null }): GarageState {
+  return { open: row.is_open, revision: Number(row.revision), resetId: row.reset_id };
+}
 
 function reply(body: unknown, status = 200) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
@@ -18,6 +22,18 @@ export default {
       if (!memberId) return reply({ error: 'Phiên đăng nhập đã hết hạn.' }, 401);
       const rides = () => admin.from('campfire_ride_leases');
       return reply(await actOnRide({
+        async garage() {
+          const { data, error } = await admin.from('campfire_garage').select('is_open,revision,reset_id').eq('id', 1).single();
+          if (error) throw error;
+          return garageState(data);
+        },
+        async changeGarage(open, reset) {
+          const { data, error } = await admin.rpc('campfire_garage_change', { p_open: open, p_reset: reset }).single<{
+            is_open: boolean; revision: number; reset_id: string | null;
+          }>();
+          if (error) throw error;
+          return garageState(data);
+        },
         async list(now) {
           const { data, error } = await rides().select('id, expires_at, parked_pose');
           if (error) throw error;

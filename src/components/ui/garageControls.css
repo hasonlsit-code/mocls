@@ -1,0 +1,27 @@
+.garage-console, .garage-confirm {
+  color: #f2eadb;
+  background: #203236f5;
+  border: 1px solid #9f8c71;
+  border-radius: .66rem;
+  box-shadow: 0 9px 26px #17242966;
+}
+.garage-console { position: fixed; z-index: 22; right: .85rem; top: 6.35rem; padding: .65rem .72rem .72rem; }
+.garage-console-heading { display: flex; justify-content: space-between; align-items: center; gap: .8rem; margin-bottom: .52rem; }
+.garage-console-heading h2 { font-size: .86rem; font-weight: 700; }
+.garage-door-status { display: inline-flex; align-items: center; gap: .31rem; color: #e5ba91; font-size: .72rem; }
+.garage-door-status::before { content: ''; display: block; width: .4rem; aspect-ratio: 1; border-radius: 50%; background: currentColor; }
+.garage-door-status[data-open] { color: #a7e2c2; }
+.garage-console-actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: .4rem; }
+.garage-console-actions button { display: inline-flex; align-items: center; gap: .29rem; min-height: 2.5rem; padding: .3rem .55rem; border: 1px solid #738c86; border-radius: .4rem; background: #315052; color: #f3eee4; font-size: .75rem; font-weight: 650; }
+.garage-console-actions button:hover:not(:disabled) { background: #41696a; }
+.garage-console-actions button:disabled { opacity: .48; }
+.garage-console-actions button:focus-visible { outline: 2px solid #f5c78e; outline-offset: 2px; }
+.garage-confirm { width: min(25rem, calc(100vw - 1.5rem)); margin: auto; padding: 1rem; }
+.garage-confirm::backdrop { background: #0e1b1fbd; }
+.garage-confirm h2 { font-size: 1rem; font-weight: 750; }
+.garage-confirm p { margin: .55rem 0 .85rem; color: #d7d6ca; font-size: .86rem; }
+.garage-confirm .garage-console-actions { justify-content: flex-end; }
+.garage-confirm .garage-console-actions button:last-child { color: #222c2d; border-color: #efc49b; background: #e9ba8d; }
+@media (max-width: 480px) {
+  .garage-console { top: 5.5rem; right: .55rem; }
+}

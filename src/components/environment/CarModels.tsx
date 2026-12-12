@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CAR_MODELS, type CarId } from '../../config/mapRides';
 import { useUIStore } from '../../stores/useUIStore';
@@ -196,9 +197,13 @@ interface CarParts {
   tire: THREE.BufferGeometry;
   rim: THREE.BufferGeometry;
   caliper: THREE.BufferGeometry;
+  disc: THREE.BufferGeometry;
+  rubberDetail: THREE.BufferGeometry;
+  lenses: THREE.BufferGeometry;
+  bumper: THREE.BufferGeometry;
 }
 
-function buildCar(design: CarDesign): CarParts {
+function buildCar(id: Exclude<CarId, 'car'>, design: CarDesign): CarParts {
   const { width, cabinWidth, lower, wheelbase, wheel, bottom } = design;
   const frontU = lower[0][0];
   const rearU = lower[lower.length - 1][0];
@@ -206,6 +211,8 @@ function buildCar(design: CarDesign): CarParts {
   const belt = lower.reduce((sum, [, v]) => Math.max(sum, v), 0);
   const trim: THREE.BufferGeometry[] = [];
   const chrome: THREE.BufferGeometry[] = [];
+  const bumper: THREE.BufferGeometry[] = [];
+  const lenses: THREE.BufferGeometry[] = [];
   // Black sills, bumper lips, mirrors and a pillar between the doors.
   for (const side of [-1, 1]) {
     trim.push(box([0.05, 0.07, wheelbase - wheel * 2 - 0.1], [side * (width / 2 - 0.02), bottom + 0.04, 0]));
@@ -217,6 +224,27 @@ function buildCar(design: CarDesign): CarParts {
     chrome.push(box([0.012, 0.025, 0.12], [side * (width / 2 + 0.004), belt - 0.1, 0.25]));
     chrome.push(box([0.012, 0.025, 0.12], [side * (width / 2 + 0.004), belt - 0.1, -0.55]));
     trim.push(box([0.006, belt - bottom - 0.12, 0.01], [side * (width / 2 + 0.003), (belt + bottom) / 2, -0.15]));
+    const mirrorX = side * (cabinW / 2 + 0.14);
+    chrome.push(new RoundedBoxGeometry(0.13, 0.053, 0.045, 2, 0.014).translate(mirrorX, belt + 0.09, design.cabin[0][0] - 0.17));
+    bumper.push(box([0.013, 0.028, wheelbase - wheel * 2 - 0.17], [side * (width / 2 + 0.011), bottom + 0.086, 0]));
+    for (const { u, v, style, face } of [{ ...design.front, face: 1 }, { ...design.rear, face: -1 }]) {
+      const span = style === 'quad' ? 0.28 : style === 'bar' ? 0.32 : 0.37;
+      lenses.push(new RoundedBoxGeometry(span, style === 'quad' ? 0.157 : 0.115, 0.042, 3, 0.019)
+        .rotateY(side * -face * 0.16).translate(side * width * 0.36, v, u + face * 0.071));
+    }
+    bumper.push(new RoundedBoxGeometry(width * 0.27, id === 'vf9' ? 0.10 : 0.13, 0.075, 2, 0.027)
+      .rotateY(side * 0.18).translate(side * width * 0.28, bottom + 0.11, rearU - 0.066));
+    if (id !== 'vf9') {
+      const pipe = new THREE.TorusGeometry(design.sporty ? 0.034 : 0.027, 0.008, 8, 21);
+      chrome.push(pipe.translate(side * width * 0.29, bottom + 0.105, rearU - 0.116));
+    }
+  }
+  if (design.rear.style === 'bar') lenses.push(box([width * 0.86, 0.06, 0.035], [0, design.rear.v, design.rear.u - 0.078]));
+  const lowerGrille = new RoundedBoxGeometry(width * 0.50, 0.13, 0.06, 3, 0.024);
+  bumper.push(lowerGrille.translate(0, bottom + 0.102, frontU + 0.055));
+  for (let slat = -3; slat <= 3; slat += 1) chrome.push(box([0.012, 0.079, 0.018], [slat * width * 0.061, bottom + 0.102, frontU + 0.09]));
+  if (id === 'vf9') {
+    for (const side of [-1, 1]) chrome.push(box([0.19, 0.020, 0.025], [side * 0.102, design.front.v + 0.021, design.front.u + 0.093], [0, 0, -side * 0.22]));
   }
   trim.push(box([width * 0.8, 0.07, 0.07], [0, bottom + 0.05, frontU - 0.02]));
   trim.push(box([width * 0.8, 0.07, 0.07], [0, bottom + 0.05, rearU + 0.02]));
@@ -255,15 +283,30 @@ function buildCar(design: CarDesign): CarParts {
   const tireProfile = [
     [wheel * 0.62, -0.11], [wheel * 0.9, -0.12], [wheel * 0.99, -0.09], [wheel, 0], [wheel * 0.99, 0.09], [wheel * 0.9, 0.12], [wheel * 0.62, 0.11],
   ].map(([r, y]) => new THREE.Vector2(r, y));
-  const tire = new THREE.LatheGeometry(tireProfile, 28).rotateZ(Math.PI / 2);
+  const tire = new THREE.LatheGeometry(tireProfile, 42).rotateZ(Math.PI / 2);
   const rimParts: THREE.BufferGeometry[] = [
     new THREE.CylinderGeometry(wheel * 0.64, wheel * 0.64, 0.2, 28, 1, true).rotateZ(Math.PI / 2),
     new THREE.CylinderGeometry(wheel * 0.12, wheel * 0.12, 0.22, 14).rotateZ(Math.PI / 2),
   ];
-  for (let i = 0; i < 5; i += 1) {
-    const a = i * Math.PI * 2 / 5;
-    for (const side of [-1, 1]) rimParts.push(box([0.025, wheel * 0.52, 0.05], [side * 0.095, Math.cos(a) * wheel * 0.33, Math.sin(a) * wheel * 0.33], [a, 0, 0]));
+  const spokes = id === 'rangerover' ? 7 : id === 'vf9' ? 6 : 5;
+  const split = id === 'porsche' || id === 'mercedes' || id === 'lambo';
+  for (let i = 0; i < spokes; i += 1) {
+    const a = i * Math.PI * 2 / spokes;
+    for (const side of [-1, 1]) for (const fork of split ? [-0.05, 0.05] : [0]) {
+      rimParts.push(box([0.028, wheel * 0.51, split ? 0.023 : 0.045],
+        [side * 0.107, Math.cos(a + fork) * wheel * 0.34, Math.sin(a + fork) * wheel * 0.34], [a + fork * 3.2, 0, 0]));
+    }
   }
+  const tireDetails: THREE.BufferGeometry[] = [];
+  for (const side of [-1, 1]) {
+    rimParts.push(new THREE.TorusGeometry(wheel * 0.645, 0.011, 7, 38).rotateY(Math.PI / 2).translate(side * 0.114, 0, 0));
+    tireDetails.push(new THREE.TorusGeometry(wheel * 0.83, 0.004, 5, 40).rotateY(Math.PI / 2).translate(side * 0.118, 0, 0));
+    for (let s = 0; s < 26; s += 1) {
+      const a = s * Math.PI * 2 / 26;
+      tireDetails.push(box([0.076, 0.007, 0.017], [side * 0.043, Math.cos(a) * wheel * 0.996, Math.sin(a) * wheel * 0.996], [a, side * 0.25, 0]));
+    }
+  }
+  const disc = new THREE.CylinderGeometry(wheel * 0.53, wheel * 0.53, 0.125, 28).rotateZ(Math.PI / 2);
   const caliper = merge([-1, 1].map((side) => box([0.04, 0.13, 0.08], [side * 0.075, wheel * 0.36, 0.08])));
   const halfLength = (frontU - rearU) / 2;
   const roofTop = design.roof.reduce((top, [, v]) => Math.max(top, v), 0);
@@ -282,9 +325,9 @@ function buildCar(design: CarDesign): CarParts {
     glass: sculpt(extrude(outlineShape(design.cabin), cabinW, 0.04), halfLength, belt, roofTop, 0.2, 0.1),
     roof: merge([sculpt(extrude(outlineShape(design.roof), cabinW + 0.02, 0.025), halfLength, belt, roofTop, 0.2, 0.1), ...pillars]),
     trim: merge(trim), chrome: merge(chrome), interior: merge(interior),
-    head: lights(design.front.style, design.front.u, design.front.v, width, false),
-    tail: lights(design.rear.style, design.rear.u, design.rear.v, width, true),
-    tire, rim: merge(rimParts), caliper,
+    head: lights(design.front.style, design.front.u + 0.091, design.front.v, width, false),
+    tail: lights(design.rear.style, design.rear.u - 0.092, design.rear.v, width, true),
+    tire, rim: merge(rimParts), caliper, disc, rubberDetail: merge(tireDetails), lenses: merge(lenses), bumper: merge(bumper),
   };
 }
 
@@ -292,7 +335,7 @@ const cars = new Map<CarId, CarParts>();
 function carParts(id: Exclude<CarId, 'car'>) {
   let parts = cars.get(id);
   if (!parts) {
-    parts = buildCar(DESIGNS[id]);
+    parts = buildCar(id, DESIGNS[id]);
     cars.set(id, parts);
   }
   return parts;
@@ -323,9 +366,9 @@ function plateTexture(text: string) {
 function useCarMaterials(design: CarDesign) {
   const envMap = useStudioEnvironment();
   const materials = useMemo(() => ({
-    paint: new THREE.MeshPhysicalMaterial({ color: design.paint, metalness: 0.4, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05, envMap }),
+    paint: new THREE.MeshPhysicalMaterial({ color: design.paint, metalness: 0.47, roughness: 0.26, clearcoat: 1, clearcoatRoughness: 0.12, envMap }),
     roof: new THREE.MeshPhysicalMaterial({ color: design.roofColor ?? design.paint, metalness: 0.5, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06, envMap }),
-    glass: new THREE.MeshPhysicalMaterial({ color: '#070b0f', metalness: 0, roughness: 0.03, envMap, transparent: true, opacity: 0.9 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: '#25464c', metalness: 0.1, roughness: 0.14, envMap, transparent: true, opacity: 0.68, depthWrite: false }),
     trim: new THREE.MeshStandardMaterial({ color: '#0d0e10', metalness: 0.4, roughness: 0.3, envMap, envMapIntensity: 0.6 }),
     chrome: new THREE.MeshStandardMaterial({ color: '#e4e6e8', metalness: 1, roughness: 0.12, envMap }),
     interior: new THREE.MeshStandardMaterial({ color: '#2a2320', roughness: 0.7 }),
@@ -334,6 +377,9 @@ function useCarMaterials(design: CarDesign) {
     tire: new THREE.MeshStandardMaterial({ color: '#151617', roughness: 0.92 }),
     rim: new THREE.MeshStandardMaterial({ color: design.sporty ? '#2b2e31' : '#c9cdd0', metalness: 0.9, roughness: 0.25, envMap }),
     caliper: new THREE.MeshStandardMaterial({ color: design.sporty ? '#d4241c' : '#6e7174', roughness: 0.4 }),
+    disc: new THREE.MeshStandardMaterial({ color: '#82918e', metalness: 0.74, roughness: 0.46, envMap }),
+    tread: new THREE.MeshStandardMaterial({ color: '#272c2c', roughness: 0.91 }),
+    lens: new THREE.MeshPhysicalMaterial({ color: '#263c43', roughness: 0.16, metalness: 0.32, clearcoat: 0.95, envMap }),
     plate: new THREE.MeshStandardMaterial({ map: plateTexture(design.plate), roughness: 0.5 }),
   }), [design, envMap]);
   // A studio reflection would glow at night; dim it to match the hour.
@@ -360,11 +406,16 @@ export function ModernCar({ id, quality, speed, steer, local, children }: {
   const parts = carParts(id);
   const m = useCarMaterials(design);
   const wheels = useRef<THREE.Group>(null);
+  const chassis = useRef<THREE.Group>(null);
   const cast = quality !== 'low';
   useFrame((_, delta) => {
     const live = local ? walkFrame.pose?.ride : null;
     const currentSpeed = live?.kind === 'car' ? live.speed : speed;
     const currentSteer = live?.kind === 'car' ? live.steer : steer;
+    if (chassis.current && quality !== 'low') {
+      const roll = useUIStore.getState().reducedMotion ? 0 : currentSteer * Math.min(1, Math.abs(currentSpeed) / 13) * 0.047;
+      chassis.current.rotation.z = THREE.MathUtils.damp(chassis.current.rotation.z, roll, 11, delta);
+    }
     wheels.current?.children.forEach((pivot, i) => {
       pivot.rotation.y = i < 2 ? THREE.MathUtils.damp(pivot.rotation.y, -currentSteer * 0.45, 16, delta) : 0;
       pivot.children[0].rotation.x = (pivot.children[0].rotation.x + currentSpeed * delta / design.wheel) % (Math.PI * 2);
@@ -374,28 +425,33 @@ export function ModernCar({ id, quality, speed, steer, local, children }: {
   const rearU = design.lower[design.lower.length - 1][0];
   const track = design.width / 2 - 0.13;
   return <group name={CAR_MODELS[id].name}>
+    <group ref={chassis} dispose={null}>
     <mesh geometry={parts.body} material={m.paint} castShadow={cast} receiveShadow />
     <mesh geometry={parts.roof} material={m.roof} castShadow={cast} />
     <mesh geometry={parts.trim} material={m.trim} />
     <mesh geometry={parts.chrome} material={m.chrome} />
     <mesh geometry={parts.interior} material={m.interior} />
+    <mesh geometry={parts.bumper} material={m.trim} />
+    <mesh geometry={parts.lenses} material={m.lens} />
     <mesh geometry={parts.head} material={m.head} />
     <mesh geometry={parts.tail} material={m.tail} />
-    <mesh position={[0, design.bottom + 0.2, frontU + 0.012]} material={m.plate}><planeGeometry args={[0.36, 0.09]} /></mesh>
-    <mesh position={[0, design.rear.v - 0.16, rearU - 0.012]} rotation={[0, Math.PI, 0]} material={m.plate}><planeGeometry args={[0.36, 0.09]} /></mesh>
+    <mesh position={[0, design.bottom + 0.23, frontU + 0.113]} material={m.plate}><planeGeometry args={[0.36, 0.09]} /></mesh>
+    <mesh position={[0, design.rear.v - 0.16, rearU - 0.102]} rotation={[0, Math.PI, 0]} material={m.plate}><planeGeometry args={[0.36, 0.09]} /></mesh>
+    {children}
+    <mesh geometry={parts.glass} material={m.glass} renderOrder={2} />
+    </group>
     <group ref={wheels}>
       {[[track, design.wheelbase / 2], [-track, design.wheelbase / 2], [track, -design.wheelbase / 2], [-track, -design.wheelbase / 2]].map(([x, z]) =>
         <group key={`${x} ${z}`} position={[x, design.wheel, z]}>
           <group>
             <mesh geometry={parts.tire} material={m.tire} castShadow={quality === 'high'} />
+            {quality !== 'low' && <mesh geometry={parts.rubberDetail} material={m.tread} />}
+            <mesh geometry={parts.disc} material={m.disc} />
             <mesh geometry={parts.rim} material={m.rim} />
           </group>
           <mesh geometry={parts.caliper} material={m.caliper} />
         </group>)}
     </group>
-    {children}
-    {/* Glass last, so the driver and interior show through the tint. */}
-    <mesh geometry={parts.glass} material={m.glass} renderOrder={2} />
   </group>;
 }
 

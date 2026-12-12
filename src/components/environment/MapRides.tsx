@@ -67,6 +67,12 @@ function roadsterBody() {
     parts.push(rounded([0.34, 0.10, 0.34], [side * 0.225, 0.681, -0.245], '#be8559', 0.055));
     parts.push(rounded([0.33, 0.33, 0.087], [side * 0.225, 0.821, -0.406], '#c28e68', 0.043, [-0.16, 0, 0]));
     parts.push(round(0.133, 0.115, [side * 0.462, 0.704, 1.092], bronze, [Math.PI / 2, 0, 0]));
+    parts.push(round(0.106, 0.025, [side * 0.462, 0.704, 1.154], '#fff1c6', [Math.PI / 2, 0, 0]));
+    parts.push(rounded([0.14, 0.052, 0.035], [side * 0.36, 0.592, -1.153], '#c33829', 0.012));
+    parts.push(rounded([0.085, 0.039, 0.109], [side * 0.54, 0.907, 0.224], bronze, 0.017));
+    for (let vent = 0; vent < 5; vent += 1) {
+      parts.push(rounded([0.126, 0.017, 0.022], [side * 0.28, 0.866, 0.39 + vent * 0.067], deepPaint, 0.005));
+    }
     for (const front of [-0.79, 0.80]) {
       for (let segment = 0; segment <= 6; segment += 1) {
         const a = 0.24 + segment * 0.445;
@@ -333,20 +339,20 @@ export function SwingSeat({ angle = 0, local = false, quality, children }: { ang
   </group>;
 }
 
-export function RideSign({ label, position, size }: { label: string; position: Point3; size: [number, number] }) {
+export function RideSign({ label, position, size, palette }: { label: string; position: Point3; size: [number, number]; palette?: 'garage' }) {
   const texture = useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 384;
     canvas.height = 96;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      ctx.fillStyle = '#4e382c';
+      ctx.fillStyle = palette ? '#24363a' : '#4e382c';
       ctx.fillRect(0, 0, 384, 96);
-      ctx.strokeStyle = '#b68152';
+      ctx.strokeStyle = palette ? '#af8f6f' : '#b68152';
       ctx.lineWidth = 4;
       ctx.strokeRect(7, 7, 370, 82);
-      ctx.font = 'bold 45px Georgia, serif';
-      ctx.fillStyle = '#f6dfb8';
+      ctx.font = palette ? '600 46px Arial, sans-serif' : 'bold 45px Georgia, serif';
+      ctx.fillStyle = palette ? '#f2eadb' : '#f6dfb8';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(label, 192, 49);
@@ -354,11 +360,11 @@ export function RideSign({ label, position, size }: { label: string; position: P
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     return map;
-  }, [label]);
+  }, [label, palette]);
   useEffect(() => () => texture.dispose(), [texture]);
   return <mesh position={position}>
     <planeGeometry args={size} />
-    <meshStandardMaterial map={texture} roughness={0.87} emissive="#473426" emissiveIntensity={0.26} />
+    <meshStandardMaterial map={texture} roughness={0.87} emissive={palette ? '#655748' : '#473426'} emissiveIntensity={palette ? 0.48 : 0.26} />
   </mesh>;
 }
 

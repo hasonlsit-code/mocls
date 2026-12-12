@@ -6,6 +6,7 @@ import { BottomControls } from './components/ui/BottomControls';
 import { TopBar } from './components/ui/TopBar';
 import { WelcomeAndToast } from './components/ui/WelcomeAndToast';
 import { WalkControls } from './components/ui/WalkControls';
+import { GarageControls } from './components/ui/GarageControls';
 import { RaceDialog, RaceHud } from './components/game/RaceGame';
 import { interactWithRace, watchRace } from './stores/useRaceStore';
 import { ShortcutGuide } from './components/ui/ShortcutGuide';
@@ -19,7 +20,7 @@ import { useAuthStore } from './stores/useAuthStore';
 import { useUIStore } from './stores/useUIStore';
 import { useChatStore } from './stores/useChatStore';
 import type { LodgeFloor } from './config/lodge';
-import { chooseLodgeFloor, interactWithLodge, interactWithRide, releaseRideOnPageHide, returnToSeat, selectCampfireMember, soundCarHorn, spawnStanding, standUp, useWalkStore, walkFrame, watchRidePlacements } from './stores/useWalkStore';
+import { chooseLodgeFloor, interactWithGarage, interactWithLodge, interactWithRide, releaseRideOnPageHide, returnToSeat, selectCampfireMember, soundCarHorn, spawnStanding, standUp, useWalkStore, walkFrame, watchRidePlacements } from './stores/useWalkStore';
 import { SHOOTING_RANGE, BULLETIN_BOARD } from './config/world';
 import { getSeatTransform } from './config/constants';
 import type { BulletinTab } from './types/bulletin';
@@ -131,7 +132,7 @@ export function App() {
         case 'KeyE': {
           const pose = walkFrame.pose;
           if (!pose) return;
-          if (interactWithRace() || interactWithLodge() || interactWithRide()) break;
+          if (interactWithRace() || interactWithGarage() || interactWithLodge() || interactWithRide()) break;
           const member = auth.currentMember;
           const [x, , z] = getSeatTransform(member.seat_index).position;
           if (Math.hypot(pose.x - x, pose.z - z) <= 1.85) {
@@ -183,7 +184,7 @@ export function App() {
           <BottomControls />
           <ChatPanel />
           </div>
-          {webglSupported && <WalkControls />}
+          {webglSupported && <><WalkControls /><GarageControls /></>}
           {webglSupported && <><RaceHud /><RaceDialog /></>}
           {webglSupported && <TacticsBoardPanel />}
           <Suspense fallback={null}>

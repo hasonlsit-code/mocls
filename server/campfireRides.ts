@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { getRidePosition, isRideId, MAP_RIDES, RIDE_IDS, type RideId, type RidePlacements, type RidePosition } from '../src/config/mapRides.js';
+import { CAR_IDS, getRidePosition, INITIAL_GARAGE, isRideId, MAP_RIDES, RIDE_IDS, type GarageState, type RideId, type RidePlacements, type RidePosition } from '../src/config/mapRides.js';
 import { isVehiclePosition } from '../src/config/world.js';
 
 const leaseMilliseconds = 25_000;
@@ -13,6 +13,8 @@ interface Lease {
 
 export interface RideStore {
   list(now: number): Promise<RidePlacements>;
+  garage(): Promise<GarageState>;
+  changeGarage(open: boolean, reset: boolean): Promise<GarageState>;
   claim(lease: Lease, now: number): Promise<RidePosition | null>;
   renew(lease: Lease, now: number, position?: RidePosition): Promise<boolean>;
   release(lease: Lease, position?: RidePosition): Promise<boolean>;
@@ -28,9 +30,17 @@ export function savedRidePosition(rideId: RideId, value: unknown): RidePosition 
 
 export async function actOnRide(store: RideStore, memberId: string, input: unknown) {
   if (!input || typeof input !== 'object') throw new RideError('Thiếu thao tác.', 400);
-  const { action, kind, leaseId, position } = input as Record<string, unknown>;
+  const { action, kind, leaseId, position, open } = input as Record<string, unknown>;
   const now = Date.now();
-  if (action === 'list') return { rides: await store.list(now) };
+  if (action === 'list') {
+    const garage = await store.garage();
+    return { garage, rides: await store.list(now) };
+  }
+  if (action === 'garage-door' || action === 'garage-reset') {
+    if (action === 'garage-door' && typeof open !== 'boolean') throw new RideError('Trạng thái cửa chưa hợp lệ.', 400);
+    const garage = await store.changeGarage(open === true, action === 'garage-reset');
+    return { garage, rides: await store.list(now) };
+  }
   if (!isRideId(kind)) throw new RideError('Chỗ này không có trên bản đồ.', 400);
   if (action !== 'claim' && ((action !== 'release' && action !== 'renew') || typeof leaseId !== 'string' ||
       !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(leaseId))) throw new RideError('Thao tác không hợp lệ.', 400);
@@ -48,11 +58,21 @@ export async function actOnRide(store: RideStore, memberId: string, input: unkno
   return { leaseId: lease.id, duration: leaseMilliseconds };
 }
 
-export function createLocalRideStore(): RideStore & { ownsCar(member: string, car: RideId, lease: string, now: number): Promise<boolean> } {
+export function createLocalRideStore(clearRace: () => void): RideStore & { ownsCar(member: string, car: RideId, lease: string, now: number): Promise<boolean> } {
   const active = new Map<RideId, Lease>();
   const parked = new Map<RideId, RidePosition>();
+  let garage = INITIAL_GARAGE;
   const matches = (existing: Lease | undefined, next: Lease) => existing?.id === next.id && existing.memberId === next.memberId;
   return {
+    async garage() { return garage; },
+    async changeGarage(open, reset) {
+      garage = { open: reset || open, revision: garage.revision + 1, resetId: reset ? randomUUID() : garage.resetId };
+      if (reset) {
+        for (const car of CAR_IDS) { active.delete(car); parked.delete(car); }
+        clearRace();
+      }
+      return garage;
+    },
     async ownsCar(member, car, lease, now) {
       const existing = active.get(car);
       return !!existing && existing.memberId === member && existing.id === lease && existing.expiresAt > now;

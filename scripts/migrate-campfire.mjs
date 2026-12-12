@@ -10,6 +10,7 @@ const migrations = new Map([
   ['fleet', '007_car_fleet.sql'],
   ['world', '008_shared_world.sql'],
   ['race', '009_race.sql'],
+  ['garage', '010_garage.sql'],
 ]);
 const migration = migrations.get(process.argv[2]) ?? '001_sessions_archery.sql';
 const connection = process.env.POSTGRES_URL ?? process.env.POSTGRES_URL_NON_POOLING;
