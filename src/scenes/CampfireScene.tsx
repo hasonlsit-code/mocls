@@ -1,5 +1,5 @@
-import { Suspense, useEffect, useMemo } from 'react';
-import { Canvas, useThree } from '@react-three/fiber';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ALL_SEAT_TRANSFORMS } from '../config/constants';
 import { composeEnvironment } from '../config/environments';
@@ -15,6 +15,7 @@ import { RideLandmarks } from '../components/environment/MapRides';
 import { RaceCourse, RaceEntrance } from '../components/environment/RaceCourse';
 import { isLodgeExterior } from '../config/lodge';
 import { LodgeBuilding } from '../components/environment/LodgeBuilding';
+import { VillaDistrict } from '../components/environment/VillaDistrict';
 import { Landscape } from '../components/environment/Landscape';
 import { MeadowDetails } from '../components/environment/MeadowDetails';
 import { MeadowWildlife } from '../components/environment/MeadowWildlife';
@@ -101,8 +102,8 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
         color={raceId ? '#fff1d1' : preset.directionalColor}
         intensity={raceId ? 1.78 : preset.directionalIntensity}
         castShadow={quality === 'high' && !raceId}
-        shadow-mapSize-width={quality === 'high' ? 2048 : 1024}
-        shadow-mapSize-height={quality === 'high' ? 2048 : 1024}
+        shadow-mapSize-width={1536}
+        shadow-mapSize-height={1536}
         shadow-normalBias={0.027}
         shadow-bias={-0.00018}
         shadow-camera-near={5}
@@ -139,6 +140,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
       <RideLandmarks quality={quality} />
       <RaceEntrance />
       <LodgeBuilding floor={lodgeFloor} quality={quality} night={preset.celestialType === 'moon'} />
+      <VillaDistrict quality={quality} night={preset.celestialType === 'moon'} />
       <MeadowDetails quality={quality} weather={preset.weather} />
       <MeadowWildlife quality={quality} weather={preset.weather} reducedMotion={reducedMotion} />
 
@@ -236,22 +238,61 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
   );
 }
 
+const RESOLUTION_LIMITS: Record<GraphicsQuality, [number, number]> = {
+  low: [0.65, 0.95], medium: [0.75, 1.2], high: [0.85, 1.55],
+};
+
+function AdaptiveResolution({ quality, paused }: { quality: GraphicsQuality; paused: boolean }) {
+  const setDpr = useThree((state) => state.setDpr);
+  const [minimum, limit] = RESOLUTION_LIMITS[quality];
+  const maximum = Math.max(minimum, Math.min(limit, window.devicePixelRatio || 1));
+  const sample = useRef({ elapsed: 0, frames: 0, fastWindows: 0, dpr: maximum });
+  useEffect(() => {
+    sample.current = { elapsed: 0, frames: 0, fastWindows: 0, dpr: maximum };
+    setDpr(maximum);
+  }, [maximum, setDpr]);
+  useEffect(() => {
+    sample.current.elapsed = 0;
+    sample.current.frames = 0;
+    sample.current.fastWindows = 0;
+  }, [paused]);
+
+  useFrame((_, delta) => {
+    if (paused || document.hidden || delta <= 0) return;
+    const stats = sample.current;
+    stats.elapsed += Math.min(delta, 0.25);
+    stats.frames += 1;
+    if (stats.elapsed < 1.8) return;
+    const fps = stats.frames / stats.elapsed;
+    stats.elapsed = 0;
+    stats.frames = 0;
+    stats.fastWindows = fps >= 55 ? stats.fastWindows + 1 : 0;
+    const next = fps < 43 ? Math.max(minimum, stats.dpr - 0.12)
+      : stats.fastWindows >= 3 ? Math.min(maximum, stats.dpr + 0.075) : stats.dpr;
+    if (next !== stats.dpr) {
+      setDpr(next);
+      stats.dpr = next;
+      stats.fastWindows = 0;
+    }
+  });
+  return null;
+}
+
 export function CampfireScene({ paused = false, onOpenBulletin, onOpenShooting }: { paused?: boolean; onOpenBulletin: (tab: BulletinTab) => void; onOpenShooting: () => void }) {
   const quality = useUIStore((s) => s.graphicsQuality);
   const setFocusedMember = useCampfireStore((s) => s.setFocusedMember);
 
-  const dpr: [number, number] =
-    quality === 'low' ? [0.75, 1] : quality === 'medium' ? [1, 1.35] : [1, 1.75];
+  const dpr = RESOLUTION_LIMITS[quality];
 
   return (
     <div className="fixed inset-0 w-full h-full select-none touch-none">
       <Canvas
         frameloop={paused ? 'demand' : 'always'}
-        shadows={quality !== 'low'}
+        shadows={quality === 'high'}
         dpr={dpr}
         camera={{ fov: 44, near: 0.15, far: 180, position: [4.2, 6.2, 21.5] }}
         gl={{
-          antialias: quality !== 'low',
+          antialias: false,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.08,
@@ -260,6 +301,7 @@ export function CampfireScene({ paused = false, onOpenBulletin, onOpenShooting }
           setFocusedMember(null);
         }}
       >
+        <AdaptiveResolution quality={quality} paused={paused} />
         <Suspense fallback={null}>
           <SceneContents onOpenBulletin={onOpenBulletin} onOpenShooting={onOpenShooting} />
         </Suspense>

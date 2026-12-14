@@ -2,14 +2,15 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { X } from 'lucide-react';
 import { getSeatTransform } from '../../config/constants';
 import { DRIVE_ROUTES, MAP_DESTINATIONS, RESERVED_PLOTS, WALK_ROUTES, type MapPoint } from '../../config/mapRoutes';
+import { VILLA_HOUSE, VILLA_LOT, VILLAS } from '../../config/villaDistrict';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useWalkStore } from '../../stores/useWalkStore';
 import './meadowMap.css';
 
 const width = 680;
-const height = 490;
-const scale = 10.75;
-const pixel = ([x, z]: MapPoint): [number, number] => [263 + x * scale, 208 + z * scale];
+const height = 650;
+const scale = 9.35;
+const pixel = ([x, z]: MapPoint): [number, number] => [317 + x * scale, 402 + z * scale];
 const ink = '#203d3e';
 const sand = '#ba9b6f';
 const road = '#56646a';
@@ -27,10 +28,10 @@ function renderMap(ctx: CanvasRenderingContext2D, position: MapPoint | null, sel
   ctx.fillRect(0, 0, width, height);
   ctx.strokeStyle = '#a492702f';
   ctx.lineWidth = 1;
-  for (let x = -22; x <= 36; x += 5) {
+  for (let x = -30; x <= 36; x += 5) {
     ctx.beginPath(); ctx.moveTo(pixel([x, 0])[0], 0); ctx.lineTo(pixel([x, 0])[0], height); ctx.stroke();
   }
-  for (let z = -17; z <= 24; z += 5) {
+  for (let z = -40; z <= 24; z += 5) {
     ctx.beginPath(); ctx.moveTo(0, pixel([0, z])[1]); ctx.lineTo(width, pixel([0, z])[1]); ctx.stroke();
   }
 
@@ -47,6 +48,16 @@ function renderMap(ctx: CanvasRenderingContext2D, position: MapPoint | null, sel
     ctx.font = '600 12px system-ui';
     ctx.textAlign = 'center';
     ctx.fillText(lot.name.replace('Quỹ đất ', ''), x + lot.halfX * scale, y + lot.halfZ * scale + 4);
+  }
+
+  for (const villa of VILLAS) {
+    rect([villa.x, villa.z], [VILLA_LOT.halfX * 2, VILLA_LOT.halfZ * 2], '#cfceaa');
+    rect([villa.x, villa.z], [VILLA_HOUSE.halfX * 2, VILLA_HOUSE.halfZ * 2], villa.color);
+    ctx.font = '700 15px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = ink;
+    ctx.fillText(String(villa.seat), ...pixel([villa.x, villa.z]));
   }
 
   ctx.fillStyle = '#8babac';
@@ -153,7 +164,7 @@ export function MeadowMap({ onClose }: { onClose: () => void }) {
         <ul className="meadow-map-key">
           <li><i className="meadow-key-walking" />Lối đi bộ</li>
           <li><i className="meadow-key-driving" />Đường ô tô</li>
-          <li><i className="meadow-key-plot" />Quỹ đất</li>
+          <li><i className="meadow-key-plot" />Quỹ đất và biệt thự</li>
           <li><i className="meadow-key-position" />Bạn đang ở đây</li>
         </ul>
       </div>

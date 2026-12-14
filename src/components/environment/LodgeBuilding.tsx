@@ -1,6 +1,9 @@
-import { useEffect, useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { lodgeFloorY, LODGE, LODGE_ROOF_Y, LODGE_ROOM_FLOORS, LODGE_ROOMS, LODGE_TOP_FLOOR, type LodgeFloor } from '../../config/lodge';
+import { lodgeFloorY, LODGE, LODGE_ENTRY, LODGE_ENTRY_TRAVEL, LODGE_ROOF_Y, LODGE_ROOM_FLOORS, LODGE_ROOMS, LODGE_TOP_FLOOR, type LodgeFloor } from '../../config/lodge';
+import { lodgeEntrance } from '../../stores/useWalkStore';
+import { mergeColoredParts } from '../../utils/coloredGeometry';
 import type { GraphicsQuality } from '../../types';
 import type { Point3 } from '../../utils/coloredGeometry';
 import { GymEquipment } from './GymEquipment';
@@ -9,6 +12,7 @@ import { LodgeElevator } from './LodgeElevator';
 import { buildLodgeRoom, buildLodgeRooftop, buildLodgeShell, buildRoofLiftDoors } from './LodgeModels';
 import { MeetingBoard } from './MeetingBoard';
 import { applyWind } from './windMaterial';
+import { box } from './LandmarkModels';
 
 const building = buildLodgeShell();
 const rooftop = buildLodgeRooftop();
@@ -53,6 +57,36 @@ function LodgeSign({ text, position, width, height, accent = '#d7a86d', glow = f
     <planeGeometry args={[width, height]} />
     <meshBasicMaterial map={texture} toneMapped={!glow} />
   </mesh>;
+}
+
+const leafWidth = LODGE_ENTRY.width / 2 - 0.04;
+const doorFrame = mergeColoredParts([
+  ...[-1, 1].flatMap((side) => [
+    box([0.055, 2.41, 0.07], [side * leafWidth / 2, 1.225, 0], '#4c4137'),
+    box([leafWidth, 0.061, 0.07], [0, 1.225 + side * 1.18, 0], '#64513e'),
+    box([0.039, 0.31, 0.04], [-0.18, 1.13, side * 0.061], '#c09b6e'),
+  ]),
+  box([leafWidth, 0.046, 0.06], [0, 0.88, 0], '#64513e'),
+]);
+const doorPane = new THREE.BoxGeometry(leafWidth, 2.35, 0.022).translate(0, 1.22, 0);
+
+function LodgeEntryDoors() {
+  const left = useRef<THREE.Group>(null);
+  const right = useRef<THREE.Group>(null);
+  useFrame(() => {
+    const p = lodgeEntrance.progress;
+    const offset = leafWidth / 2 + 0.017 + LODGE_ENTRY_TRAVEL * p * p * (3 - 2 * p);
+    if (left.current) left.current.position.x = -offset;
+    if (right.current) right.current.position.x = offset;
+  });
+  return <group name="Anh Em Home automatic sliding doors" position={[0, 0, LODGE_ENTRY.z + 0.19]}>
+    <mesh position={[0, 2.47, 0]}><boxGeometry args={[4.9, 0.095, 0.12]} /><meshStandardMaterial color="#423b35" /></mesh>
+    <mesh position={[0, 2.41, 0.08]}><boxGeometry args={[0.21, 0.065, 0.07]} /><meshStandardMaterial color="#81c7a8" emissive="#57b88d" emissiveIntensity={0.7} /></mesh>
+    {[-1, 1].map((side) => <group key={side} ref={side < 0 ? left : right} position={[side * (leafWidth / 2 + 0.017), 0, 0]} scale={[side, 1, 1]} dispose={null}>
+      <mesh geometry={doorFrame}><meshStandardMaterial vertexColors metalness={0.5} roughness={0.42} /></mesh>
+      <mesh geometry={doorPane}><meshStandardMaterial color="#80a9a5" transparent opacity={0.43} roughness={0.2} metalness={0.25} depthWrite={false} /></mesh>
+    </group>)}
+  </group>;
 }
 
 function LodgeLamp({ position }: { position: Point3 }) {
@@ -105,6 +139,7 @@ export function LodgeBuilding({ floor, quality, night }: { floor?: LodgeFloor; q
     </mesh>)}
     <LodgeSign text={LODGE.name} position={[0, 2.93, 6.33]} width={3.2} height={0.46} />
     <LodgeSign text={LODGE.name.toUpperCase()} position={[0, LODGE_ROOF_Y - 0.42, LODGE.halfDepth + 0.115]} width={5.4} height={0.62} accent="#e0b36f" glow />
+    <LodgeEntryDoors />
     <LodgeLamp position={[-1.47, 2.32, 5.57]} />
     <LodgeLamp position={[1.47, 2.32, 5.57]} />
     <pointLight position={[0, 2.23, 5.73]} color="#ffca8b" intensity={night ? 29 : 6} distance={7.5} />

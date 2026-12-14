@@ -5,6 +5,7 @@ import { BIKE_PARKING, CAR_MODELS, CAR_PARK, GARAGE, garageDoorway, garageWall, 
 import { canWalkInLodge, hitsLodge, isLodgeFloor, isLodgeFurniture, lodgeDoorway, lodgeFloorY, lodgeFurnitureSpot, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE, LODGE_ENTRY, LODGE_LIFT, withinLodge, type LodgeFloor, type LodgeFurnitureId, type LodgeFurnitureKind } from './lodge.js';
 import { inRaceApproach, isRaceId, raceGround, raceVehicleBlocked, RACE_GATE, RACE_SPEED } from './raceTrack.js';
 import { DRIVE_ROUTES, RESERVED_PLOTS, routeDistance, WALK_ROUTES } from './mapRoutes.js';
+import { hitsVilla, inVillaDistrict, VILLA_LOT, villaPlotDistance } from './villaDistrict.js';
 
 export const POND = { x: 10.4, z: -4.9, radiusX: 3.55, radiusZ: 3.05, waterY: 0.04 };
 export const BULLETIN_BOARD = { x: -5.30, z: -4.45, yaw: 0.34, width: 3.32 };
@@ -53,6 +54,12 @@ export function getTerrainHeight(x: number, z: number): number {
     if (edge >= 1.65) continue;
     const t = edge / 1.65;
     return plot.height + (meadow - plot.height) * t * t * (3 - 2 * t);
+  }
+  const villaEdge = villaPlotDistance(x, z);
+  if (villaEdge <= 0) return VILLA_LOT.height;
+  if (villaEdge < 1.9) {
+    const t = villaEdge / 1.9;
+    return VILLA_LOT.height + (meadow - VILLA_LOT.height) * t * t * (3 - 2 * t);
   }
   const laneOutside = Math.max(Math.abs(z - RACE_GATE.z) - 4.5, x - (RACE_GATE.x + 6), RACE_GATE.x - 4.1 - x, 0);
   if (laneOutside < 2.4) {
@@ -127,13 +134,13 @@ export function withinBulletinBoard(x: number, z: number) {
 
 export function canWalkAt(x: number, z: number, floor?: LodgeFloor, garageOpen = true): boolean {
   if (floor !== undefined) return canWalkInLodge(x, z, floor);
-  const beyondVillage = Math.hypot(x, z + 1) > 24 && !inCarPark(x, z, -0.2) && !inRaceApproach(x, z);
+  const beyondVillage = Math.hypot(x, z + 1) > 24 && !inVillaDistrict(x, z) && !inCarPark(x, z, -0.2) && !inRaceApproach(x, z);
   if ((beyondVillage && routeDistance(x, z, DRIVE_ROUTES) > 0.70 && routeDistance(x, z, WALK_ROUTES) > 0.25) || Math.hypot(x, z) < 1.23) return false;
   if (garageWall(x, z) || (!garageOpen && garageDoorway(x, z, 0.12))) return false;
   if (Math.hypot(x - RACE_GATE.x, Math.abs(z - RACE_GATE.z) - 4.28) < 0.33) return false;
   if (Math.abs(x) < 3.5 && z > -9.75 && z < -3.4) return false;
   if (withinBulletinBoard(x, z)) return false;
-  if (hitsLandmark(x, z) || hitsLodge(x, z)) return false;
+  if (hitsLandmark(x, z) || hitsLodge(x, z) || hitsVilla(x, z)) return false;
   const swing = MAP_RIDES.swing;
   const swingX = x - swing.x;
   const swingZ = z - swing.z;
@@ -162,7 +169,7 @@ export function canWalkAt(x: number, z: number, floor?: LodgeFloor, garageOpen =
   });
 }
 
-export function stepWalk(pose: WalkPose, yaw: number, forward: number, right: number, distance: number, garageOpen = true): WalkPose {
+export function stepWalk(pose: WalkPose, yaw: number, forward: number, right: number, distance: number, garageOpen = true, lodgeEntryOpen = true): WalkPose {
   const length = Math.hypot(forward, right);
   if (!length) return { ...pose, yaw, moving: false };
 
@@ -170,21 +177,25 @@ export function stepWalk(pose: WalkPose, yaw: number, forward: number, right: nu
   const dx = (Math.sin(yaw) * forward - Math.cos(yaw) * right) * scale;
   const dz = (Math.cos(yaw) * forward + Math.sin(yaw) * right) * scale;
   const next = lodgeLocal(pose.x + dx, pose.z + dz);
-  if (dx && (pose.floor === undefined || pose.floor === 1) && lodgeDoorway(next.x)) {
-    const here = lodgeLocal(pose.x, pose.z);
-    if (pose.floor === undefined && dx < 0 && here.z >= 4.36 && next.z < LODGE_ENTRY.z && (pose.height ?? 0) < 0.12) {
-      return { ...lodgeWorld(next.x, next.z), floor: 1, yaw, moving: true };
-    }
-    if (pose.floor === 1 && here.z <= LODGE_ENTRY.z + 0.02 && next.z > LODGE_ENTRY.z + 0.02) {
-      return { ...lodgeWorld(next.x, next.z), yaw, moving: true };
-    }
-  }
-  if (canWalkAt(pose.x + dx, pose.z + dz, pose.floor, garageOpen)) {
-    return { ...pose, x: pose.x + dx, z: pose.z + dz, yaw, moving: Boolean(dx || dz) };
+  const here = lodgeLocal(pose.x, pose.z);
+  const outside = pose.floor === undefined;
+  const atEntrance = (outside || pose.floor === 1) && Math.abs(here.z - LODGE_ENTRY.z) < 0.65;
+  const beyondDoor = (depth: number) => outside ? depth < LODGE_ENTRY.z : depth >= LODGE_ENTRY.z;
+  if (atEntrance && beyondDoor(next.z) && lodgeDoorway(next.x) && lodgeEntryOpen && (pose.height ?? 0) < 0.12) {
+    return { ...lodgeWorld(next.x, next.z), floor: outside ? 1 : undefined, yaw, moving: true };
   }
 
-  const x = canWalkAt(pose.x + dx, pose.z, pose.floor, garageOpen) ? pose.x + dx : pose.x;
-  const z = canWalkAt(x, pose.z + dz, pose.floor, garageOpen) ? pose.z + dz : pose.z;
+  // Separate the two axes for wall sliding, while keeping the closed glass doors solid.
+  const allowed = (x: number, z: number) => {
+    if (atEntrance && lodgeDoorway(LODGE.z - z) && beyondDoor(x - LODGE.x)) return false;
+    return canWalkAt(x, z, pose.floor, garageOpen);
+  };
+  if (allowed(pose.x + dx, pose.z + dz)) {
+    return { ...pose, x: pose.x + dx, z: pose.z + dz, yaw, moving: true };
+  }
+
+  const x = allowed(pose.x + dx, pose.z) ? pose.x + dx : pose.x;
+  const z = allowed(x, pose.z + dz) ? pose.z + dz : pose.z;
   return { ...pose, x, z, yaw, moving: x !== pose.x || z !== pose.z };
 }
 

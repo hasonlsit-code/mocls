@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { canWalkAt, chooseArrival, getStandingPose, type WalkPose } from '../config/world';
-import { lodgeDoorway, lodgeFurniture, lodgeFurnitureSpot, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE_ENTRY, LODGE_LIFT, type LodgeFloor, type LodgeFurnitureId } from '../config/lodge';
+import { lodgeDoorway, lodgeFurniture, lodgeFurnitureSpot, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE_ENTRY, LODGE_ENTRY_OPEN, LODGE_LIFT, type LodgeFloor, type LodgeFurnitureId } from '../config/lodge';
 import { CAR_MODELS, GARAGE, garageDoorway, garageWall, getRideId, getRidePosition, INITIAL_GARAGE, isBikeId, isCarId, MAP_RIDES, RIDE_IDS, type GarageState, type MapRide, type RideId, type RidePlacements, type RidePosition } from '../config/mapRides';
 import { STANDING_GESTURES, type StandingAction } from '../config/standingGestures';
 import { atRaceGate, raceExit, raceGrid } from '../config/raceTrack';
@@ -461,14 +461,46 @@ export function walksOutOfLodgeLift(pose: WalkPose, yaw: number, forward: number
   return liftExitArmed && lodgeLiftDoorsOpen() && Math.sin(yaw) > 0.35 && leaveLodgeLift();
 }
 
+let entryRequest: 'enter' | 'exit' | null = null;
+let entryHoldUntil = 0;
+export const lodgeEntrance = { progress: 0 };
+
+function triggersLodgeDoor(pose: WalkPose | null) {
+  if (!pose || pose.ride || pose.race || (pose.floor !== undefined && pose.floor !== 1)) return false;
+  const position = lodgeLocal(pose.x, pose.z);
+  return Math.abs(position.x) < LODGE_ENTRY.width / 2 + 0.32 && Math.abs(position.z - LODGE_ENTRY.z) < 2.15;
+}
+
+export function updateLodgeEntrance(delta: number, now: number) {
+  const state = useWalkStore.getState();
+  const pose = walkFrame.pose;
+  if (triggersLodgeDoor(pose) || Object.values(state.peers).some(({ pose: peer }) => triggersLodgeDoor(peer))) {
+    entryHoldUntil = now + 1150;
+  }
+  const target = now < entryHoldUntil ? 1 : 0;
+  const progress = lodgeEntrance.progress;
+  const step = Math.min(delta, 0.05) * (target ? 2.6 : 1.75);
+  lodgeEntrance.progress = useUIStore.getState().reducedMotion ? target
+    : target ? Math.min(1, progress + step) : Math.max(0, progress - step);
+  if (!entryRequest) return false;
+  if (nearbyLodge(pose, state) !== entryRequest) {
+    entryRequest = null;
+    return false;
+  }
+  if (lodgeEntrance.progress < LODGE_ENTRY_OPEN) return false;
+  const entering = entryRequest === 'enter';
+  entryRequest = null;
+  setWorldPose({ ...lodgeWorld(0, entering ? LODGE_ENTRY.inside : LODGE_ENTRY.outside), floor: entering ? 1 : undefined,
+    yaw: lodgeWorldYaw(entering ? Math.PI : 0), moving: false }, state.view);
+  return true;
+}
+
 export function interactWithLodge() {
   const pose = walkFrame.pose;
   const interaction = nearbyLodge(pose);
   if (!pose || !interaction) return false;
   if (interaction === 'enter' || interaction === 'exit') {
-    const entering = interaction === 'enter';
-    setWorldPose({ ...lodgeWorld(0, entering ? LODGE_ENTRY.inside : LODGE_ENTRY.outside), floor: entering ? 1 : undefined,
-      yaw: lodgeWorldYaw(entering ? Math.PI : 0), moving: false }, 'first');
+    entryRequest = interaction;
     return true;
   }
   if (interaction === 'stand') return standFromLodgeFurniture();

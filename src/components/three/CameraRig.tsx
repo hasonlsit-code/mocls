@@ -19,9 +19,10 @@ import { useUIStore } from '../../stores/useUIStore';
 import { raceFeedback, raceStep, raceTouch, resetRaceCar, useRaceStore } from '../../stores/useRaceStore';
 import { raceGround, RACE_SPEED } from '../../config/raceTrack';
 import { CAR_MODELS, garageDoorway, garageWall, SWING } from '../../config/mapRides';
-import { lodgeCameraBlocked } from '../../config/lodge';
+import { lodgeCameraBlocked, LODGE_ENTRY_OPEN } from '../../config/lodge';
+import { hitsVilla, VILLA_DISTRICT } from '../../config/villaDistrict';
 import { furnitureKind, getPoseGround, getWalkingHeight, stepVehicle, stepJump, stepWalk, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
-import { checkRideExpiry, garagePassable, HORN_VISIBLE_MS, lodgeLiftSway, requestWalkJump, toggleWalkView, touchWalkDirections, useWalkStore, walkFrame, walksIntoLodgeLift, walksOutOfLodgeLift, type WalkDirection } from '../../stores/useWalkStore';
+import { checkRideExpiry, garagePassable, HORN_VISIBLE_MS, lodgeEntrance, lodgeLiftSway, requestWalkJump, toggleWalkView, touchWalkDirections, updateLodgeEntrance, useWalkStore, walkFrame, walksIntoLodgeLift, walksOutOfLodgeLift, type WalkDirection } from '../../stores/useWalkStore';
 import { bindCharacterCamera } from './characterCameraInput';
 
 const WALK_KEYS: Record<string, WalkDirection> = {
@@ -107,7 +108,7 @@ export function CameraRig() {
         const swingLine = SWING.line - 0.82;
         const forward = ride.kind === 'swing' ? -Math.sin(ride.angle) * swingLine + 0.08 : car ? car.seat[2] + 0.15 : 0.04;
         // A seated avatar's eyes sit about 1.21 m above its seat origin at full scale.
-        const eyeY = ride.kind === 'swing' ? SWING.hinge - Math.cos(ride.angle) * swingLine : ride.kind === 'bike' ? 1.5 : car ? car.seat[1] + 1.207 * car.scale : 1.39;
+        const eyeY = ride.kind === 'swing' ? SWING.hinge - Math.cos(ride.angle) * swingLine : ride.kind === 'bike' ? 1.5 : car ? Math.max(ride.id === 'lambo' ? 0.74 : 0.8, car.seat[1] + 1.207 * car.scale) : 1.39;
         camera.position.set(pose.x + side * cosine + forward * sine, ground + eyeY, pose.z - side * sine + forward * cosine);
       } else {
         const kind = furnitureKind(pose);
@@ -131,13 +132,14 @@ export function CameraRig() {
     const backZ = -Math.cos(yaw) * Math.cos(rise);
     const up = Math.sin(rise);
     let distance = pose.race ? (wide ? Math.max(10.2, wideDistance.current) : 6.05 + pace * 1.38) : wide ? wideDistance.current : ride?.kind === 'bike' ? 3.75 : ride?.kind === 'car' && ride.id !== 'car' ? 5.6 : ride ? 4.45 : 3.4;
+    const garageOpen = garagePassable();
     for (let sample = 0.40; !pose.race && sample < distance; sample += 0.25) {
       const x = aimX + backX * sample;
       const z = aimZ + backZ * sample;
       const y = aimY + up * sample;
       const insideCabin = Math.abs(x) < 3.53 && z < -3.36 && z > -9.77 && y < 4.7;
-      const garageObstruction = y < 4.16 && pose.floor === undefined && (garageWall(x, z) || (!garagePassable() && garageDoorway(x, z)));
-      if (insideCabin || garageObstruction || lodgeCameraBlocked(x, y, z, pose.floor) || (y < 2.68 && withinBulletinBoard(x, z)) ||
+      const garageObstruction = y < 4.16 && pose.floor === undefined && (garageWall(x, z) || (!garageOpen && garageDoorway(x, z)));
+      if (insideCabin || garageObstruction || hitsVilla(x, z, y) || lodgeCameraBlocked(x, y, z, pose.floor) || (y < 2.68 && withinBulletinBoard(x, z)) ||
         (pose.floor === undefined && y < getWalkingHeight(x, z) + 0.27)) {
         distance = Math.max(0.25, sample - 0.28);
         break;
@@ -470,6 +472,7 @@ export function CameraRig() {
   // Pre-login slow cinematic drift toward the cabin + protective ground/cabin bounds
   useFrame(({ clock }, delta) => {
     const t = clock.getElapsedTime();
+    if (phase === 'ready' && updateLodgeEntrance(delta, performance.now())) return;
     if (!isWalking) updateLens(null, delta);
 
     if (phase === 'login' || phase === 'checking') {
@@ -534,7 +537,7 @@ export function CameraRig() {
         motion.amplitude = THREE.MathUtils.damp(motion.amplitude, pumping ? (reducedMotion ? 0.23 : 0.4) : reducedMotion ? 0 : 0.115, 4.8, delta);
         pose = { ...previous, ride: { kind: 'swing', angle: Math.sin(motion.time) * motion.amplitude } };
       } else {
-        pose = stepWalk(previous, seatAngles.current.yaw, forward, right, timeStep * 3.2, garagePassable());
+        pose = stepWalk(previous, seatAngles.current.yaw, forward, right, timeStep * 3.2, garagePassable(), lodgeEntrance.progress >= LODGE_ENTRY_OPEN);
         if (useWalkStore.getState().view === 'wide') {
           pose.yaw = pose.moving ? Math.atan2(pose.x - previous.x, pose.z - previous.z) : previous.yaw;
         }
@@ -572,9 +575,9 @@ export function CameraRig() {
     // Keep the orbit view inside the explorable map and above the terrain.
     if (!isCharacterCamera && controlsRef.current && !isTweeningRef.current) {
       const target = controlsRef.current.target;
-      target.x = THREE.MathUtils.clamp(target.x, -24, 24);
+      target.x = THREE.MathUtils.clamp(target.x, VILLA_DISTRICT.minX, 34);
       target.y = THREE.MathUtils.clamp(target.y, 0.45, 3.2);
-      target.z = THREE.MathUtils.clamp(target.z, -25, 23);
+      target.z = THREE.MathUtils.clamp(target.z, VILLA_DISTRICT.minZ, 24);
 
       const minimumHeight = Math.max(0, getWalkingHeight(camera.position.x, camera.position.z)) + 0.85;
       camera.position.y = Math.max(camera.position.y, minimumHeight);

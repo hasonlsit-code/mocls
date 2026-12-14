@@ -192,6 +192,10 @@ interface CarParts {
   trim: THREE.BufferGeometry;
   chrome: THREE.BufferGeometry;
   interior: THREE.BufferGeometry;
+  upholstery: THREE.BufferGeometry;
+  instruments: THREE.BufferGeometry;
+  steering: THREE.BufferGeometry;
+  accents: THREE.BufferGeometry;
   head: THREE.BufferGeometry;
   tail: THREE.BufferGeometry;
   tire: THREE.BufferGeometry;
@@ -213,6 +217,7 @@ function buildCar(id: Exclude<CarId, 'car'>, design: CarDesign): CarParts {
   const chrome: THREE.BufferGeometry[] = [];
   const bumper: THREE.BufferGeometry[] = [];
   const lenses: THREE.BufferGeometry[] = [];
+  const accents: THREE.BufferGeometry[] = [];
   // Black sills, bumper lips, mirrors and a pillar between the doors.
   for (const side of [-1, 1]) {
     trim.push(box([0.05, 0.07, wheelbase - wheel * 2 - 0.1], [side * (width / 2 - 0.02), bottom + 0.04, 0]));
@@ -220,9 +225,14 @@ function buildCar(id: Exclude<CarId, 'car'>, design: CarDesign): CarParts {
     trim.push(box([0.03, belt * 0.2 + 0.18, 0.06], [side * (cabinW / 2 + 0.005), belt + 0.16, (design.cabin[0][0] + design.cabin[design.cabin.length - 2][0]) / 2 - 0.1]));
     chrome.push(box([0.012, 0.016, Math.abs(design.cabin[0][0] - design.cabin[design.cabin.length - 2][0]) - 0.1], [side * (cabinW / 2 + 0.006), belt + 0.005,
       (design.cabin[0][0] + design.cabin[design.cabin.length - 2][0]) / 2]));
-    // Door handles and cut lines.
-    chrome.push(box([0.012, 0.025, 0.12], [side * (width / 2 + 0.004), belt - 0.1, 0.25]));
-    chrome.push(box([0.012, 0.025, 0.12], [side * (width / 2 + 0.004), belt - 0.1, -0.55]));
+    // Sculpted shoulder, recessed handles and a dark sill line between the wheel arches.
+    accents.push(box([0.02, 0.023, wheelbase - wheel * 2 - 0.15], [side * (width * 0.481), belt - 0.156, -0.03]));
+    accents.push(box([0.020, 0.030, 0.127], [side * (width / 2 + 0.010), belt - 0.103, 0.25]));
+    if (!design.sporty || id === 'audi' || id === 'porsche') {
+      accents.push(box([0.020, 0.030, 0.127], [side * (width / 2 + 0.010), belt - 0.103, -0.55]));
+    }
+    bumper.push(box([0.019, 0.032, 0.27], [side * (width * 0.46), bottom + 0.14, -1.28], [0, side * 0.12, 0]));
+    accents.push(box([0.17, 0.035, 0.03], [side * (width * 0.305), bottom + 0.169, rearU - 0.093]));
     trim.push(box([0.006, belt - bottom - 0.12, 0.01], [side * (width / 2 + 0.003), (belt + bottom) / 2, -0.15]));
     const mirrorX = side * (cabinW / 2 + 0.14);
     chrome.push(new RoundedBoxGeometry(0.13, 0.053, 0.045, 2, 0.014).translate(mirrorX, belt + 0.09, design.cabin[0][0] - 0.17));
@@ -271,15 +281,35 @@ function buildCar(id: Exclude<CarId, 'car'>, design: CarDesign): CarParts {
     for (const side of [-1, 1]) chrome.push(new THREE.CylinderGeometry(0.04, 0.04, 0.08, 14).rotateX(Math.PI / 2).translate(side * 0.3, bottom + 0.08, rearU - 0.01));
     trim.push(box([width * 0.7, 0.04, 0.12], [0, belt - 0.02, rearU + 0.08]));
   }
-  // Two seats, a dashboard and a steering wheel seen through the glass.
-  const interior: THREE.BufferGeometry[] = [];
   const dashU = design.cabin[0][0] - 0.18;
-  interior.push(box([cabinW - 0.08, 0.12, 0.3], [0, belt + 0.02, dashU]));
+  const dashSize = design.sporty ? 0.17 : 0.25;
+  const interior = [
+    new RoundedBoxGeometry(cabinW - 0.055, 0.095, 0.26, 2, 0.03).translate(0, belt + 0.012, dashU),
+    new RoundedBoxGeometry(0.19, 0.12, 0.61, 2, 0.023).translate(0, belt - 0.076, dashU - 0.45),
+    box([dashSize + 0.027, 0.086, 0.032], [0, belt + 0.095, dashU - 0.096], [-0.13, 0, 0]),
+    box([0.255, 0.077, 0.069], [0.3, belt + 0.095, dashU - 0.102], [-0.14, 0, 0]),
+  ];
+  const upholstery: THREE.BufferGeometry[] = [];
+  const instruments: THREE.BufferGeometry[] = [box([dashSize, 0.062, 0.012], [0, belt + 0.095, dashU - 0.12], [-0.13, 0, 0])];
+  const steering: THREE.BufferGeometry[] = [
+    new THREE.TorusGeometry(0.125, 0.018, 9, 28),
+    new RoundedBoxGeometry(0.132, 0.072, 0.036, 2, 0.016),
+    box([0.044, 0.099, 0.029], [0, -0.063, 0]),
+    box([0.21, 0.023, 0.025], [0, 0.013, 0]),
+  ];
   for (const side of [-1, 1]) {
-    interior.push(box([0.42, 0.1, 0.48], [side * 0.3, belt - 0.24, dashU - 0.7]));
-    interior.push(box([0.42, 0.5, 0.1], [side * 0.3, belt + 0.02, dashU - 0.98], [-0.2, 0, 0]));
+    const x = side * 0.3;
+    upholstery.push(new RoundedBoxGeometry(0.39, 0.091, 0.43, 2, 0.04).translate(x, belt - 0.19, dashU - 0.66));
+    upholstery.push(new RoundedBoxGeometry(0.39, 0.35, 0.104, 2, 0.045).rotateX(-0.17).translate(x, belt - 0.035, dashU - 0.86));
+    upholstery.push(new RoundedBoxGeometry(0.21, 0.14, 0.087, 2, 0.042).translate(x, belt + 0.18, dashU - 0.90));
+    for (const edge of [-1, 1]) upholstery.push(box([0.066, 0.077, 0.36], [x + edge * 0.145, belt - 0.147, dashU - 0.65]));
+    interior.push(box([0.018, 0.13, 0.48], [side * (cabinW / 2 - 0.075), belt - 0.058, dashU - 0.49]));
+    instruments.push(box([0.014, 0.013, 0.53], [side * (cabinW / 2 - 0.086), belt + 0.009, dashU - 0.51]));
+    instruments.push(new THREE.TorusGeometry(0.022, 0.003, 5, 16).translate(0.3 + side * 0.073, belt + 0.096, dashU - 0.145));
   }
-  interior.push(new THREE.TorusGeometry(0.13, 0.018, 8, 22).rotateX(-0.35).translate(0.3, belt + 0.12, dashU - 0.22));
+  for (let vent = -4; vent <= 4; vent += 1) {
+    interior.push(box([0.17, 0.007, 0.042], [0, belt + 0.033 + vent * 0.005, dashU - 0.128]));
+  }
   const tireProfile = [
     [wheel * 0.62, -0.11], [wheel * 0.9, -0.12], [wheel * 0.99, -0.09], [wheel, 0], [wheel * 0.99, 0.09], [wheel * 0.9, 0.12], [wheel * 0.62, 0.11],
   ].map(([r, y]) => new THREE.Vector2(r, y));
@@ -320,11 +350,18 @@ function buildCar(id: Exclude<CarId, 'car'>, design: CarDesign): CarParts {
     pillars.push(strut(cabin[0], roofFront, x, 0.07));
     pillars.push(strut([cabin[cabin.length - 2][0] + 0.04, cabin[cabin.length - 2][1]], roofRear, x, 0.1));
   }
+  if (id === 'rangerover' || id === 'vf9' || id === 'mercedes') {
+    const centre = (roofFront[0] + roofRear[0]) / 2;
+    accents.push(box([cabinW * 0.62, 0.015, Math.max(0.33, Math.abs(roofFront[0] - roofRear[0]) - 0.2)], [0, roofTop + 0.019, centre], [0.012, 0, 0]));
+  } else if (design.sporty) {
+    trim.push(box([width * 0.67, 0.065, 0.155], [0, belt + 0.035, rearU + 0.11]));
+  }
   return {
     body: sculpt(extrude(bodyShape(design), width, 0.07), halfLength, bottom, belt, 0.07, 0.16),
     glass: sculpt(extrude(outlineShape(design.cabin), cabinW, 0.04), halfLength, belt, roofTop, 0.2, 0.1),
     roof: merge([sculpt(extrude(outlineShape(design.roof), cabinW + 0.02, 0.025), halfLength, belt, roofTop, 0.2, 0.1), ...pillars]),
     trim: merge(trim), chrome: merge(chrome), interior: merge(interior),
+    upholstery: merge(upholstery), instruments: merge(instruments), steering: merge(steering), accents: merge(accents),
     head: lights(design.front.style, design.front.u + 0.091, design.front.v, width, false),
     tail: lights(design.rear.style, design.rear.u - 0.092, design.rear.v, width, true),
     tire, rim: merge(rimParts), caliper, disc, rubberDetail: merge(tireDetails), lenses: merge(lenses), bumper: merge(bumper),
@@ -363,25 +400,34 @@ function plateTexture(text: string) {
   return texture;
 }
 
-function useCarMaterials(design: CarDesign) {
+function useCarMaterials(id: Exclude<CarId, 'car'>, design: CarDesign, quality: GraphicsQuality) {
   const envMap = useStudioEnvironment();
-  const materials = useMemo(() => ({
-    paint: new THREE.MeshPhysicalMaterial({ color: design.paint, metalness: 0.47, roughness: 0.26, clearcoat: 1, clearcoatRoughness: 0.12, envMap }),
-    roof: new THREE.MeshPhysicalMaterial({ color: design.roofColor ?? design.paint, metalness: 0.5, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06, envMap }),
-    glass: new THREE.MeshPhysicalMaterial({ color: '#25464c', metalness: 0.1, roughness: 0.14, envMap, transparent: true, opacity: 0.68, depthWrite: false }),
-    trim: new THREE.MeshStandardMaterial({ color: '#0d0e10', metalness: 0.4, roughness: 0.3, envMap, envMapIntensity: 0.6 }),
-    chrome: new THREE.MeshStandardMaterial({ color: '#e4e6e8', metalness: 1, roughness: 0.12, envMap }),
-    interior: new THREE.MeshStandardMaterial({ color: '#2a2320', roughness: 0.7 }),
-    head: new THREE.MeshBasicMaterial({ color: '#f4f8ff', toneMapped: false }),
-    tail: new THREE.MeshBasicMaterial({ color: '#ff2a1f', toneMapped: false }),
-    tire: new THREE.MeshStandardMaterial({ color: '#151617', roughness: 0.92 }),
-    rim: new THREE.MeshStandardMaterial({ color: design.sporty ? '#2b2e31' : '#c9cdd0', metalness: 0.9, roughness: 0.25, envMap }),
-    caliper: new THREE.MeshStandardMaterial({ color: design.sporty ? '#d4241c' : '#6e7174', roughness: 0.4 }),
-    disc: new THREE.MeshStandardMaterial({ color: '#82918e', metalness: 0.74, roughness: 0.46, envMap }),
-    tread: new THREE.MeshStandardMaterial({ color: '#272c2c', roughness: 0.91 }),
-    lens: new THREE.MeshPhysicalMaterial({ color: '#263c43', roughness: 0.16, metalness: 0.32, clearcoat: 0.95, envMap }),
-    plate: new THREE.MeshStandardMaterial({ map: plateTexture(design.plate), roughness: 0.5 }),
-  }), [design, envMap]);
+  const materials = useMemo(() => {
+    const finish = (color: string, roughness: number) => quality === 'high'
+      ? new THREE.MeshPhysicalMaterial({ color, metalness: 0.52, roughness, clearcoat: 1, clearcoatRoughness: 0.13, envMap })
+      : new THREE.MeshStandardMaterial({ color, metalness: 0.46, roughness: roughness + 0.08, envMap });
+    const seats = { porsche: '#713834', rangerover: '#ad8a62', mercedes: '#a88b72', audi: '#383d43', vf9: '#8b735a', lambo: '#3d3b3a' };
+    return {
+      paint: finish(design.paint, 0.24),
+      roof: finish(design.roofColor ?? design.paint, 0.27),
+      glass: new THREE.MeshStandardMaterial({ color: '#29454a', metalness: 0.19, roughness: 0.15, envMap, transparent: true, opacity: 0.52, depthWrite: false }),
+      trim: new THREE.MeshStandardMaterial({ color: '#0d0e10', metalness: 0.4, roughness: 0.3, envMap, envMapIntensity: 0.6 }),
+      chrome: new THREE.MeshStandardMaterial({ color: '#e4e6e8', metalness: 1, roughness: 0.12, envMap }),
+      interior: new THREE.MeshStandardMaterial({ color: '#292b2f', roughness: 0.71 }),
+      upholstery: new THREE.MeshStandardMaterial({ color: seats[id], roughness: 0.83 }),
+      instruments: new THREE.MeshBasicMaterial({ color: id === 'lambo' ? '#ec9c60' : '#8fc7e0' }),
+      accents: new THREE.MeshStandardMaterial({ color: '#353d41', roughness: 0.45, metalness: 0.47, envMap }),
+      head: new THREE.MeshBasicMaterial({ color: '#f4f8ff', toneMapped: false }),
+      tail: new THREE.MeshBasicMaterial({ color: '#ff2a1f', toneMapped: false }),
+      tire: new THREE.MeshStandardMaterial({ color: '#151617', roughness: 0.92 }),
+      rim: new THREE.MeshStandardMaterial({ color: design.sporty ? '#2b2e31' : '#c9cdd0', metalness: 0.9, roughness: 0.25, envMap }),
+      caliper: new THREE.MeshStandardMaterial({ color: design.sporty ? '#d4241c' : '#6e7174', roughness: 0.4 }),
+      disc: new THREE.MeshStandardMaterial({ color: '#82918e', metalness: 0.74, roughness: 0.46, envMap }),
+      tread: new THREE.MeshStandardMaterial({ color: '#272c2c', roughness: 0.91 }),
+      lens: new THREE.MeshStandardMaterial({ color: '#263c43', roughness: 0.16, metalness: 0.36, envMap }),
+      plate: new THREE.MeshStandardMaterial({ map: plateTexture(design.plate), roughness: 0.5 }),
+    };
+  }, [design, envMap, id, quality]);
   // A studio reflection would glow at night; dim it to match the hour.
   const timeOfDay = useUIStore((state) => state.timeOfDay);
   useEffect(() => {
@@ -404,17 +450,25 @@ export function ModernCar({ id, quality, speed, steer, local, children }: {
 }) {
   const design = DESIGNS[id];
   const parts = carParts(id);
-  const m = useCarMaterials(design);
+  const m = useCarMaterials(id, design, quality);
   const wheels = useRef<THREE.Group>(null);
   const chassis = useRef<THREE.Group>(null);
-  const cast = quality !== 'low';
-  useFrame((_, delta) => {
+  const cabin = useRef<THREE.Group>(null);
+  const steering = useRef<THREE.Mesh>(null);
+  const worldPosition = useMemo(() => new THREE.Vector3(), []);
+  const cast = quality === 'high';
+  useFrame(({ camera }, delta) => {
     const live = local ? walkFrame.pose?.ride : null;
     const currentSpeed = live?.kind === 'car' ? live.speed : speed;
     const currentSteer = live?.kind === 'car' ? live.steer : steer;
-    if (chassis.current && quality !== 'low') {
+    const body = chassis.current;
+    if (body && cabin.current) {
+      cabin.current.visible = local || camera.position.distanceToSquared(body.getWorldPosition(worldPosition)) < 19 * 19;
+    }
+    if (steering.current) steering.current.rotation.z = -currentSteer * 1.14;
+    if (body && quality !== 'low') {
       const roll = useUIStore.getState().reducedMotion ? 0 : currentSteer * Math.min(1, Math.abs(currentSpeed) / 13) * 0.047;
-      chassis.current.rotation.z = THREE.MathUtils.damp(chassis.current.rotation.z, roll, 11, delta);
+      body.rotation.z = THREE.MathUtils.damp(body.rotation.z, roll, 11, delta);
     }
     wheels.current?.children.forEach((pivot, i) => {
       pivot.rotation.y = i < 2 ? THREE.MathUtils.damp(pivot.rotation.y, -currentSteer * 0.45, 16, delta) : 0;
@@ -424,13 +478,23 @@ export function ModernCar({ id, quality, speed, steer, local, children }: {
   const frontU = design.lower[0][0];
   const rearU = design.lower[design.lower.length - 1][0];
   const track = design.width / 2 - 0.13;
+  const belt = Math.max(...design.lower.map(([, height]) => height));
+  const dashU = design.cabin[0][0] - 0.18;
   return <group name={CAR_MODELS[id].name}>
     <group ref={chassis} dispose={null}>
     <mesh geometry={parts.body} material={m.paint} castShadow={cast} receiveShadow />
     <mesh geometry={parts.roof} material={m.roof} castShadow={cast} />
     <mesh geometry={parts.trim} material={m.trim} />
     <mesh geometry={parts.chrome} material={m.chrome} />
-    <mesh geometry={parts.interior} material={m.interior} />
+    <mesh geometry={parts.accents} material={m.accents} />
+    <group ref={cabin}>
+      <mesh geometry={parts.interior} material={m.interior} />
+      <mesh geometry={parts.upholstery} material={m.upholstery} />
+      <mesh geometry={parts.instruments} material={m.instruments} />
+      <group position={[0.3, belt + 0.10, dashU - 0.24]} rotation={[-0.35, 0, 0]}>
+        <mesh ref={steering} geometry={parts.steering} material={m.interior} />
+      </group>
+    </group>
     <mesh geometry={parts.bumper} material={m.trim} />
     <mesh geometry={parts.lenses} material={m.lens} />
     <mesh geometry={parts.head} material={m.head} />
@@ -445,7 +509,7 @@ export function ModernCar({ id, quality, speed, steer, local, children }: {
         <group key={`${x} ${z}`} position={[x, design.wheel, z]}>
           <group>
             <mesh geometry={parts.tire} material={m.tire} castShadow={quality === 'high'} />
-            {quality !== 'low' && <mesh geometry={parts.rubberDetail} material={m.tread} />}
+            {quality === 'high' && <mesh geometry={parts.rubberDetail} material={m.tread} />}
             <mesh geometry={parts.disc} material={m.disc} />
             <mesh geometry={parts.rim} material={m.rim} />
           </group>

@@ -48,6 +48,8 @@ export function lodgeWorldYaw(yaw: number) {
 }
 
 export const LODGE_ENTRY = { x: 0, z: LODGE.halfDepth, width: 2.64, inside: 3.96, outside: 5.53 } as const;
+export const LODGE_ENTRY_TRAVEL = 1.22;
+export const LODGE_ENTRY_OPEN = 0.90;
 export const LODGE_LIFT = { x: -4.77, z: -3.37, width: 2.44, depth: 2.43, doorZ: -2.13, landingZ: -1.76, cabinZ: -3.21 } as const;
 export const LODGE_TABLE = { x: 3.51, z: 0.30, width: 1.54, depth: 2.50 } as const;
 /** Front balconies on floors 2–10, reached through a glass door in the middle of the facade. */

@@ -7,6 +7,7 @@ import { SHOOTING_RANGE, getTerrainHeight, pondRadius, POND } from '../../config
 import { nearLandmark } from '../../config/mapLandmarks';
 import { inCarPark } from '../../config/mapRides';
 import { DRIVE_ROUTES, routeDistance, WALK_ROUTES } from '../../config/mapRoutes';
+import { villaPlotDistance } from '../../config/villaDistrict';
 import { RACE_GATE } from '../../config/raceTrack';
 import { PANORAMA_CAMERA_POSE } from '../../config/cameras';
 import { applyWind, windUniforms } from './windMaterial';
@@ -211,6 +212,7 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
   const bushRef = useRef<THREE.InstancedMesh>(null);
   const flowerStemRef = useRef<THREE.InstancedMesh>(null);
   const flowerHeadRef = useRef<THREE.InstancedMesh>(null);
+  const flowerUpdateAt = useRef(-Infinity);
 
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const clearingTexture = useMemo(createClearingTexture, []);
@@ -241,10 +243,10 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
       const vz = pos.getZ(i);
       const patches = Math.sin(vx * 0.55 + vz * 0.14) * Math.cos(vz * 0.41 - vx * 0.15);
       const shade = 0.95 + patches * 0.19 + (seededRandom(i) - 0.5) * 0.1;
-      const roadSnow = snowDepth && vx > -15 && vx < 39 && vz > -17 && vz < 27
-        ? inCarPark(vx, vz, 0.5) || (Math.abs(vx - RACE_GATE.x - 0.67) < 4.85 && Math.abs(vz - RACE_GATE.z) < 4.65)
+      const roadSnow = snowDepth && vx > -33 && vx < 39 && vz > -43 && vz < 27
+        ? villaPlotDistance(vx, vz) <= 0.15 || inCarPark(vx, vz, 0.5) || (Math.abs(vx - RACE_GATE.x - 0.67) < 4.85 && Math.abs(vz - RACE_GATE.z) < 4.65)
           ? 0
-          : THREE.MathUtils.smoothstep(Math.min(routeDistance(vx, vz, DRIVE_ROUTES), routeDistance(vx, vz, WALK_ROUTES)), 0.66, 1.55)
+          : THREE.MathUtils.smoothstep(Math.min(routeDistance(vx, vz, DRIVE_ROUTES, 1.55), routeDistance(vx, vz, WALK_ROUTES, 1.55)), 0.66, 1.55)
         : 1;
       const exposed = snowDepth
         ? THREE.MathUtils.smoothstep(Math.hypot(vx, vz) + patches * 0.5, 3.5, 5.1)
@@ -324,7 +326,7 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
   }, []);
 
   // Dense meadow grass: thousands of instanced tufts bent by the shared GPU wind.
-  const grassCount = snowDepth ? 0 : quality === 'low' ? 2200 : quality === 'medium' ? 6500 : 12000;
+  const grassCount = snowDepth ? 0 : quality === 'low' ? 1800 : quality === 'medium' ? 4500 : 8200;
   const grassTuft = useMemo(() => createGrassTuft(quality === 'low' ? 3 : 5), [quality]);
   useEffect(() => () => grassTuft.dispose(), [grassTuft]);
   const grassMaterial = useMemo(() => applyWind(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.88 }),
@@ -548,6 +550,8 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
     }
   }, [rocks, trees, wildflowers, dummy, broadleaves, bushes, grassBlades, snowDepth, autumn, preset.weather]);
 
+  useEffect(() => { flowerUpdateAt.current = -Infinity; }, [wildflowers, reducedMotion]);
+
   // Subtle wind animation for pine foliage, grass tufts, and wildflowers
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
@@ -557,7 +561,8 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
     windUniforms.uWindTime.value = reducedMotion ? 0 : t * (0.75 + preset.wind * 0.2);
     windUniforms.uWindStrength.value = reducedMotion ? 0.12 : Math.min(2.6, 0.45 + windStrength * 0.6 + gust * 0.9);
 
-    if (flowerStemRef.current && flowerHeadRef.current) {
+    if (t >= flowerUpdateAt.current && flowerStemRef.current && flowerHeadRef.current) {
+      flowerUpdateAt.current = reducedMotion ? Infinity : t + 1 / 24;
       for (let i = 0; i < wildflowers.length; i += 1) {
         const f = wildflowers[i];
         const sway = Math.sin(t * 1.5 + f.phase) * 0.11 * windStrength;

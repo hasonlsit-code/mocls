@@ -11,7 +11,7 @@ export function PostProcessingEffects({ quality }: PostProcessingEffectsProps) {
   }
 
   return (
-    <EffectComposer multisampling={quality === 'high' ? 4 : 0}>
+    <EffectComposer multisampling={quality === 'high' ? 2 : 0}>
       <Bloom
         intensity={quality === 'high' ? 0.52 : 0.38}
         luminanceThreshold={0.78}

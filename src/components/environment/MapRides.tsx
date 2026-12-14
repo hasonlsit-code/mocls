@@ -80,6 +80,20 @@ function roadsterBody() {
       }
     }
   }
+  parts.push(rounded([0.84, 0.13, 0.12], [0, 0.848, 0.103], '#624b39', 0.028));
+  for (const [x, radius] of [[-0.16, 0.048], [-0.036, 0.067], [0.13, 0.043]]) {
+    parts.push(round(radius + 0.011, 0.025, [x, 0.881, 0.043], brass, [Math.PI / 2, 0, 0]));
+    parts.push(round(radius, 0.016, [x, 0.881, 0.026], '#2d3536', [Math.PI / 2, 0, 0]));
+    parts.push(box([0.009, radius * 0.82, 0.008], [x, 0.889, 0.015], '#efd1a1'));
+  }
+  for (const side of [-1, 1]) {
+    parts.push(box([0.025, 0.034, 0.83], [side * 0.535, 0.614, -0.21], '#b3a07a'));
+    parts.push(round(0.039, 0.125, [side * 0.415, 0.36, -1.165], '#9b8b72', [Math.PI / 2, 0, 0]));
+    parts.push(round(0.028, 0.013, [side * 0.415, 0.36, -1.233], iron, [Math.PI / 2, 0, 0]));
+    for (let seam = 0; seam < 5; seam += 1) {
+      parts.push(box([0.268, 0.008, 0.014], [side * 0.225, 0.731, -0.37 + seam * 0.06], '#795238'));
+    }
+  }
   for (let slat = -4; slat <= 4; slat += 1) parts.push(box([0.018, 0.15, 0.018], [slat * 0.052, 0.644, 1.165], brass));
   parts.push({ geometry: new THREE.TorusGeometry(0.117, 0.016, 6, 18), at: [0.225, 0.989, 0.157], color: '#44392e', rotation: [0.48, 0, 0] });
   parts.push(beam([0.225, 0.925, 0.249], [0.225, 0.989, 0.157], 0.038, bronze));
