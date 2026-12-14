@@ -91,6 +91,18 @@ function buildVilla(villa: Villa) {
       parts.push(box([0.18, 0.068, 1.37], [at, y - 0.73, 0.25], stone));
     }
     parts.push(box([0.08, 1.23, 0.08], [entryX + side * 0.915, 1.73, D + 0.186], steel));
+    const gardenX = side * 3.98;
+    const treeZ = villa.seat % 2 ? -1.91 : -2.68;
+    parts.push({
+      geometry: new THREE.CylinderGeometry(0.052, 0.093, 1.41, 7),
+      at: [gardenX, 0.68, treeZ], color: cedar,
+    });
+    plant(parts, [gardenX, 1.49, treeZ], 0.57, villa.seat + side);
+    plant(parts, [gardenX - side * 0.15, 1.82, treeZ - 0.13], 0.37, villa.seat);
+    for (let i = 0; i < 5; i += 1) plant(parts, [side * (1.2 + 0.62 * i), 0.30, -4.33], 0.34, i);
+    const lampX = entryX + side * 0.76;
+    parts.push(box([0.13, 0.28, 0.11], [lampX, 2.02, D + 0.245], steel));
+    glass.push(box([0.081, 0.166, 0.041], [lampX, 2.018, D + 0.305], '#ffde9f'));
   }
   glass.push(box([5.56, 0.67, 0.027], [upperX, 3.34, D + 0.635], '#738e8c'));
   for (const x of [-1.98, 0, 1.98]) windowFrame(parts, glass, x, 1.51, -D - 0.084, 1.25, 1.11, -1);
