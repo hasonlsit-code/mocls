@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BICYCLE_PEDALS, CAR_MODELS } from '../../config/mapRides';
 import { raceGround } from '../../config/raceTrack';
-import { furnitureKind, getPoseGround, getWalkingHeight, type WalkPose } from '../../config/world';
+import { furnitureKind, getPoseGround, type WalkPose } from '../../config/world';
 import { workoutPhase } from '../../config/workout';
 import { STANDING_GESTURES } from '../../config/standingGestures';
 import { walkFrame } from '../../stores/useWalkStore';
@@ -59,7 +59,7 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
       group.position.z = THREE.MathUtils.damp(group.position.z, pose.z, 15, delta);
       visibleHeight.current = THREE.MathUtils.damp(visibleHeight.current, pose.height ?? 0, 19, delta);
       const { x, z } = group.position;
-      group.position.y = (pose.race ? raceGround(x, z) : pose.floor === undefined ? getWalkingHeight(x, z) : getPoseGround(pose)) + visibleHeight.current;
+      group.position.y = getPoseGround(pose, x, z) + visibleHeight.current;
       const turn = THREE.MathUtils.euclideanModulo(pose.yaw - group.rotation.y + Math.PI, 2 * Math.PI) - Math.PI;
       group.rotation.y += turn * (1 - Math.exp(-16 * delta));
     }

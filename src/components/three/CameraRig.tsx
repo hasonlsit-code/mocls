@@ -20,9 +20,9 @@ import { raceFeedback, raceStep, raceTouch, resetRaceCar, useRaceStore } from '.
 import { raceGround, RACE_SPEED } from '../../config/raceTrack';
 import { CAR_MODELS, garageDoorway, garageWall, SWING } from '../../config/mapRides';
 import { lodgeCameraBlocked, LODGE_ENTRY_OPEN } from '../../config/lodge';
-import { hitsVilla, VILLA_DISTRICT } from '../../config/villaDistrict';
+import { villaCameraBlocked, VILLA_DISTRICT } from '../../config/villaDistrict';
 import { furnitureKind, getPoseGround, getWalkingHeight, stepVehicle, stepJump, stepWalk, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
-import { checkRideExpiry, garagePassable, HORN_VISIBLE_MS, lodgeEntrance, lodgeLiftSway, requestWalkJump, toggleWalkView, touchWalkDirections, updateLodgeEntrance, useWalkStore, walkFrame, walksIntoLodgeLift, walksOutOfLodgeLift, type WalkDirection } from '../../stores/useWalkStore';
+import { checkRideExpiry, garagePassable, HORN_VISIBLE_MS, lodgeEntrance, lodgeLiftSway, requestWalkJump, toggleWalkView, touchWalkDirections, updateLodgeEntrance, updateVillaDoors, useWalkStore, villaDoorOpen, walkFrame, walksIntoLodgeLift, walksOutOfLodgeLift, type WalkDirection } from '../../stores/useWalkStore';
 import { bindCharacterCamera } from './characterCameraInput';
 
 const WALK_KEYS: Record<string, WalkDirection> = {
@@ -139,7 +139,7 @@ export function CameraRig() {
       const y = aimY + up * sample;
       const insideCabin = Math.abs(x) < 3.53 && z < -3.36 && z > -9.77 && y < 4.7;
       const garageObstruction = y < 4.16 && pose.floor === undefined && (garageWall(x, z) || (!garageOpen && garageDoorway(x, z)));
-      if (insideCabin || garageObstruction || hitsVilla(x, z, y) || lodgeCameraBlocked(x, y, z, pose.floor) || (y < 2.68 && withinBulletinBoard(x, z)) ||
+      if (insideCabin || garageObstruction || villaCameraBlocked(x, y, z, pose.villa) || lodgeCameraBlocked(x, y, z, pose.floor) || (y < 2.68 && withinBulletinBoard(x, z)) ||
         (pose.floor === undefined && y < getWalkingHeight(x, z) + 0.27)) {
         distance = Math.max(0.25, sample - 0.28);
         break;
@@ -147,7 +147,7 @@ export function CameraRig() {
     }
     const cameraX = aimX + backX * distance;
     const cameraZ = aimZ + backZ * distance;
-    const floor = pose.race ? raceGround(cameraX, cameraZ) : pose.floor === undefined ? getWalkingHeight(cameraX, cameraZ) : getPoseGround(pose);
+    const floor = pose.race ? raceGround(cameraX, cameraZ) : pose.floor !== undefined || pose.villa ? getPoseGround(pose) : getWalkingHeight(cameraX, cameraZ);
     const impact = pose.race && !reducedMotion ? raceFeedback()?.impact ?? 0 : 0;
     const time = impact ? performance.now() * 0.075 : 0;
     const bump = Math.sin(time) * impact * 0.13;
@@ -407,7 +407,7 @@ export function CameraRig() {
         const range = Math.max(1, Math.hypot(nextX, nextZ) / 4.2);
         const x = pose.x + nextX / range;
         const z = pose.z + nextZ / range;
-        if (!(Math.abs(x) < 3.53 && z < -3.36 && z > -9.77) && !lodgeCameraBlocked(x, getPoseGround(pose) + 1.02, z, pose.floor)) {
+        if (!(Math.abs(x) < 3.53 && z < -3.36 && z > -9.77) && !villaCameraBlocked(x, getPoseGround(pose) + 1.02, z, pose.villa) && !lodgeCameraBlocked(x, getPoseGround(pose) + 1.02, z, pose.floor)) {
           offset.set(nextX / range, nextZ / range);
         }
       },
@@ -472,7 +472,11 @@ export function CameraRig() {
   // Pre-login slow cinematic drift toward the cabin + protective ground/cabin bounds
   useFrame(({ clock }, delta) => {
     const t = clock.getElapsedTime();
-    if (phase === 'ready' && updateLodgeEntrance(delta, performance.now())) return;
+    if (phase === 'ready') {
+      const now = performance.now();
+      updateVillaDoors(Math.min(delta, 0.05), now);
+      if (updateLodgeEntrance(delta, now)) return;
+    }
     if (!isWalking) updateLens(null, delta);
 
     if (phase === 'login' || phase === 'checking') {
@@ -537,7 +541,7 @@ export function CameraRig() {
         motion.amplitude = THREE.MathUtils.damp(motion.amplitude, pumping ? (reducedMotion ? 0.23 : 0.4) : reducedMotion ? 0 : 0.115, 4.8, delta);
         pose = { ...previous, ride: { kind: 'swing', angle: Math.sin(motion.time) * motion.amplitude } };
       } else {
-        pose = stepWalk(previous, seatAngles.current.yaw, forward, right, timeStep * 3.2, garagePassable(), lodgeEntrance.progress >= LODGE_ENTRY_OPEN);
+        pose = stepWalk(previous, seatAngles.current.yaw, forward, right, timeStep * 3.2, garagePassable(), lodgeEntrance.progress >= LODGE_ENTRY_OPEN, villaDoorOpen);
         if (useWalkStore.getState().view === 'wide') {
           pose.yaw = pose.moving ? Math.atan2(pose.x - previous.x, pose.z - previous.z) : previous.yaw;
         }
@@ -561,7 +565,7 @@ export function CameraRig() {
         (pose.ride && pose.ride.kind !== 'swing' && published?.ride && published.ride.kind !== 'swing' &&
           (pose.ride.speed !== published.ride.speed || pose.ride.steer !== published.ride.steer)) ||
         (pose.ride?.kind === 'swing' && published?.ride?.kind === 'swing' && Math.abs(pose.ride.angle - published.ride.angle) > 0.012);
-      const floorChanged = pose.floor !== published?.floor;
+      const floorChanged = pose.floor !== published?.floor || pose.villa?.level !== published?.villa?.level || pose.villa?.seat !== published?.villa?.seat;
       if (published && (floorChanged || gestureChanged || hornChanged || now - lastWalkPublish.current >= 130) && (
         pose.x !== published.x || pose.z !== published.z || pose.yaw !== published.yaw || pose.moving !== published.moving ||
         (pose.height ?? 0) !== (published.height ?? 0) || floorChanged || gestureChanged || hornChanged || rideChanged

@@ -1,23 +1,65 @@
-import { memo, useEffect, useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { VILLA_HOUSE, VILLA_LOT, VILLAS } from '../../config/villaDistrict';
+import { VILLA_CEILING_Y, VILLA_DOOR, VILLA_HOUSE, VILLA_LOT, VILLA_LOWER_Y, VILLA_STAIRS, VILLA_UPPER_ROOM, VILLA_UPPER_Y, VILLAS, villaPlan, type Villa, type VillaSeat } from '../../config/villaDistrict';
+import { villaDoorProgress } from '../../stores/useWalkStore';
 import type { GraphicsQuality } from '../../types';
 import { mergeColoredParts, type ColoredPart, type Point3 } from '../../utils/coloredGeometry';
 import { box } from './LandmarkModels';
 
-type Villa = (typeof VILLAS)[number];
+import { buildVillaInterior } from './VillaInterior';
 const stone = '#ded2bc';
 const steel = '#313d40';
 const cedar = '#8e634d';
 const planter = '#b0a18b';
 const leaves = ['#556d43', '#6f844e', '#849568'];
 
-function windowFrame(parts: ColoredPart[], glass: ColoredPart[], x: number, y: number, z: number, w: number, h: number, facing = 1) {
-  parts.push(box([w + 0.15, h + 0.13, 0.12], [x, y, z], steel));
-  glass.push(box([w, h, 0.025], [x, y, z + facing * 0.068], '#9fbcb8'));
-  parts.push(box([0.04, h, 0.035], [x, y, z + facing * 0.092], steel));
-  parts.push(box([w, 0.036, 0.035], [x, y - h / 3, z + facing * 0.092], steel));
-  parts.push(box([w + 0.22, 0.078, 0.22], [x, y - h / 2 - 0.05, z + facing * 0.035], stone));
+type Opening = { x: number; y: number; w: number; h: number; door?: boolean };
+
+function wall(parts: ColoredPart[], panes: ColoredPart[], width: number, floor: number, ceiling: number,
+  x: number, z: number, yaw: number, color: string, openings: Opening[]) {
+  const sin = Math.sin(yaw);
+  const cos = Math.cos(yaw);
+  const section = (left: number, right: number, low: number, high: number, tint: string, depth = 0.19, offset = 0) => {
+    const middle = (left + right) / 2;
+    return { ...box([right - left, high - low, depth], [x + middle * cos + offset * sin, (low + high) / 2, z - middle * sin + offset * cos], tint),
+      rotation: [0, yaw, 0] as Point3 };
+  };
+  let edge = -width / 2;
+  for (const entry of openings.sort((a, b) => a.x - b.x)) {
+    const left = entry.x - entry.w / 2;
+    const right = entry.x + entry.w / 2;
+    const bottom = entry.y - entry.h / 2;
+    const top = entry.y + entry.h / 2;
+    parts.push(section(edge, left, floor, ceiling, color), section(left, right, top, ceiling, color));
+    if (!entry.door) parts.push(section(left, right, floor, bottom, color));
+    const trim = entry.door ? cedar : steel;
+    parts.push(section(left - .044, left + .035, bottom, top, trim, .23),
+      section(right - .035, right + .044, bottom, top, trim, .23),
+      section(left - .044, right + .044, top - .035, top + .039, trim, .23));
+    if (!entry.door) {
+      parts.push(section(left - .077, right + .077, bottom - .04, bottom + .025, stone, .30));
+      parts.push(section(entry.x - .018, entry.x + .018, bottom, top, steel, .112));
+      parts.push(section(left, right, entry.y - .27, entry.y - .241, steel, .112));
+      panes.push(section(left + .026, right - .026, bottom + .018, top - .025, '#a0bfb8', .019));
+    }
+    edge = right;
+  }
+  parts.push(section(edge, width / 2, floor, ceiling, color));
+}
+
+function floorSlab(stairX: number): ColoredPart[] {
+  const { halfX: W, halfZ: D } = VILLA_HOUSE;
+  const xMin = -W - .125;
+  const xMax = W + .125;
+  const zMin = -D - .105;
+  const zMax = D + .105;
+  const left = stairX - VILLA_STAIRS.half;
+  const right = stairX + VILLA_STAIRS.half;
+  const slab = (x0: number, x1: number, z0: number, z1: number) =>
+    box([x1 - x0, .17, z1 - z0], [(x0 + x1) / 2, VILLA_UPPER_Y - .085, (z0 + z1) / 2], stone);
+  return [slab(xMin, left, zMin, zMax), slab(right, xMax, zMin, zMax),
+    slab(left, right, zMin, VILLA_STAIRS.top), slab(left, right, VILLA_STAIRS.bottom, zMax)];
 }
 
 function plant(parts: ColoredPart[], position: Point3, size: number, variant: number) {
@@ -52,17 +94,12 @@ const segments = [
 
 function buildVilla(villa: Villa) {
   const { halfX: W, halfZ: D } = VILLA_HOUSE;
-  const upperX = villa.seat % 2 ? -0.42 : 0.46;
-  const upperZ = D - 0.72;
-  const entryX = villa.seat % 2 ? 0.78 : -0.78;
+  const { upperX, entryX, stairX } = villaPlan(villa);
+  const upper = VILLA_UPPER_ROOM;
+  const upperZ = upper.z + upper.halfZ;
   const parts: ColoredPart[] = [
-    box([W * 2 + 0.20, 0.32, D * 2 + 0.11], [0, 0.04, 0], '#9b9686'),
-    box([W * 2, 2.55, D * 2], [0, 1.44, 0], villa.color),
-    box([6.15, 2.36, 5.12], [upperX, 3.95, -0.39], villa.color),
-    box([W * 2 + 0.25, 0.17, D * 2 + 0.21], [0, 2.72, 0], stone),
-    box([1.65, 2.44, 0.15], [entryX, 1.36, D + 0.075], villa.accent),
-    box([1.11, 2.11, 0.068], [entryX, 1.21, D + 0.184], cedar),
-    box([0.061, 0.25, 0.049], [entryX + 0.36, 1.18, D + 0.231], '#c7af79'),
+    box([W * 2 + 0.20, 0.32, D * 2 + 0.11], [0, 0, 0], '#9b9686'),
+    ...floorSlab(stairX),
     box([2.28, 0.13, 0.82], [entryX, 2.48, D + 0.38], steel),
     box([2.05, 0.11, 0.66], [entryX, 0.055, D + 0.34], stone),
     box([1.58, 0.035, 1.25], [entryX / 2, 0.02, D + 1.01], '#a89c87'),
@@ -70,9 +107,21 @@ function buildVilla(villa: Villa) {
     box([5.7, 0.074, 0.075], [upperX, 3.74, D + 0.66], steel),
   ];
   const glass: ColoredPart[] = [];
+  const panes: ColoredPart[] = [];
+  const front = [-2.36, 2.36].map((x) => ({ x, y: 1.46, w: 1.43, h: 1.53 }));
+  wall(parts, panes, W * 2, VILLA_LOWER_Y, VILLA_UPPER_Y, 0, D, 0, villa.color,
+    [...front, { x: entryX, y: VILLA_LOWER_Y + VILLA_DOOR.height / 2, w: VILLA_DOOR.half * 2, h: VILLA_DOOR.height, door: true }]);
+  wall(parts, panes, W * 2, VILLA_LOWER_Y, VILLA_UPPER_Y, 0, -D, Math.PI, villa.color,
+    [-1.98, 0, 1.98].map((x) => ({ x, y: 1.52, w: 1.25, h: 1.11 })));
+  wall(parts, panes, upper.halfX * 2, VILLA_UPPER_Y, VILLA_CEILING_Y, upperX, upperZ, 0, villa.color,
+    [-1.38, 1.38].map((x) => ({ x, y: 3.95, w: 1.72, h: 1.51 })));
+  wall(parts, panes, upper.halfX * 2, VILLA_UPPER_Y, VILLA_CEILING_Y, upperX, upper.z - upper.halfZ, Math.PI, villa.color,
+    [-1.60, 1.60].map((x) => ({ x, y: 3.92, w: 1.58, h: 1.21 })));
   for (const side of [-1, 1]) {
-    windowFrame(parts, glass, side * 2.1, 1.46, D, 1.58, 1.53);
-    windowFrame(parts, glass, upperX + side * 1.38, 3.95, upperZ, 1.72, 1.51);
+    wall(parts, panes, 2 * D, VILLA_LOWER_Y, VILLA_UPPER_Y, side * W, 0, side * Math.PI / 2, villa.color,
+      [{ x: -.25 * side, y: 1.36, w: 1.24, h: 1.28 }]);
+    wall(parts, panes, upper.halfZ * 2, VILLA_UPPER_Y, VILLA_CEILING_Y, upperX + side * upper.halfX, upper.z, side * Math.PI / 2, villa.color,
+      [{ x: -.64 * side, y: 3.91, w: 1.24, h: 1.28 }]);
     parts.push(box([0.14, 2.36, 0.17], [side * (W - 0.18), 1.43, D + 0.08], villa.accent));
     parts.push(box([0.077, 0.84, 0.075], [upperX + side * 2.78, 3.31, D + 0.66], steel));
     parts.push(box([0.07, 0.07, 1.22], [upperX + side * 2.78, 3.74, D + 0.09], steel));
@@ -82,13 +131,6 @@ function buildVilla(villa: Villa) {
     for (let i = 0; i < 3; i += 1) {
       plant(parts, [bedX + (i - 1) * 0.34, 0.35, D + 1.04], 0.2, i);
       plant(parts, [upperX + side * 2.08 + (i - 1) * 0.29, 3.22, D + 0.40], 0.14, i);
-    }
-    // Tall side windows and masonry strips give the walk-around view its own facade.
-    for (const y of [1.36, 3.91]) {
-      const at = y < 2 ? side * W : upperX + side * 3.08;
-      parts.push(box([0.12, 1.39, 1.22], [at, y, 0.25], steel));
-      glass.push(box([0.027, 1.26, 1.06], [at + side * 0.071, y, 0.25], '#92aead'));
-      parts.push(box([0.18, 0.068, 1.37], [at, y - 0.73, 0.25], stone));
     }
     parts.push(box([0.08, 1.23, 0.08], [entryX + side * 0.915, 1.73, D + 0.186], steel));
     const gardenX = side * 3.98;
@@ -105,8 +147,6 @@ function buildVilla(villa: Villa) {
     glass.push(box([0.081, 0.166, 0.041], [lampX, 2.018, D + 0.305], '#ffde9f'));
   }
   glass.push(box([5.56, 0.67, 0.027], [upperX, 3.34, D + 0.635], '#738e8c'));
-  for (const x of [-1.98, 0, 1.98]) windowFrame(parts, glass, x, 1.51, -D - 0.084, 1.25, 1.11, -1);
-  for (const x of [-1.6, 1.6]) windowFrame(parts, glass, upperX + x, 3.92, -D - 0.084, 1.58, 1.21, -1);
 
   if (villa.roof === 'gable') {
     parts.push(box([6.78, 0.12, 5.52], [upperX, 5.16, -0.37], stone));
@@ -125,29 +165,81 @@ function buildVilla(villa: Villa) {
   for (const [segment, x, y, w, h] of segments) {
     if (numeral[villa.seat].includes(segment)) parts.push(box([w, h, 0.02], [plaqueX + x, 0.75 + y, plaqueZ + 0.183], '#fff1cb'));
   }
-  return { shell: mergeColoredParts(parts), windows: mergeColoredParts(glass) };
+  return { shell: mergeColoredParts(parts), accents: mergeColoredParts(glass), panes: mergeColoredParts(panes) };
 }
 
-const VillaBuilding = memo(function VillaBuilding({ villa, night, quality }: { villa: Villa; night: boolean; quality: GraphicsQuality }) {
+function VillaDoor({ villa }: { villa: Villa }) {
+  const hinge = useRef<THREE.Group>(null);
+  const geometry = useMemo(() => {
+    const width = VILLA_DOOR.half * 2 - 0.095;
+    const height = VILLA_DOOR.height - 0.068;
+    const parts = [
+      box([width, height, .076], [width / 2, height / 2, 0], cedar),
+      box([width - .22, height - .34, .037], [width / 2, height / 2, .034], villa.accent),
+      box([width - .22, height - .34, .037], [width / 2, height / 2, -.034], villa.accent),
+    ];
+    for (const side of [-1, 1]) {
+      for (let i = 1; i <= 5; i += 1) parts.push(box([.019, height - .39, .014], [width * i / 6, height / 2, side * .057], cedar));
+      parts.push(box([.069, .25, .052], [width - .18, .96, side * .078], '#cfad70'));
+    }
+    return mergeColoredParts(parts);
+  }, [villa]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  useFrame(() => {
+    const progress = villaDoorProgress[villa.seat - 1];
+    if (hinge.current) hinge.current.rotation.y = 1.8 * progress * progress * (3 - 2 * progress);
+  });
+  return <group ref={hinge} name="Villa automatic entry door"
+    position={[villaPlan(villa).entryX - VILLA_DOOR.half + .047, VILLA_LOWER_Y + .032, VILLA_HOUSE.halfZ]}>
+    <mesh geometry={geometry}><meshStandardMaterial vertexColors roughness={.66} /></mesh>
+  </group>;
+}
+
+const VillaBuilding = memo(function VillaBuilding({ villa, night, quality, occupied }: { villa: Villa; night: boolean; quality: GraphicsQuality; occupied: boolean }) {
   const geometry = useMemo(() => buildVilla(villa), [villa]);
+  const interior = useMemo(() => buildVillaInterior(villa), [villa]);
+  const furnishings = useRef<THREE.Group>(null);
+  useFrame(({ camera }) => {
+    if (furnishings.current) {
+      const dx = camera.position.x - villa.x;
+      const dz = camera.position.z - villa.z;
+      furnishings.current.visible = occupied || dx * dx + dz * dz < 28 * 28;
+    }
+  });
   useEffect(() => () => {
     geometry.shell.dispose();
-    geometry.windows.dispose();
-  }, [geometry]);
+    geometry.accents.dispose();
+    geometry.panes.dispose();
+    interior.furniture.dispose();
+    interior.light.dispose();
+  }, [geometry, interior]);
 
   return <group name={`Biệt thự ${villa.seat}`} position={[villa.x, VILLA_LOT.height, villa.z]} rotation={[0, villa.facing < 0 ? Math.PI : 0, 0]}>
     <mesh geometry={geometry.shell} receiveShadow={quality === 'high'}>
       <meshStandardMaterial vertexColors roughness={0.76} />
     </mesh>
-    <mesh geometry={geometry.windows}>
+    <group ref={furnishings}>
+      <mesh geometry={interior.furniture}><meshStandardMaterial vertexColors roughness={.78} /></mesh>
+      <mesh geometry={interior.light}><meshBasicMaterial vertexColors toneMapped={false} /></mesh>
+    </group>
+    <VillaDoor villa={villa} />
+    <mesh geometry={geometry.accents}>
       <meshStandardMaterial vertexColors color={night ? '#f5c78e' : '#b9d6e2'} roughness={0.25} metalness={0.32}
         emissive={night ? '#ffb86d' : '#2a5267'} emissiveIntensity={night ? 0.34 : 0.11} />
     </mesh>
+    <mesh geometry={geometry.panes}>
+      <meshStandardMaterial vertexColors color="#a5c0ca" transparent opacity={night ? .39 : .22}
+        roughness={.29} metalness={.16} depthWrite={false} />
+    </mesh>
+    {occupied && <>
+      <pointLight position={[.38, 2.48, .07]} color="#ffe4be" intensity={night ? 10 : 5} distance={5.9} />
+      <pointLight position={[.38, 4.97, .03]} color="#ffebcd" intensity={night ? 9 : 4} distance={5.65} />
+    </>}
   </group>;
 });
 
-export const VillaDistrict = memo(function VillaDistrict({ night, quality }: { night: boolean; quality: GraphicsQuality }) {
+export const VillaDistrict = memo(function VillaDistrict({ night, quality, occupied }: { night: boolean; quality: GraphicsQuality; occupied?: VillaSeat }) {
   return <group name="Khu biệt thự Anh Em">
-    {VILLAS.map((villa) => <VillaBuilding key={villa.seat} villa={villa} night={night} quality={quality} />)}
+    {VILLAS.map((villa) => <VillaBuilding key={villa.seat} villa={villa} night={night} quality={quality} occupied={occupied === villa.seat} />)}
   </group>;
 });

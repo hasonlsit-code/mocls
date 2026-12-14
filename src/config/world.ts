@@ -5,7 +5,7 @@ import { BIKE_PARKING, CAR_MODELS, CAR_PARK, GARAGE, garageDoorway, garageWall, 
 import { canWalkInLodge, hitsLodge, isLodgeFloor, isLodgeFurniture, lodgeDoorway, lodgeFloorY, lodgeFurnitureSpot, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE, LODGE_ENTRY, LODGE_LIFT, withinLodge, type LodgeFloor, type LodgeFurnitureId, type LodgeFurnitureKind } from './lodge.js';
 import { inRaceApproach, isRaceId, raceGround, raceVehicleBlocked, RACE_GATE, RACE_SPEED } from './raceTrack.js';
 import { DRIVE_ROUTES, RESERVED_PLOTS, routeDistance, WALK_ROUTES } from './mapRoutes.js';
-import { hitsVilla, inVillaDistrict, VILLA_LOT, villaPlotDistance } from './villaDistrict.js';
+import { canWalkInVilla, hitsVilla, inVillaDistrict, isVillaLocation, nearVillaDoor, villaBySeat, villaDoorway, villaFloorHeight, villaLocal, villaNextLevel, villaPlotDistance, VILLAS, VILLA_DOOR, VILLA_LOT, type VillaLocation, type VillaSeat } from './villaDistrict.js';
 
 export const POND = { x: 10.4, z: -4.9, radiusX: 3.55, radiusZ: 3.05, waterY: 0.04 };
 export const BULLETIN_BOARD = { x: -5.30, z: -4.45, yaw: 0.34, width: 3.32 };
@@ -28,6 +28,7 @@ export interface WalkPose {
   lift?: true;
   race?: string;
   horn?: number;
+  villa?: VillaLocation;
 }
 
 export function stepJump(height: number, velocity: number, delta: number, jump: boolean) {
@@ -101,9 +102,10 @@ export function furnitureKind(pose: WalkPose): LodgeFurnitureKind | undefined {
   return pose.floor !== undefined && pose.furniture ? lodgeFurnitureSpot(pose.floor, pose.furniture)?.kind : undefined;
 }
 
-export function getPoseGround(pose: WalkPose) {
-  if (pose.race) return raceGround(pose.x, pose.z);
-  return pose.floor === undefined ? getWalkingHeight(pose.x, pose.z) : lodgeFloorY(pose.floor);
+export function getPoseGround(pose: WalkPose, x = pose.x, z = pose.z) {
+  if (pose.race) return raceGround(x, z);
+  if (pose.villa) return villaFloorHeight(pose.villa, x, z);
+  return pose.floor === undefined ? getWalkingHeight(x, z) : lodgeFloorY(pose.floor);
 }
 
 export function getStandingPose(seatIndex: number): WalkPose {
@@ -169,13 +171,43 @@ export function canWalkAt(x: number, z: number, floor?: LodgeFloor, garageOpen =
   });
 }
 
-export function stepWalk(pose: WalkPose, yaw: number, forward: number, right: number, distance: number, garageOpen = true, lodgeEntryOpen = true): WalkPose {
+function stepInsideVilla(pose: WalkPose, location: VillaLocation, yaw: number, dx: number, dz: number, doorOpen: boolean): WalkPose {
+  const villa = villaBySeat(location.seat);
+  const here = villaLocal(villa, pose.x, pose.z);
+  const move = (x: number, z: number): WalkPose | undefined => {
+    const next = villaLocal(villa, x, z);
+    if (location.level === 1 && next.z >= VILLA_DOOR.threshold && villaDoorway(villa, next.x)) {
+      if (!doorOpen) return;
+      return { ...pose, x, z, yaw, moving: true, villa: undefined };
+    }
+    const level = villaNextLevel(villa, location.level, here, next);
+    if (!canWalkInVilla(villa, next, level)) return;
+    return { ...pose, x, z, yaw, moving: true, villa: level === location.level ? location : { seat: villa.seat, level } };
+  };
+  return move(pose.x + dx, pose.z + dz) ?? (dx ? move(pose.x + dx, pose.z) : undefined) ??
+    (dz ? move(pose.x, pose.z + dz) : undefined) ?? { ...pose, yaw, moving: false };
+}
+
+export function stepWalk(pose: WalkPose, yaw: number, forward: number, right: number, distance: number,
+  garageOpen = true, lodgeEntryOpen = true, villaOpen: (seat: VillaSeat) => boolean = () => true): WalkPose {
   const length = Math.hypot(forward, right);
   if (!length) return { ...pose, yaw, moving: false };
 
   const scale = distance / Math.max(1, length);
   const dx = (Math.sin(yaw) * forward - Math.cos(yaw) * right) * scale;
   const dz = (Math.cos(yaw) * forward + Math.sin(yaw) * right) * scale;
+  if (pose.villa) {
+    return stepInsideVilla(pose, pose.villa, yaw, dx, dz, villaOpen(pose.villa.seat));
+  }
+  if (pose.floor === undefined && inVillaDistrict(pose.x, pose.z)) {
+    for (const villa of VILLAS) {
+      if (!nearVillaDoor(villa, pose.x, pose.z, 0.55) || !villaOpen(villa.seat)) continue;
+      const next = villaLocal(villa, pose.x + dx, pose.z + dz);
+      if (next.z < VILLA_DOOR.threshold && canWalkInVilla(villa, next, 1)) {
+        return { ...pose, x: pose.x + dx, z: pose.z + dz, yaw, moving: true, villa: { seat: villa.seat, level: 1 } };
+      }
+    }
+  }
   const next = lodgeLocal(pose.x + dx, pose.z + dz);
   const here = lodgeLocal(pose.x, pose.z);
   const outside = pose.floor === undefined;
@@ -208,12 +240,17 @@ export function isRidePosition(position: unknown): position is RidePosition {
 
 export function isWalkPose(pose: unknown): pose is WalkPose {
   if (!isRidePosition(pose)) return false;
-  const { x, z, yaw, moving, height, gesture, ride, floor, furniture, lift, race, horn } = pose as WalkPose;
+  const { x, z, yaw, moving, height, gesture, ride, floor, furniture, lift, race, horn, villa } = pose as WalkPose;
   const valid = typeof moving === 'boolean'
     && (height === undefined || (typeof height === 'number' && height >= 0 && height <= 0.9))
     && (gesture === undefined || isStandingGesture(gesture));
   if (!valid) return false;
   if (horn !== undefined && (typeof horn !== 'number' || !Number.isSafeInteger(horn) || horn <= 0 || ride?.kind !== 'car')) return false;
+  if (villa !== undefined) {
+    if (!isVillaLocation(villa) || ride !== undefined || race !== undefined || floor !== undefined || furniture !== undefined || lift !== undefined) return false;
+    const home = villaBySeat(villa.seat);
+    return canWalkInVilla(home, villaLocal(home, x, z), villa.level);
+  }
   if (race !== undefined) {
     return isRaceId(race) && floor === undefined && furniture === undefined && lift === undefined && !gesture && !height &&
       ride?.kind === 'car' && isCarId(ride.id) && typeof ride.speed === 'number' && ride.speed >= -RACE_SPEED.reverse && ride.speed <= RACE_SPEED.boosted &&

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { canWalkAt, chooseArrival, getStandingPose, type WalkPose } from '../config/world';
 import { lodgeDoorway, lodgeFurniture, lodgeFurnitureSpot, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE_ENTRY, LODGE_ENTRY_OPEN, LODGE_LIFT, type LodgeFloor, type LodgeFurnitureId } from '../config/lodge';
 import { CAR_MODELS, GARAGE, garageDoorway, garageWall, getRideId, getRidePosition, INITIAL_GARAGE, isBikeId, isCarId, MAP_RIDES, RIDE_IDS, type GarageState, type MapRide, type RideId, type RidePlacements, type RidePosition } from '../config/mapRides';
+import { inVillaDistrict, nearVillaDoor, VILLAS, type VillaSeat } from '../config/villaDistrict';
 import { STANDING_GESTURES, type StandingAction } from '../config/standingGestures';
 import { atRaceGate, raceExit, raceGrid } from '../config/raceTrack';
 import { campfireAudio } from '../services/audioEngine';
@@ -459,6 +460,25 @@ export function walksOutOfLodgeLift(pose: WalkPose, yaw: number, forward: number
   }
   // Facing roughly toward the doors (world +x).
   return liftExitArmed && lodgeLiftDoorsOpen() && Math.sin(yaw) > 0.35 && leaveLodgeLift();
+}
+
+export const villaDoorProgress = VILLAS.map(() => 0);
+const villaDoorHold = VILLAS.map(() => 0);
+export const villaDoorOpen = (seat: VillaSeat) => villaDoorProgress[seat - 1] >= 0.83;
+
+export function updateVillaDoors(delta: number, now: number) {
+  const { peers } = useWalkStore.getState();
+  const walkers = [walkFrame.pose, ...Object.values(peers).map(({ pose }) => pose)]
+    .filter((pose): pose is WalkPose => Boolean(pose && !pose.ride && !pose.race && !pose.floor &&
+      (!pose.villa || pose.villa.level === 1) && inVillaDistrict(pose.x, pose.z)));
+  const instant = useUIStore.getState().reducedMotion;
+  for (const [index, villa] of VILLAS.entries()) {
+    if (walkers.some(({ x, z }) => nearVillaDoor(villa, x, z, 2.1))) villaDoorHold[index] = now + 950;
+    const open = now < villaDoorHold[index];
+    villaDoorProgress[index] = instant ? Number(open) : open
+      ? Math.min(1, villaDoorProgress[index] + delta * 2.85)
+      : Math.max(0, villaDoorProgress[index] - delta * 1.9);
+  }
 }
 
 let entryRequest: 'enter' | 'exit' | null = null;

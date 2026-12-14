@@ -44,6 +44,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
   const walking = useWalkStore((s) => s.localPose !== null);
   const riding = useWalkStore((s) => Boolean(s.localPose?.ride));
   const lodgeFloor = useWalkStore((s) => s.localPose?.floor);
+  const villaLocation = useWalkStore((s) => s.localPose?.villa);
   const raceId = useWalkStore((s) => s.localPose?.race);
   const walkView = useWalkStore((s) => s.view);
   const peerWalkers = useWalkStore((s) => s.peers);
@@ -140,7 +141,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
       <RideLandmarks quality={quality} />
       <RaceEntrance />
       <LodgeBuilding floor={lodgeFloor} quality={quality} night={preset.celestialType === 'moon'} />
-      <VillaDistrict quality={quality} night={preset.celestialType === 'moon'} />
+      <VillaDistrict quality={quality} night={preset.celestialType === 'moon'} occupied={villaLocation?.seat} />
       <MeadowDetails quality={quality} weather={preset.weather} />
       <MeadowWildlife quality={quality} weather={preset.weather} reducedMotion={reducedMotion} />
 
@@ -188,7 +189,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
             hideAvatarInView={(isCurrentUser && (firstPerson || walking)) || Boolean(walkingPose)}
             isOnline={isOnline}
             isFocused={Boolean(seatMember && focusedMemberId === seatMember.id)}
-            showLabels={phase === 'ready' && lodgeFloor === undefined}
+            showLabels={phase === 'ready' && lodgeFloor === undefined && !villaLocation}
             speechBubble={bubble}
             memberReactions={memberReactions}
             isSpeaking={isSpeaking}
@@ -211,7 +212,9 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
         const peer = peerWalkers[member.id];
         if (!peer || peer.pose.race !== raceId || !onlinePresence[member.id] || member.id === currentMember?.id) return null;
         // Rooms only show the people inside them; anyone outdoors, on a balcony or on the roof can be seen from everywhere.
-        const { floor: peerFloor, x: peerX, z: peerZ } = peer.pose;
+        const { floor: peerFloor, villa: peerVilla, x: peerX, z: peerZ } = peer.pose;
+        if (peerVilla && (peerVilla.seat !== villaLocation?.seat ||
+          (peerVilla.level !== villaLocation.level && peerVilla.level !== 'stair' && villaLocation.level !== 'stair'))) return null;
         const outside = peerFloor === undefined || isLodgeExterior(peerX, peerZ, peerFloor);
         if (peerFloor !== lodgeFloor && !outside) return null;
         return (

@@ -93,7 +93,7 @@ export const MAP_DESTINATIONS = [
   { id: 'tea', name: 'Quầy trà và bãi xe đạp', at: [-2.65, 14.64], hint: 'Theo lối đất phía tây của cổng.' },
   { id: 'garage', name: 'Gara Anh Em', at: [17.5, 17.9], hint: 'Theo đường nhựa từ sân trước cổng đến cửa cuốn.' },
   { id: 'race', name: 'Đèo Mây', at: [RACE_GATE.x, RACE_GATE.z], hint: 'Từ gara, chạy theo đường nhựa vòng phía bắc.' },
-  { id: 'villas', name: 'Khu biệt thự Anh Em', at: [-11.8, VILLA_AVENUE_Z], hint: 'Theo lối đất phía đông nhà gỗ lên phía bắc. Bảy biệt thự đánh số theo ghế của từng thành viên.' },
+  { id: 'villas', name: 'Khu biệt thự Anh Em', at: [-11.8, VILLA_AVENUE_Z], hint: 'Theo lối đất phía đông nhà gỗ lên phía bắc. Bảy biệt thự đánh số theo ghế. Đến gần để mở cửa và dùng thang bộ để lên tầng hai.' },
 ] as const;
 
 export function routeDistance(x: number, z: number, network: readonly BoundedRoute[], limit = Infinity) {
