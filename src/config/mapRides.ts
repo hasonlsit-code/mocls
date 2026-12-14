@@ -124,17 +124,20 @@ export function inCarPark(x: number, z: number, pad = 0) {
   return x > CAR_PARK.minX - pad && x < CAR_PARK.maxX + pad && z > CAR_PARK.minZ - pad && z < CAR_PARK.maxZ + pad;
 }
 
-function distanceToSegment(x: number, z: number, a: readonly [number, number], b: readonly [number, number]) {
+function segmentDistanceSquared(x: number, z: number, a: readonly [number, number], b: readonly [number, number]) {
   const dx = b[0] - a[0];
   const dz = b[1] - a[1];
-  const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
-  return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
+  const length = dx * dx + dz * dz;
+  const t = length ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / length)) : 0;
+  const offsetX = x - a[0] - t * dx;
+  const offsetZ = z - a[1] - t * dz;
+  return offsetX * offsetX + offsetZ * offsetZ;
 }
 
 export function roadDistance(x: number, z: number, road: readonly (readonly [number, number])[]) {
   let best = Infinity;
-  for (let i = 1; i < road.length; i += 1) best = Math.min(best, distanceToSegment(x, z, road[i - 1], road[i]));
-  return best;
+  for (let i = 1; i < road.length; i += 1) best = Math.min(best, segmentDistanceSquared(x, z, road[i - 1], road[i]));
+  return Math.sqrt(best);
 }
 
 export function garageDoorway(x: number, z: number, pad = 0) {

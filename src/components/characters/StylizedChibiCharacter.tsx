@@ -22,6 +22,7 @@ interface StylizedChibiCharacterProps {
   reducedMotion: boolean;
   standing?: boolean;
   moving?: boolean;
+  running?: boolean;
   airborne?: boolean;
   gesture?: StandingGesture;
   driving?: boolean;
@@ -52,6 +53,7 @@ export function StylizedChibiCharacter({
   reducedMotion,
   standing = false,
   moving = false,
+  running = false,
   airborne = false,
   gesture,
   driving = false,
@@ -142,8 +144,8 @@ export function StylizedChibiCharacter({
     const dip = Math.sin(Math.PI * (reducedMotion ? 0.5 : phase)) * gestureWeight;
     const dancing = gestureType === 'dance';
     const gait = standing && moving && !reducedMotion && !reclining;
-    if (gait) stride.current += delta * 12.5;
-    const swing = gait ? Math.sin(stride.current) * 0.52 : 0;
+    if (gait) stride.current += delta * (running ? 19.5 : 14.5);
+    const swing = gait ? Math.sin(stride.current) * (running ? 0.72 : 0.52) : 0;
     const step = dancing ? Math.sin(beat) * 0.31 * gestureWeight : swing;
     const spread = dancing ? 0.12 * gestureWeight : 0;
     const legs = [
@@ -167,7 +169,7 @@ export function StylizedChibiCharacter({
       const breath = Math.sin(t * 2.1) * 0.022 * motion;
       let bounceY = 0;
       let tiltZ = Math.sin(t * 0.85) * 0.02 * motion;
-      let leanX = pedalAngle ? 0.17 : 0;
+      let leanX = pedalAngle ? 0.17 : gait && running ? 0.2 : 0;
       if (activity === 'working') leanX = 0.16;
       if (activity === 'listening') leanX = 0.13;
       if (activity === 'sleepy') tiltZ = -0.21;

@@ -6,7 +6,7 @@ import type { GraphicsQuality } from '../../types';
 import { SHOOTING_RANGE, getTerrainHeight, pondRadius, POND } from '../../config/world';
 import { nearLandmark } from '../../config/mapLandmarks';
 import { inCarPark } from '../../config/mapRides';
-import { DRIVE_ROUTES, routeDistance, WALK_ROUTES } from '../../config/mapRoutes';
+import { DRIVE_ROUTES, routeDistance, villaTurnaroundEdge, WALK_ROUTES } from '../../config/mapRoutes';
 import { villaPlotDistance } from '../../config/villaDistrict';
 import { RACE_GATE } from '../../config/raceTrack';
 import { PANORAMA_CAMERA_POSE } from '../../config/cameras';
@@ -243,8 +243,8 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
       const vz = pos.getZ(i);
       const patches = Math.sin(vx * 0.55 + vz * 0.14) * Math.cos(vz * 0.41 - vx * 0.15);
       const shade = 0.95 + patches * 0.19 + (seededRandom(i) - 0.5) * 0.1;
-      const roadSnow = snowDepth && vx > -33 && vx < 39 && vz > -43 && vz < 27
-        ? villaPlotDistance(vx, vz) <= 0.15 || inCarPark(vx, vz, 0.5) || (Math.abs(vx - RACE_GATE.x - 0.67) < 4.85 && Math.abs(vz - RACE_GATE.z) < 4.65)
+      const roadSnow = snowDepth && vx > -37 && vx < 39 && vz > -43 && vz < 27
+        ? villaPlotDistance(vx, vz) <= 0.15 || villaTurnaroundEdge(vx, vz) < 0.4 || inCarPark(vx, vz, 0.5) || (Math.abs(vx - RACE_GATE.x - 0.67) < 4.85 && Math.abs(vz - RACE_GATE.z) < 4.65)
           ? 0
           : THREE.MathUtils.smoothstep(Math.min(routeDistance(vx, vz, DRIVE_ROUTES, 1.55), routeDistance(vx, vz, WALK_ROUTES, 1.55)), 0.66, 1.55)
         : 1;

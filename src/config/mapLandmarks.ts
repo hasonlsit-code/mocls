@@ -2,7 +2,7 @@ import { BIKE_PARKING, inCarPark, MAP_RIDES } from './mapRides.js';
 import { withinLodge } from './lodge.js';
 import { inRaceApproach } from './raceTrack.js';
 import { villaPlotDistance } from './villaDistrict.js';
-import { DRIVE_ROUTES, RESERVED_PLOTS, routeDistance, WALK_ROUTES, WAYFINDING } from './mapRoutes.js';
+import { DRIVE_ROUTES, RESERVED_PLOTS, routeDistance, villaTurnaroundEdge, WALK_ROUTES, WAYFINDING } from './mapRoutes.js';
 
 export const LANDMARKS = {
   gate: { x: 3.15, z: 10.95, yaw: 0.06, clearing: 2.5 },
@@ -69,6 +69,6 @@ export function nearLandmark(x: number, z: number, buffer: number, pathHalfWidth
     withinLodge(x, z, Math.max(0.55, buffer + 0.8)) ||
     isPierDeck(x, z, buffer) ||
     RESERVED_PLOTS.some((plot) => Math.abs(x - plot.x) < plot.halfX + Math.max(0, buffer) && Math.abs(z - plot.z) < plot.halfZ + Math.max(0, buffer)) ||
-    villaPlotDistance(x, z) < Math.max(0, buffer) ||
+    villaPlotDistance(x, z) < Math.max(0, buffer) || villaTurnaroundEdge(x, z) < Math.max(0.3, buffer) ||
     routeDistance(x, z, WALK_ROUTES, pathHalfWidth) < pathHalfWidth || routeDistance(x, z, DRIVE_ROUTES, pathHalfWidth) < pathHalfWidth;
 }

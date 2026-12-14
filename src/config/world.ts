@@ -4,7 +4,7 @@ import { LANDMARKS, POND_PIER, hitsLandmark, isPavilionDeck, isPierDeck, walkabl
 import { BIKE_PARKING, CAR_MODELS, CAR_PARK, GARAGE, garageDoorway, garageWall, inCarPark, isBikeId, isCarId, MAP_RIDES, SWING, VEHICLE_SPEED, type MapRide, type MovingRide, type RidePosition, type VehicleId } from './mapRides.js';
 import { canWalkInLodge, hitsLodge, isLodgeFloor, isLodgeFurniture, lodgeDoorway, lodgeFloorY, lodgeFurnitureSpot, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE, LODGE_ENTRY, LODGE_LIFT, withinLodge, type LodgeFloor, type LodgeFurnitureId, type LodgeFurnitureKind } from './lodge.js';
 import { inRaceApproach, isRaceId, raceGround, raceVehicleBlocked, RACE_GATE, RACE_SPEED } from './raceTrack.js';
-import { DRIVE_ROUTES, RESERVED_PLOTS, routeDistance, WALK_ROUTES } from './mapRoutes.js';
+import { DRIVE_ROUTES, RESERVED_PLOTS, routeDistance, villaRoadEdge, villaTurnaroundEdge, WALK_ROUTES } from './mapRoutes.js';
 import { canWalkInVilla, hitsVilla, inVillaDistrict, isVillaLocation, nearVillaDoor, villaBySeat, villaDoorway, villaFloorHeight, villaLocal, villaNextLevel, villaPlotDistance, VILLAS, VILLA_DOOR, VILLA_LOT, type VillaLocation, type VillaSeat } from './villaDistrict.js';
 
 export const POND = { x: 10.4, z: -4.9, radiusX: 3.55, radiusZ: 3.05, waterY: 0.04 };
@@ -12,6 +12,9 @@ export const BULLETIN_BOARD = { x: -5.30, z: -4.45, yaw: 0.34, width: 3.32 };
 export const SHOOTING_RANGE = { x: 6.35, z: 5.15, yaw: -2.25, openDistance: 3.9 };
 export const CHICKEN_COOP = { x: -7.66, z: -1.77, yaw: 0.68 };
 export const WALK_EYE_HEIGHT = 1.42;
+const WALK_SPEED = 4.4;
+const SPRINT_SPEED = 7.0;
+const MAX_WALK_STEP = 0.145;
 const JUMP_SPEED = 4.6;
 const GRAVITY = 12.8;
 
@@ -20,6 +23,7 @@ export interface WalkPose {
   z: number;
   yaw: number;
   moving: boolean;
+  running?: true;
   height?: number;
   gesture?: StandingGesture;
   ride?: MapRide;
@@ -57,9 +61,10 @@ export function getTerrainHeight(x: number, z: number): number {
     return plot.height + (meadow - plot.height) * t * t * (3 - 2 * t);
   }
   const villaEdge = villaPlotDistance(x, z);
-  if (villaEdge <= 0) return VILLA_LOT.height;
-  if (villaEdge < 1.9) {
-    const t = villaEdge / 1.9;
+  const districtEdge = Math.min(villaEdge, villaRoadEdge(x, z, 2.62) - 0.72);
+  if (districtEdge <= 0) return VILLA_LOT.height;
+  if (districtEdge < 1.9) {
+    const t = districtEdge / 1.9;
     return VILLA_LOT.height + (meadow - VILLA_LOT.height) * t * t * (3 - 2 * t);
   }
   const laneOutside = Math.max(Math.abs(z - RACE_GATE.z) - 4.5, x - (RACE_GATE.x + 6), RACE_GATE.x - 4.1 - x, 0);
@@ -136,7 +141,7 @@ export function withinBulletinBoard(x: number, z: number) {
 
 export function canWalkAt(x: number, z: number, floor?: LodgeFloor, garageOpen = true): boolean {
   if (floor !== undefined) return canWalkInLodge(x, z, floor);
-  const beyondVillage = Math.hypot(x, z + 1) > 24 && !inVillaDistrict(x, z) && !inCarPark(x, z, -0.2) && !inRaceApproach(x, z);
+  const beyondVillage = Math.hypot(x, z + 1) > 24 && !inVillaDistrict(x, z) && villaTurnaroundEdge(x, z) > 0.32 && !inCarPark(x, z, -0.2) && !inRaceApproach(x, z);
   if ((beyondVillage && routeDistance(x, z, DRIVE_ROUTES) > 0.70 && routeDistance(x, z, WALK_ROUTES) > 0.25) || Math.hypot(x, z) < 1.23) return false;
   if (garageWall(x, z) || (!garageOpen && garageDoorway(x, z, 0.12))) return false;
   if (Math.hypot(x - RACE_GATE.x, Math.abs(z - RACE_GATE.z) - 4.28) < 0.33) return false;
@@ -231,6 +236,22 @@ export function stepWalk(pose: WalkPose, yaw: number, forward: number, right: nu
   return { ...pose, x, z, yaw, moving: x !== pose.x || z !== pose.z };
 }
 
+export function stepWalkFrame(pose: WalkPose, yaw: number, forward: number, right: number, delta: number, sprint: boolean,
+  garageOpen: boolean, lodgeEntryOpen: boolean, villaOpen: (seat: VillaSeat) => boolean) {
+  // Low frame rates still cover the same distance, with short collision checks for walls and thresholds.
+  const distance = Math.min(delta, 0.15) * (sprint ? SPRINT_SPEED : WALK_SPEED);
+  const count = forward || right ? Math.max(1, Math.ceil(distance / MAX_WALK_STEP)) : 1;
+  let next = pose;
+  for (let tick = 0; tick < count; tick += 1) {
+    const step = stepWalk(next, yaw, forward, right, distance / count, garageOpen, lodgeEntryOpen, villaOpen);
+    const entering = (!next.villa && step.villa) || (next.floor === undefined && step.floor === 1);
+    next = step;
+    if (entering || !next.moving) break;
+  }
+  const moving = next.x !== pose.x || next.z !== pose.z;
+  return { ...next, moving, running: moving && sprint ? true as const : undefined };
+}
+
 export function isRidePosition(position: unknown): position is RidePosition {
   if (!position || typeof position !== 'object') return false;
   const { x, z, yaw } = position as Partial<RidePosition>;
@@ -240,10 +261,11 @@ export function isRidePosition(position: unknown): position is RidePosition {
 
 export function isWalkPose(pose: unknown): pose is WalkPose {
   if (!isRidePosition(pose)) return false;
-  const { x, z, yaw, moving, height, gesture, ride, floor, furniture, lift, race, horn, villa } = pose as WalkPose;
+  const { x, z, yaw, moving, running, height, gesture, ride, floor, furniture, lift, race, horn, villa } = pose as WalkPose;
   const valid = typeof moving === 'boolean'
     && (height === undefined || (typeof height === 'number' && height >= 0 && height <= 0.9))
-    && (gesture === undefined || isStandingGesture(gesture));
+    && (gesture === undefined || isStandingGesture(gesture))
+    && (running === undefined || (running === true && moving && !ride && !furniture && !lift));
   if (!valid) return false;
   if (horn !== undefined && (typeof horn !== 'number' || !Number.isSafeInteger(horn) || horn <= 0 || ride?.kind !== 'car')) return false;
   if (villa !== undefined) {

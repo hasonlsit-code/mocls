@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import { Armchair, AudioLines, Bike, Camera, CarFront, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Footprints } from 'lucide-react';
+import { Armchair, AudioLines, Bike, Camera, CarFront, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Footprints, Zap } from 'lucide-react';
 import { getRideId, MAP_RIDES } from '../../config/mapRides';
-import { interactWithRide, isRideOccupied, nearbyRide, soundCarHorn, standUp, toggleSwingPush, toggleWalkView, touchWalkDirections, useWalkStore, WALK_VIEW_LABELS, type WalkDirection } from '../../stores/useWalkStore';
+import { interactWithRide, isRideOccupied, nearbyRide, soundCarHorn, standUp, toggleSprint, toggleSwingPush, toggleWalkView, touchWalkDirections, useWalkStore, WALK_VIEW_LABELS, type WalkDirection } from '../../stores/useWalkStore';
 import { LodgeControls } from './LodgeControls';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useRaceStore } from '../../stores/useRaceStore';
@@ -59,6 +59,7 @@ function RideControls() {
 export function WalkControls() {
   const walking = useWalkStore((s) => s.localPose !== null);
   const ride = useWalkStore((s) => s.localPose?.ride?.kind);
+  const sprint = useWalkStore((s) => s.sprintEnabled);
   const resting = useWalkStore((s) => Boolean(s.localPose?.furniture || s.localPose?.lift));
 
   useEffect(() => () => { touchWalkDirections.clear(); }, []);
@@ -102,6 +103,13 @@ export function WalkControls() {
         </button>
       ))}
     </div>}
+    {!ride && !resting && <button type="button" aria-pressed={sprint} title="Giữ Shift khi di chuyển để chạy" onClick={(event) => {
+      if (event.detail > 0) event.currentTarget.blur();
+      toggleSprint();
+    }} className="hearth-pill fixed bottom-[7.25rem] left-3 z-20 flex min-h-10 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-ivory aria-pressed:border-campfire aria-pressed:text-campfire-glow xl:bottom-[4.1rem] xl:left-5">
+      <Zap size={15} className="text-campfire" aria-hidden="true" /> Chạy
+      <kbd className="rounded border border-ivory/20 px-1 text-[10px] [@media(pointer:coarse)]:hidden" aria-hidden="true">Shift</kbd>
+    </button>}
     <RideControls />
     <LodgeControls />
     </>

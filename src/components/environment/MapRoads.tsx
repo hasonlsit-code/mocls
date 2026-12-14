@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { DRIVE_ROUTES, RESERVED_PLOTS, WALK_ROUTES, WAYFINDING, type MapPoint } from '../../config/mapRoutes';
+import { DRIVE_ROUTES, RESERVED_PLOTS, VILLA_TURNAROUND, WALK_ROUTES, WAYFINDING, type MapPoint } from '../../config/mapRoutes';
 import { getWalkingHeight } from '../../config/world';
 import { mergeColoredParts, type ColoredPart, type Point3 } from '../../utils/coloredGeometry';
 import { box } from './LandmarkModels';
@@ -83,21 +83,47 @@ function roads(snow: boolean) {
   for (const route of DRIVE_ROUTES) {
     const line = measure(route.points);
     const half = route.width / 2;
-    const asphalt = snow ? '#545e61' : '#353e42';
-    const top = route.id === 'race' ? 0.115 : 0.11;
+    const boulevard = route.id === 'villa-drive';
+    const asphalt = snow ? '#545e61' : boulevard ? '#394548' : '#353e42';
+    const top = boulevard ? 0.119 : route.id === 'race' ? 0.115 : 0.11;
     for (let start = 0; start < line.length; start += 0.37) {
       const a = line.at(start);
       const b = line.at(Math.min(line.length, start + 0.37));
       drive.strip(a, b, -half - 0.18, half + 0.18, 0.097, '#79786d');
-      drive.strip(a, b, -half, half, top, asphalt);
-      if (route.id === 'race' && start < 2.75) continue;
+      drive.strip(a, b, -half, half, top, asphalt, boulevard);
+      if ((route.id === 'race' && start < 2.75) || (boulevard && (start < 2.7 || a.x < VILLA_TURNAROUND.x + 2.9))) continue;
       for (const side of [-1, 1]) {
-        markings.strip(a, b, side * (half - 0.12) - 0.031, side * (half - 0.12) + 0.031, top + 0.012, '#e1d9c0');
+        markings.strip(a, b, side * (half - 0.16) - 0.034, side * (half - 0.16) + 0.034, top + 0.012, '#e1d9c0');
+        if (boulevard && a.z < -26.9) {
+          drive.strip(a, b, side * (half + 0.06), side * (half + 0.78), 0.143, '#9f9482', true);
+          drive.strip(a, b, side * (half + 0.05), side * (half + 0.16), 0.155, '#bbaf99');
+          if (Math.floor(start / 0.37) % 2 === 0) {
+            markings.strip(a, line.at(Math.min(start + 0.025, line.length)), side * (half + 0.17), side * (half + 0.76), 0.146, '#807a71');
+          }
+        }
       }
     }
     for (let start = 2.4; start < line.length - 0.7; start += 1.83) {
-      if (route.id === 'garage' && line.at(start).x > 9.45) continue;
-      markings.strip(line.at(start), line.at(start + 0.74), -0.045, 0.045, top + 0.012, '#dbb67e');
+      const a = line.at(start);
+      if ((route.id === 'garage' && a.x > 9.45) || (boulevard && a.x < VILLA_TURNAROUND.x + 4.5)) continue;
+      markings.strip(a, line.at(start + (boulevard ? 0.9 : 0.74)), -0.049, 0.049, top + 0.012, '#dbb67e');
+    }
+  }
+  const turn = VILLA_TURNAROUND;
+  const circle = (radius: number, angle: number): MapPoint => [turn.x + Math.cos(angle) * radius, turn.z + Math.sin(angle) * radius];
+  for (let spoke = 0; spoke < 48; spoke += 1) {
+    const a = spoke * Math.PI / 24;
+    const b = (spoke + 1) * Math.PI / 24;
+    const joinsRoad = circle(turn.radius, (a + b) / 2)[0] > turn.x + 2.85;
+    for (let band = 0; band < 8; band += 1) {
+      const inside = turn.radius * band / 8;
+      const outside = turn.radius * (band + 1) / 8;
+      drive.quad(circle(inside, a), circle(outside, a), circle(outside, b), circle(inside, b), 0.125,
+        snow ? '#545e61' : '#394548', true);
+    }
+    if (!joinsRoad) {
+      drive.quad(circle(turn.radius, a), circle(turn.radius + 0.22, a), circle(turn.radius + 0.22, b), circle(turn.radius, b), 0.135, '#9f9482');
+      markings.quad(circle(turn.radius - 0.25, a), circle(turn.radius - 0.17, a), circle(turn.radius - 0.17, b), circle(turn.radius - 0.25, b), 0.136, '#e1d9c0');
     }
   }
   for (let z = 16.6; z <= 19.1; z += 0.41) {
@@ -161,7 +187,7 @@ function DirectionSign({ x, z, yaw, rows }: { x: number; z: number; yaw: number;
   </group>;
 }
 
-const lamps: readonly MapPoint[] = [[2.02, 17.93], [4.68, 11.96], [-1.68, 7.56], [-8.98, 4.99], [6.96, 3.29], [9.98, 12.26], [22.38, 6.99]];
+const lamps: readonly MapPoint[] = [[2.02, 17.93], [4.68, 11.96], [-1.68, 7.56], [-8.98, 4.99], [6.96, 3.29], [9.98, 12.26], [22.38, 6.99], [30.8, -2.35], [24.6, -17.5], [13.6, -27.9], [3.5, -24.01], [-5.7, -24.01], [-14.5, -24.01], [-24.68, -31.98]];
 
 function streetscape() {
   const posts: ColoredPart[] = [];

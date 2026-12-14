@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { canWalkAt, chooseArrival, getStandingPose, type WalkPose } from '../config/world';
-import { lodgeDoorway, lodgeFurniture, lodgeFurnitureSpot, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE_ENTRY, LODGE_ENTRY_OPEN, LODGE_LIFT, type LodgeFloor, type LodgeFurnitureId } from '../config/lodge';
+import { lodgeDoorway, lodgeFurniture, lodgeFurnitureSpot, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE, LODGE_ENTRY, LODGE_ENTRY_OPEN, LODGE_LIFT, type LodgeFloor, type LodgeFurnitureId } from '../config/lodge';
 import { CAR_MODELS, GARAGE, garageDoorway, garageWall, getRideId, getRidePosition, INITIAL_GARAGE, isBikeId, isCarId, MAP_RIDES, RIDE_IDS, type GarageState, type MapRide, type RideId, type RidePlacements, type RidePosition } from '../config/mapRides';
 import { inVillaDistrict, nearVillaDoor, VILLAS, type VillaSeat } from '../config/villaDistrict';
 import { STANDING_GESTURES, type StandingAction } from '../config/standingGestures';
@@ -40,6 +40,8 @@ interface WalkState {
   garagePending: boolean;
   ridePending: boolean;
   swingPush: boolean;
+  sprintEnabled: boolean;
+  houseEntry: { title: string; inside: boolean } | null;
   lodgeLift: LodgeLiftTrip | null;
   setPeer: (memberId: string, pose: WalkPose | null) => void;
   prunePeers: () => void;
@@ -54,6 +56,8 @@ export const useWalkStore = create<WalkState>((set, get) => ({
   garagePending: false,
   ridePending: false,
   swingPush: false,
+  sprintEnabled: false,
+  houseEntry: null,
   lodgeLift: null,
   setPeer(memberId, pose) {
     const peers = get().peers;
@@ -282,7 +286,54 @@ function setWorldPose(pose: WalkPose, view: WalkView) {
   walkFrame.jumpQueued = false;
   walkFrame.gestureUntil = 0;
   walkFrame.pose = pose;
-  useWalkStore.setState({ localPose: pose, view });
+  useWalkStore.setState({ localPose: pose, view, ...(pose.ride || pose.furniture || pose.lift ? { sprintEnabled: false } : {}) });
+}
+
+let entryTimer: number | undefined;
+let entryDeadline: number | undefined;
+let entryShownAt = 0;
+let entryFrameSeen = false;
+
+function clearHouseEntry() {
+  window.clearTimeout(entryTimer);
+  window.clearTimeout(entryDeadline);
+  if (useWalkStore.getState().houseEntry) useWalkStore.setState({ houseEntry: null });
+}
+
+export function beginHouseEntry(destination: WalkPose, current: WalkPose) {
+  const state = useWalkStore.getState();
+  if (state.houseEntry) return;
+  const entry = { title: destination.villa ? `Biệt thự ${destination.villa.seat}` : LODGE.name, inside: false };
+  const stopped = { ...current, moving: false, running: undefined };
+  walkFrame.pose = stopped;
+  walkFrame.jumpQueued = false;
+  entryShownAt = performance.now();
+  entryFrameSeen = false;
+  useWalkStore.setState({ localPose: stopped, houseEntry: entry });
+  // Paint the DOM cover before React mounts the room or Three compiles its materials.
+  window.requestAnimationFrame(() => {
+    if (useWalkStore.getState().houseEntry !== entry) return;
+    entryTimer = window.setTimeout(() => {
+      if (useWalkStore.getState().houseEntry !== entry) return;
+      if (useAuthStore.getState().phase !== 'ready') { clearHouseEntry(); return; }
+      setWorldPose({ ...destination, moving: false, running: undefined, height: 0, gesture: undefined }, state.view);
+      useWalkStore.setState({ houseEntry: { ...entry, inside: true } });
+      entryDeadline = window.setTimeout(clearHouseEntry, 1800);
+    }, 90);
+  });
+}
+
+export function finishHouseEntryFrame() {
+  if (entryFrameSeen || !useWalkStore.getState().houseEntry?.inside) return;
+  entryFrameSeen = true;
+  entryTimer = window.setTimeout(clearHouseEntry, Math.max(32, 430 - (performance.now() - entryShownAt)));
+}
+
+export function toggleSprint() {
+  const { localPose, houseEntry } = useWalkStore.getState();
+  if (localPose && !localPose.ride && !localPose.furniture && !localPose.lift && !houseEntry) {
+    useWalkStore.setState((state) => ({ sprintEnabled: !state.sprintEnabled }));
+  }
 }
 
 export function getRaceEntry() {
@@ -510,8 +561,11 @@ export function updateLodgeEntrance(delta: number, now: number) {
   if (lodgeEntrance.progress < LODGE_ENTRY_OPEN) return false;
   const entering = entryRequest === 'enter';
   entryRequest = null;
-  setWorldPose({ ...lodgeWorld(0, entering ? LODGE_ENTRY.inside : LODGE_ENTRY.outside), floor: entering ? 1 : undefined,
-    yaw: lodgeWorldYaw(entering ? Math.PI : 0), moving: false }, state.view);
+  if (!pose) return false;
+  const destination: WalkPose = { ...lodgeWorld(0, entering ? LODGE_ENTRY.inside : LODGE_ENTRY.outside), floor: entering ? 1 : undefined,
+    yaw: lodgeWorldYaw(entering ? Math.PI : 0), moving: false };
+  if (entering) beginHouseEntry(destination, pose);
+  else setWorldPose(destination, state.view);
   return true;
 }
 
@@ -644,7 +698,7 @@ export function toggleWalkView() {
 
 export function requestWalkJump() {
   const { localPose } = useWalkStore.getState();
-  if (localPose && !localPose.ride && !localPose.furniture && !localPose.lift) walkFrame.jumpQueued = true;
+  if (localPose && !localPose.ride && !localPose.furniture && !localPose.lift && !useWalkStore.getState().houseEntry) walkFrame.jumpQueued = true;
 }
 
 export function performStandingAction(type: StandingAction) {
@@ -667,13 +721,14 @@ export function performStandingAction(type: StandingAction) {
 }
 
 function beginWalking(pose: WalkPose, view: WalkView) {
+  clearHouseEntry();
   clearLodgeLift();
   useCampfireStore.getState().setFocusedMember(null);
   useUIStore.getState().setCameraPreset('my_seat');
   walkFrame.pose = pose;
   walkFrame.jumpQueued = false;
   walkFrame.gestureUntil = 0;
-  useWalkStore.setState({ localPose: pose, view });
+  useWalkStore.setState({ localPose: pose, view, sprintEnabled: false });
 }
 
 export function standUp() {
@@ -693,6 +748,7 @@ export function spawnStanding(memberId: string) {
 }
 
 export function returnToSeat() {
+  clearHouseEntry();
   if (rideLease || useWalkStore.getState().ridePending) cancelRideLease();
   clearLodgeLift();
   touchWalkDirections.clear();
@@ -702,7 +758,7 @@ export function returnToSeat() {
   walkFrame.jumpQueued = false;
   walkFrame.gestureUntil = 0;
   if (useWalkStore.getState().localPose) {
-    useWalkStore.setState({ localPose: null });
+    useWalkStore.setState({ localPose: null, sprintEnabled: false });
   }
 }
 

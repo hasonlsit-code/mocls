@@ -21,8 +21,8 @@ import { raceGround, RACE_SPEED } from '../../config/raceTrack';
 import { CAR_MODELS, garageDoorway, garageWall, SWING } from '../../config/mapRides';
 import { lodgeCameraBlocked, LODGE_ENTRY_OPEN } from '../../config/lodge';
 import { villaCameraBlocked, VILLA_DISTRICT } from '../../config/villaDistrict';
-import { furnitureKind, getPoseGround, getWalkingHeight, stepVehicle, stepJump, stepWalk, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
-import { checkRideExpiry, garagePassable, HORN_VISIBLE_MS, lodgeEntrance, lodgeLiftSway, requestWalkJump, toggleWalkView, touchWalkDirections, updateLodgeEntrance, updateVillaDoors, useWalkStore, villaDoorOpen, walkFrame, walksIntoLodgeLift, walksOutOfLodgeLift, type WalkDirection } from '../../stores/useWalkStore';
+import { furnitureKind, getPoseGround, getWalkingHeight, stepVehicle, stepJump, stepWalkFrame, WALK_EYE_HEIGHT, withinBulletinBoard, type WalkPose } from '../../config/world';
+import { beginHouseEntry, checkRideExpiry, finishHouseEntryFrame, garagePassable, HORN_VISIBLE_MS, lodgeEntrance, lodgeLiftSway, requestWalkJump, toggleWalkView, touchWalkDirections, updateLodgeEntrance, updateVillaDoors, useWalkStore, villaDoorOpen, walkFrame, walksIntoLodgeLift, walksOutOfLodgeLift, type WalkDirection } from '../../stores/useWalkStore';
 import { bindCharacterCamera } from './characterCameraInput';
 
 const WALK_KEYS: Record<string, WalkDirection> = {
@@ -31,7 +31,7 @@ const WALK_KEYS: Record<string, WalkDirection> = {
 };
 
 function walkInputBlocked() {
-  return useUIStore.getState().isSettingsOpen || Boolean(
+  return Boolean(useWalkStore.getState().houseEntry) || useUIStore.getState().isSettingsOpen || Boolean(
     document.activeElement?.closest('input, textarea, select, [contenteditable="true"]') ||
     document.querySelector('dialog[open]')
   );
@@ -423,12 +423,16 @@ export function CameraRig() {
     if (phase !== 'ready') return;
     const keys = walkKeys.current;
     const down = (event: KeyboardEvent) => {
-      if (walkFrame.pose?.race && !walkInputBlocked() && !event.altKey && !event.ctrlKey && !event.metaKey) {
-        if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') { boostKeys.current.add(event.code); return; }
-        if (event.code === 'KeyR') { if (!event.repeat) resetRaceCar(); return; }
+      if (!useWalkStore.getState().localPose || event.altKey || event.ctrlKey || event.metaKey || walkInputBlocked()) return;
+      if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+        boostKeys.current.add(event.code);
+        return;
       }
-      if (!useWalkStore.getState().localPose || (!WALK_KEYS[event.code] && event.code !== 'Space' && event.code !== 'KeyV') ||
-        event.altKey || event.ctrlKey || event.metaKey || walkInputBlocked()) return;
+      if (walkFrame.pose?.race && event.code === 'KeyR') {
+        if (!event.repeat) resetRaceCar();
+        return;
+      }
+      if (!WALK_KEYS[event.code] && event.code !== 'Space' && event.code !== 'KeyV') return;
       if (event.code === 'Space' && event.target instanceof HTMLElement && event.target.matches('button:focus-visible, a:focus-visible')) return;
       event.preventDefault();
       if (event.code === 'Space' || event.code === 'KeyV') {
@@ -464,6 +468,7 @@ export function CameraRig() {
   useEffect(() => {
     if (isWalking) return;
     walkKeys.current.clear();
+    boostKeys.current.clear();
     touchWalkDirections.clear();
     walkFrame.jumpQueued = false;
     walkFrame.throttle = 0;
@@ -496,6 +501,20 @@ export function CameraRig() {
     }
 
     if (isWalking && walkPose.current && useWalkStore.getState().localPose) {
+      const state = useWalkStore.getState();
+      if (state.houseEntry) {
+        const arrival = walkFrame.pose;
+        if (state.houseEntry.inside && arrival) {
+          seatAngles.current.yaw = arrival.yaw;
+          widePan.current.set(0, 0);
+          jumpVelocity.current = 0;
+          walkPose.current = arrival;
+          updateLens(arrival, delta);
+          applyWalkLook(arrival);
+          finishHouseEntryFrame();
+        }
+        return;
+      }
       checkRideExpiry();
       const directions = new Set(touchWalkDirections.values());
       for (const code of walkKeys.current) directions.add(WALK_KEYS[code]);
@@ -541,7 +560,13 @@ export function CameraRig() {
         motion.amplitude = THREE.MathUtils.damp(motion.amplitude, pumping ? (reducedMotion ? 0.23 : 0.4) : reducedMotion ? 0 : 0.115, 4.8, delta);
         pose = { ...previous, ride: { kind: 'swing', angle: Math.sin(motion.time) * motion.amplitude } };
       } else {
-        pose = stepWalk(previous, seatAngles.current.yaw, forward, right, timeStep * 3.2, garagePassable(), lodgeEntrance.progress >= LODGE_ENTRY_OPEN, villaDoorOpen);
+        const sprint = state.sprintEnabled || boostKeys.current.size > 0;
+        pose = stepWalkFrame(previous, seatAngles.current.yaw, forward, right, delta, sprint,
+          garagePassable(), lodgeEntrance.progress >= LODGE_ENTRY_OPEN, villaDoorOpen);
+        if ((!previous.villa && pose.villa) || (previous.floor === undefined && pose.floor === 1)) {
+          beginHouseEntry(pose, previous);
+          return;
+        }
         if (useWalkStore.getState().view === 'wide') {
           pose.yaw = pose.moving ? Math.atan2(pose.x - previous.x, pose.z - previous.z) : previous.yaw;
         }
@@ -567,7 +592,7 @@ export function CameraRig() {
         (pose.ride?.kind === 'swing' && published?.ride?.kind === 'swing' && Math.abs(pose.ride.angle - published.ride.angle) > 0.012);
       const floorChanged = pose.floor !== published?.floor || pose.villa?.level !== published?.villa?.level || pose.villa?.seat !== published?.villa?.seat;
       if (published && (floorChanged || gestureChanged || hornChanged || now - lastWalkPublish.current >= 130) && (
-        pose.x !== published.x || pose.z !== published.z || pose.yaw !== published.yaw || pose.moving !== published.moving ||
+        pose.x !== published.x || pose.z !== published.z || pose.yaw !== published.yaw || pose.moving !== published.moving || pose.running !== published.running ||
         (pose.height ?? 0) !== (published.height ?? 0) || floorChanged || gestureChanged || hornChanged || rideChanged
       )) {
         lastWalkPublish.current = now;

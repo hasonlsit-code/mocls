@@ -8,14 +8,15 @@ interface Route {
   id: string;
   width: number;
   points: readonly MapPoint[];
+  corner?: number;
 }
 
 type BoundedRoute = Route & { bounds: readonly [number, number, number, number] };
 
-function rounded(points: readonly MapPoint[]): MapPoint[] {
+function rounded(points: readonly MapPoint[], cornerRadius = 0.9): MapPoint[] {
   const result: MapPoint[] = [points[0]];
   const toward = (a: MapPoint, b: MapPoint): MapPoint => {
-    const t = Math.min(0.32, 0.9 / Math.hypot(b[0] - a[0], b[1] - a[1]));
+    const t = Math.min(0.32, cornerRadius / Math.hypot(b[0] - a[0], b[1] - a[1]));
     return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   };
   for (let i = 1; i < points.length - 1; i += 1) {
@@ -33,7 +34,7 @@ function rounded(points: readonly MapPoint[]): MapPoint[] {
 }
 
 const routes = (entries: readonly Route[]): BoundedRoute[] => entries.map((entry) => {
-  const points = rounded(entry.points);
+  const points = rounded(entry.points, entry.corner);
   const xs = points.map(([x]) => x);
   const zs = points.map(([, z]) => z);
   return { ...entry, points, bounds: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] };
@@ -55,17 +56,35 @@ export const WALK_ROUTES = routes([
   { id: 'garage-walk', width: 1.42, points: [[3.15, 15.76], [5.09, 15.47], [7.08, 15.72], [8.18, 16.34], [9.8, 17.55], [11.1, 17.9]] },
   { id: 'garage-panel', width: 1.13, points: [[10.51, 17.76], [10.51, 19.66], [10.67, 20.53], [11.06, 21.10]] },
   { id: 'east-lot', width: 1.22, points: [[11.91, 2.05], [12.06, 4.25], [14.37, 3.62], [16.15, 3.38], [17.33, 3.31]] },
-  { id: 'villa-approach', width: 2.45, points: [[4.07, 0.66], [4.5, -3.55], [4.68, -9.6], [7.15, -13.8], [9.9, -18.2], [10.65, -22.4], [11.2, VILLA_AVENUE_Z]] },
-  { id: 'villa-avenue', width: 3.15, points: [[11.2, VILLA_AVENUE_Z], [-29.8, VILLA_AVENUE_Z]] },
+  { id: 'villa-approach', width: 2.45, points: [[4.07, 0.66], [4.5, -3.55], [4.68, -9.6], [7.15, -13.8], [9.9, -18.2], [10.65, -22.4], [11.2, VILLA_AVENUE_Z + 3.78]] },
   ...VILLAS.map(({ seat, x, z, facing }): Route => ({
-    id: `villa-${seat}`, width: 1.35, points: [[x, VILLA_AVENUE_Z], [x, z + facing * 4.08]],
+    id: `villa-${seat}`, width: 1.35, points: [[x, VILLA_AVENUE_Z - facing * 3.78], [x, z + facing * 3.36]],
   })),
 ]);
 
-export const DRIVE_ROUTES = routes([
-  { id: 'garage', width: 3.85, points: CAR_PARK_ROAD },
-  { id: 'race', width: 4.42, points: RACE_ACCESS_ROAD },
-]);
+export const VILLA_TURNAROUND = { x: -29.7, z: VILLA_AVENUE_Z, radius: 4.55 } as const;
+const villaRoad = routes([{
+  id: 'villa-drive', width: 6.2, corner: 3.8,
+  points: [[23.7, 5.9], [26.3, 3.3], [26.95, -1.2], [26.25, -7.35], [24.15, -12.3],
+    [20.3, -16.5], [15.2, -20.9], [13.2, -24.6], [10.0, -27.2], [6.7, VILLA_AVENUE_Z],
+    [VILLA_TURNAROUND.x, VILLA_AVENUE_Z]],
+}]);
+
+export const DRIVE_ROUTES = [
+  ...routes([
+    { id: 'garage', width: 3.85, points: CAR_PARK_ROAD },
+    { id: 'race', width: 4.42, points: RACE_ACCESS_ROAD },
+  ]),
+  ...villaRoad,
+];
+
+export function villaTurnaroundEdge(x: number, z: number) {
+  return Math.hypot(x - VILLA_TURNAROUND.x, z - VILLA_TURNAROUND.z) - VILLA_TURNAROUND.radius;
+}
+
+export function villaRoadEdge(x: number, z: number, limit: number) {
+  return Math.min(villaTurnaroundEdge(x, z), routeDistance(x, z, villaRoad, limit));
+}
 
 export const RESERVED_PLOTS = [
   { name: 'Quỹ đất Tây', x: -10.75, z: 14.05, halfX: 2.9, halfZ: 2.65, height: 0.55, sign: { x: -8.14, z: 13.37, yaw: Math.PI / 2 } },
@@ -80,6 +99,8 @@ export const WAYFINDING = [
   { x: 8.63, z: 2.98, yaw: 1.21, rows: [{ label: 'Chòi ngắm thác', arrow: '↑' }, { label: 'Cầu gỗ · Hồ cá', arrow: '←' }] },
   { x: 11.16, z: 13.38, yaw: 0.5, rows: [{ label: 'Đèo Mây', arrow: '↑' }, { label: 'Gara Anh Em', arrow: '→' }] },
   { x: 2.01, z: 19.44, yaw: Math.PI, rows: [{ label: 'Lối ra cổng', arrow: '↑' }] },
+  { x: 22.85, z: 9.1, yaw: -0.72, rows: [{ label: 'Khu biệt thự Anh Em', arrow: '↑' }, { label: 'Đèo Mây', arrow: '→' }] },
+  { x: 29.6, z: -7.65, yaw: -0.47, rows: [{ label: 'Đại lộ biệt thự', arrow: '↑' }] },
   { x: 5.67, z: -8.80, yaw: 0, rows: [{ label: 'Khu biệt thự Anh Em', arrow: '↑' }] },
 ] as const;
 
@@ -93,7 +114,7 @@ export const MAP_DESTINATIONS = [
   { id: 'tea', name: 'Quầy trà và bãi xe đạp', at: [-2.65, 14.64], hint: 'Theo lối đất phía tây của cổng.' },
   { id: 'garage', name: 'Gara Anh Em', at: [17.5, 17.9], hint: 'Theo đường nhựa từ sân trước cổng đến cửa cuốn.' },
   { id: 'race', name: 'Đèo Mây', at: [RACE_GATE.x, RACE_GATE.z], hint: 'Từ gara, chạy theo đường nhựa vòng phía bắc.' },
-  { id: 'villas', name: 'Khu biệt thự Anh Em', at: [-11.8, VILLA_AVENUE_Z], hint: 'Theo lối đất phía đông nhà gỗ lên phía bắc. Bảy biệt thự đánh số theo ghế. Đến gần để mở cửa và dùng thang bộ để lên tầng hai.' },
+  { id: 'villas', name: 'Khu biệt thự Anh Em', at: [-11.8, VILLA_AVENUE_Z], hint: 'Từ gara, theo đường hướng Đèo Mây rồi rẽ vào đại lộ biệt thự. Cuối đường có chỗ quay đầu. Đi bộ có thể theo lối đất phía đông nhà gỗ.' },
 ] as const;
 
 export function routeDistance(x: number, z: number, network: readonly BoundedRoute[], limit = Infinity) {

@@ -6,6 +6,7 @@ import { BottomControls } from './components/ui/BottomControls';
 import { TopBar } from './components/ui/TopBar';
 import { WelcomeAndToast } from './components/ui/WelcomeAndToast';
 import { WalkControls } from './components/ui/WalkControls';
+import { HouseEntryOverlay } from './components/ui/HouseEntryOverlay';
 import { GarageControls } from './components/ui/GarageControls';
 import { RaceDialog, RaceHud } from './components/game/RaceGame';
 import { interactWithRace, watchRace } from './stores/useRaceStore';
@@ -112,7 +113,7 @@ export function App() {
       const ui = useUIStore.getState();
       if (e.key === 'Escape' && ui.chillMode) { ui.setChillMode(false); return; }
       const auth = useAuthStore.getState();
-      if (auth.phase !== 'ready' || !auth.currentMember || e.repeat || e.altKey || e.ctrlKey || e.metaKey || ui.chillMode || ui.isSettingsOpen ||
+      if (auth.phase !== 'ready' || !auth.currentMember || e.repeat || e.altKey || e.ctrlKey || e.metaKey || ui.chillMode || ui.isSettingsOpen || useWalkStore.getState().houseEntry ||
         document.activeElement?.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('dialog[open]')) return;
       if (e.code === 'KeyB' && soundCarHorn()) { e.preventDefault(); return; }
       if (walkFrame.pose?.race && e.code !== 'KeyE') return;
@@ -176,6 +177,8 @@ export function App() {
       ) : (
         <WebGLFallback2D />
       )}
+
+      {webglSupported && phase === 'ready' && <HouseEntryOverlay />}
 
       {/* Pre-login & Entrance Cinematic Overlay */}
       <LoginOverlay />

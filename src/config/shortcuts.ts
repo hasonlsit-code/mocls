@@ -1,5 +1,6 @@
 export const SHORTCUTS = [
   { keys: ['W A S D', '↑ ↓ ← →'], label: 'Di chuyển' },
+  { keys: ['Shift'], label: 'Giữ khi di chuyển để chạy. Nút Chạy bật hoặc tắt chế độ chạy.' },
   { keys: ['Q'], label: 'Đứng dậy khỏi ghế hoặc giường' },
   { keys: ['E'], label: 'Tương tác ở gần cửa Anh Em Home, thang máy, đồ đạc hoặc phương tiện' },
   { keys: ['1 – 9', '0', '−'], label: 'Chọn tầng trong thang máy: 0 là tầng 10, phím trừ là sân thượng' },

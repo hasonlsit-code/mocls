@@ -87,6 +87,7 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
         driving={ride?.kind === 'car'}
         pedalAngle={ride?.kind === 'bike' || kind === 'cycle' ? pedalAngle : undefined}
         moving={!ride && (kind === 'treadmill' || (pose.moving && !airborne))}
+        running={pose.running}
         airborne={airborne}
         gesture={pose.gesture}
       />;

@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { X } from 'lucide-react';
 import { getSeatTransform } from '../../config/constants';
-import { DRIVE_ROUTES, MAP_DESTINATIONS, RESERVED_PLOTS, WALK_ROUTES, type MapPoint } from '../../config/mapRoutes';
+import { DRIVE_ROUTES, MAP_DESTINATIONS, RESERVED_PLOTS, VILLA_TURNAROUND, WALK_ROUTES, type MapPoint } from '../../config/mapRoutes';
 import { VILLA_HOUSE, VILLA_LOT, VILLAS } from '../../config/villaDistrict';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useWalkStore } from '../../stores/useWalkStore';
 import './meadowMap.css';
 
-const width = 680;
+const width = 720;
 const height = 650;
-const scale = 9.35;
-const pixel = ([x, z]: MapPoint): [number, number] => [317 + x * scale, 402 + z * scale];
+const scale = 9.4;
+const pixel = ([x, z]: MapPoint): [number, number] => [341 + x * scale, 402 + z * scale];
 const ink = '#203d3e';
 const sand = '#ba9b6f';
 const road = '#56646a';
@@ -72,12 +72,17 @@ function renderMap(ctx: CanvasRenderingContext2D, position: MapPoint | null, sel
   rect([10.35, -2.54], [1.47, 3.37], '#b39a78');
   rect([6.35, 5.15], [3.4, 0.55], '#a98e72', 2.25);
 
+  ctx.beginPath();
+  ctx.arc(...pixel([VILLA_TURNAROUND.x, VILLA_TURNAROUND.z]), VILLA_TURNAROUND.radius * scale, 0, Math.PI * 2);
+  ctx.fillStyle = road;
+  ctx.fill();
+
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const [routes, color] of [[WALK_ROUTES, sand], [DRIVE_ROUTES, road]] as const) for (const route of routes) {
     ctx.beginPath();
     route.points.forEach((point, index) => { if (index === 0) ctx.moveTo(...pixel(point)); else ctx.lineTo(...pixel(point)); });
-    ctx.lineWidth = route.width * scale * (color === road ? 0.74 : 0.84);
+    ctx.lineWidth = route.width * scale * (route.id === 'villa-drive' ? 0.96 : color === road ? 0.74 : 0.84);
     ctx.strokeStyle = color;
     ctx.stroke();
     if (color === road) {
