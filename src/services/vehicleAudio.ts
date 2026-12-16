@@ -1,7 +1,7 @@
 import type { CarId } from '../config/mapRides';
 
 const ENGINES = {
-  car: { pulse: 2, tone: 0.88, horn: [348, 433] },
+  car: { pulse: 3, tone: 0.76, horn: [310, 403] },
   porsche: { pulse: 3, tone: 1.06, horn: [392, 494] },
   rangerover: { pulse: 4, tone: 0.79, horn: [335, 415] },
   mercedes: { pulse: 4, tone: 0.94, horn: [370, 465] },

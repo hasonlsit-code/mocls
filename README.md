@@ -14,7 +14,7 @@
 - **Quản lý trạng thái:** Zustand
 - **Âm thanh:** Bộ tổng hợp âm thanh thủ tục Web Audio API (tiếng lửa trại tí tách, gió đồng cỏ, tiếng dế đêm, mưa rả rích và nhạc nền acoustic không lời — tự tạo 100%, không phụ thuộc tệp âm thanh ngoài)
 - **Backend & Thời gian thực:**
-  - **Chế độ Production:** Supabase PostgreSQL (kèm Row Level Security nghiêm ngặt), Supabase Realtime (Presence, Broadcast, Postgres Changes) và Supabase Edge Functions (`campfire-auth`, `campfire-api`).
+  - **Chế độ Production:** Vercel xác thực phiên đăng nhập. Supabase cung cấp PostgreSQL, Realtime và Edge Function `campfire-api`.
   - **Chế độ Demo Cục bộ (khi chưa cấu hình `.env` Supabase):** Máy chủ Node.js tích hợp trong Vite (`server/localDemoBackend.ts`) xử lý xác thực tên tiếng Việt phía server, quản lý phiên đăng nhập, lưu tin nhắn cục bộ và đồng bộ thời gian thực qua SSE giữa nhiều tab / nhiều trình duyệt trên cùng máy local (hiển thị nhãn rõ ràng **Chế độ Demo Cục bộ**).
 
 ---
@@ -57,7 +57,7 @@ npm run build
 │   └── utils/                      # Chuẩn hóa Unicode NFC, lọc XSS, giới hạn tốc độ (Rate Limit)
 └── supabase/
     ├── functions/
-    │   ├── campfire-auth/index.ts  # Edge Function xác thực tên tiếng Việt NFC, PIN/Mã mời & cấp phiên
+    │   ├── campfire-auth/index.ts  # Chuyển tiếp endpoint cũ đến API xác thực Vercel
     │   └── campfire-api/index.ts   # Edge Function gửi/thu hồi tin nhắn, đổi trạng thái, lưu cài đặt
     └── migrations/
         └── 20261211000001_init_campfire_schema.sql # Schema PostgreSQL, Seed 7 ghế & RLS
@@ -69,12 +69,13 @@ npm run build
 
 1. Tạo một dự án Supabase mới và chạy tệp migration:
    `supabase/migrations/20261211000001_init_campfire_schema.sql` trong SQL Editor hoặc qua `supabase db push`.
-2. Triển khai hai Supabase Edge Functions:
+2. Triển khai Supabase Edge Function:
    ```bash
-   supabase functions deploy campfire-auth --no-verify-jwt
    supabase functions deploy campfire-api --no-verify-jwt
    ```
 3. Sao chép `.env.example` thành `.env` và điền `VITE_SUPABASE_URL` cùng `VITE_SUPABASE_ANON_KEY` (tuyệt đối **không** đặt `SUPABASE_SERVICE_ROLE_KEY` ở phía frontend).
+4. Đặt `CAMPFIRE_MEMBER_BIRTH_DATES` ở Vercel dưới dạng biến Sensitive, hoặc trong `.env.local` khi chạy bản demo. Giá trị là một đối tượng JSON theo mẫu trong `.env.example`. Dùng `null` cho thành viên được miễn ngày sinh.
+5. Khi nâng cấp từ bộ cấp phiên cũ, chạy `node scripts/migrate-campfire.mjs login` sau migration `001_sessions_archery.sql`. Nếu còn ứng dụng gọi Edge Function `campfire-auth`, đặt secret Supabase `CAMPFIRE_AUTH_URL` trỏ đến API xác thực Vercel rồi triển khai bản chuyển tiếp.
 
 > **Lưu ý trung thực về chế độ chạy:** Khi chưa cấu hình thông tin kết nối Supabase thực tế, ứng dụng chạy ở **Chế độ Demo Cục bộ** để kiểm thử giao diện 3D và nhiều cửa sổ trình duyệt trên cùng máy chủ dev. Đồng bộ nhiều thiết bị qua Internet chỉ hoạt động sau khi bạn kết nối dự án Supabase thật theo hướng dẫn trên.
 
@@ -94,7 +95,7 @@ Với dự án Supabase mới, chạy `server/migrations/004_spy_room.sql` trong
 
 Bấm **M** hoặc **Bản đồ** để xem vị trí của bạn và chọn một địa điểm. Lối đất nện từ cổng dẫn tới quảng trường và lửa trại. Nhánh tây dẫn đến Anh Em Home, cối xay và bảng tin. Nhánh đông nối sân bắn, hồ cá và cầu gỗ. Đường nhựa nối sân trước cổng với gara và cổng đua Đèo Mây. Ba quỹ đất Bắc, Tây và Đông đã có lối tiếp cận cho công trình tương lai.
 
-### Xe mui trần, xe đạp và xích đu
+### Ô tô, xe đạp và xích đu
 
 7 ô tô có chỗ đỗ trong Gara Anh Em ở phía đông nam. Đến gần để mở cửa cuốn hoặc bấm **Đưa xe về gara** để thu hồi cả 7 xe. Bãi xe đạp nằm gần cổng. Đến gần xe hoặc xích đu cạnh quầy trà, rồi bấm nút trên màn hình hoặc phím **E**. Dùng **WASD**, phím mũi tên hoặc nút điều hướng cảm ứng để lái. Xe giữ nguyên vị trí khi người lái xuống. Bấm **V** hoặc nút đổi góc nhìn để chuyển giữa góc thứ nhất, góc thứ ba và góc rộng. Khi ngồi xích đu, bấm **Đung đưa** để lấy đà.
 
@@ -108,11 +109,11 @@ Sau các migration xe và không gian chung, chạy `server/migrations/009_race.
 
 ---
 
-## 5. Bảo mật & Giới hạn của đăng nhập bằng Họ và Tên
+## 5. Đăng nhập bằng họ tên và ngày sinh
 
-- **Không lộ danh sách thành viên trên Frontend Bundle:** Danh sách 7 họ tên hợp lệ **không** được nhúng dạng văn bản thuần (plaintext) trong mã nguồn `src/` hay gói biên dịch `dist/`. Quá trình kiểm tra tên (sau khi chuẩn hóa Unicode `NFC`, cắt khoảng trắng thừa và đối chiếu chính xác dấu tiếng Việt) diễn ra trên máy chủ (`campfire-auth` Edge Function hoặc `localDemoBackend`).
+- Máy chủ Vercel hoặc máy chủ demo Vite chuẩn hóa họ tên tiếng Việt và đối chiếu ngày sinh trước khi cấp phiên. Cấu hình ngày sinh nằm trong biến môi trường phía máy chủ.
 - **Bảo vệ dữ liệu & chống giả mạo danh tính:** Mọi bảng dữ liệu đều bật Row Level Security (RLS), chặn hoàn toàn truy vấn đọc công khai khi chưa có phiên hợp lệ, và luôn suy xuất `member_id` từ phiên làm việc đã xác thực phía server.
-- **Đăng nhập bằng họ tên** yêu cầu đúng họ tên đầy đủ có dấu và chấp nhận cả chữ hoa lẫn chữ thường. Ai biết đúng họ tên thành viên đều có thể đăng nhập bằng tên đó.
+- Họ tên chấp nhận chữ hoa, chữ thường và khoảng trắng thừa. Ngày sinh chấp nhận `dd/mm/yyyy`, `dd-mm-yyyy` và `yyyy-mm-dd`.
 
 ---
 

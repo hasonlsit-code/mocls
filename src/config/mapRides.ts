@@ -43,7 +43,7 @@ interface CarModel {
 }
 
 export const CAR_MODELS = {
-  car: { name: 'Xe mui trần', half: [0.73, 1.25], seat: [0.225, 0.183, -0.105], scale: 1, pace: 0.8 },
+  car: { name: 'Toyota Land Cruiser LC300', half: [0.9, 2.21], seat: [0.31, 0.30, -0.04], scale: 0.78, pace: 0.89 },
   porsche: { name: 'Porsche Panamera', half: [0.8, 2.0], seat: [0.3, -0.05, -0.12], scale: 0.71, pace: 1 },
   rangerover: { name: 'Range Rover', half: [0.83, 1.98], seat: [0.31, 0.28, -0.05], scale: 0.78, pace: 0.86 },
   mercedes: { name: 'Mercedes-Benz', half: [0.8, 2.05], seat: [0.3, 0.02, -0.1], scale: 0.73, pace: 0.92 },
@@ -77,7 +77,7 @@ const CAR_BAYS: Record<CarId, readonly [x: number, z: number, yaw: number]> = {
 export const MAP_RIDES: Record<RideId, RideSpot> = {
   ...Object.fromEntries(CAR_IDS.map((id) => {
     const [x, z, yaw] = CAR_BAYS[id];
-    return [id, { kind: 'car', x, z, yaw, range: id === 'car' ? 2.7 : 3.0, label: `Lên ${CAR_MODELS[id].name}`, exit: 'Xuống xe' }];
+    return [id, { kind: 'car', x, z, yaw, range: 3.0, label: `Lên ${CAR_MODELS[id].name}`, exit: 'Xuống xe' }];
   })) as Record<CarId, RideSpot>,
   swing: { kind: 'swing', x: -4.87, z: 8.81, yaw: 2.66, range: 2.4, label: 'Ngồi xích đu', exit: 'Rời xích đu' },
   ...Object.fromEntries(BIKE_IDS.map((id, index) => [id, {

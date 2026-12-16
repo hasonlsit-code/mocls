@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { MEADOW_WIND_DIRECTION } from '../../config/environments';
 
 /** Shared wind clock: Landscape advances it every frame and every swaying material reads it on the GPU. */
 export const windUniforms = {
   uWindTime: { value: 0 },
   uWindStrength: { value: 1 },
-  uWindDir: { value: new THREE.Vector2(0.86, 0.5) },
+  uWindDir: { value: new THREE.Vector2(...MEADOW_WIND_DIRECTION) },
 };
 
 interface WindOptions {
@@ -43,7 +44,7 @@ windWorld = modelMatrix * windWorld;
 windAnchor = modelMatrix * windAnchor;
 float windWeight = clamp((transformed.y + ${base.toFixed(3)}) / ${height.toFixed(3)}, 0.0, 1.0);
 windWeight *= windWeight;
-float windPhase = dot(windAnchor.xz, vec2(0.31, 0.23)) + uWindTime * ${speed.toFixed(3)};
+float windPhase = uWindTime * ${speed.toFixed(3)} - dot(windAnchor.xz, uWindDir) * 0.34;
 float windGust = 0.55 + 0.45 * sin(uWindTime * 0.33 + windAnchor.x * 0.045 + windAnchor.z * 0.03);
 float windSway = (sin(windPhase) * 0.65 + sin(windPhase * 2.37 + 1.3) * 0.25 + 0.35) * windGust;
 vec2 windBend = uWindDir * windSway * uWindStrength * ${amplitude.toFixed(3)} * windWeight;

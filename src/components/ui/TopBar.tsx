@@ -81,9 +81,7 @@ export function TopBar({ onOpenCards, onOpenSpy, onOpenWardrobe, onOpenGuide, on
       {/* Top-Left: Website Logo & Subtitle */}
       <div className="flex flex-col gap-1 pointer-events-auto">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-midnight/75 border border-campfire/35 backdrop-blur-md flex items-center justify-center shadow-ember">
-            <Flame className="w-4 h-4 text-campfire" />
-          </div>
+          <img className="w-9 h-9 rounded-[9px] shadow-hearth" src="/campfire-logo.png" alt="" width={36} height={36} />
           <div>
             <h1 className="font-display text-lg sm:text-xl font-semibold text-ivory leading-none tracking-wide drop-shadow">
               {APP_BRAND.name}

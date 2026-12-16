@@ -4,6 +4,10 @@ export interface HanoiWeather {
   feelsLike: number | null;
   humidity: number | null;
   wind: number | null;
+  windDirection: number | null;
+  windGust: number | null;
+  precipitation: number | null;
+  cloudCover: number | null;
   code: number | null;
   isDay: boolean;
 }

@@ -57,6 +57,14 @@ interface AtmosphericWeather {
 
 export type EnvironmentPresetConfig = Daylight & AtmosphericWeather & { weather: WeatherId };
 
+export const MEADOW_WIND_DIRECTION = [0.88, 0.475] as const;
+
+/** Irregular gust envelope shared by vegetation, rain, and the campfire. */
+export function meadowGust(time: number, wind: number) {
+  return (0.46 + 0.26 * Math.sin(time * 0.73) + 0.16 * Math.sin(time * 1.71 + 0.4) +
+    0.12 * Math.sin(time * 0.27 + 2.3)) * Math.min(1, wind / 3.5);
+}
+
 const daylight: Record<TimeOfDayId, Daylight> = {
   morning: {
     skyTopColor: '#80acd9', skyHorizonColor: '#f5c2a2',

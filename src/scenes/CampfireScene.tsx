@@ -150,6 +150,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
         quality={quality}
         reducedMotion={reducedMotion}
         intensityBoost={preset.campfireBoost}
+        wind={preset.wind}
       />
 
       {/* Seven Permanent Member Seats */}

@@ -1,10 +1,10 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { DUPLICATE_SESSION_MESSAGE, SESSION_IDLE_MILLISECONDS } from '../src/config/sessionPolicy.js';
-import { normalizeVietnameseFullName } from '../src/utils/nameValidation.js';
 import { findSessionMember, getAdminClient, hashSessionToken } from '../server/supabaseSession.js';
+import { campfireMemberName, matchesMemberBirthDate, readMemberBirthDates } from '../server/memberBirthDates.js';
 
 const columns = 'id,full_name,seat_index,avatar_color,avatar_config,status,created_at';
-const loginFailed = 'Hình như bạn đi lạc rồi. Bình nguyên này chỉ dành cho người nhà.';
+const loginFailed = 'Bạn kiểm tra lại họ tên và ngày sinh nhé.';
 const rounds = new Map<string, { count: number; ends: number }>();
 
 function reply(data: unknown, status = 200) {
@@ -41,16 +41,19 @@ export default {
     try {
       const admin = getAdminClient();
       if (!admin) return reply({ error: 'Dịch vụ đăng nhập chưa sẵn sàng.' }, 503);
-      const body = await request.json().catch(() => null) as { action?: string; fullName?: string } | null;
+      const body = await request.json().catch(() => null) as { action?: string; fullName?: unknown; birthDate?: unknown } | null;
       const action = body?.action;
       const now = new Date().toISOString();
       if (action === 'login') {
         if (!canTryLogin(request)) return reply({ error: 'Bạn thử lại hơi nhanh rồi. Vui lòng chờ một phút.' }, 429);
-        const name = typeof body?.fullName === 'string' ? normalizeVietnameseFullName(body.fullName) : '';
+        const name = campfireMemberName(body?.fullName);
         if (!name || name.length > 80) return reply({ error: loginFailed }, 403);
+        const dates = readMemberBirthDates(process.env.CAMPFIRE_MEMBER_BIRTH_DATES);
+        if (!dates.size) return reply({ error: 'Dịch vụ đăng nhập chưa sẵn sàng.' }, 503);
+        if (!matchesMemberBirthDate(dates, name, body?.birthDate)) return reply({ error: loginFailed }, 403);
         const { data: seats, error } = await admin.from('members').select(columns).order('seat_index');
         if (error) throw error;
-        const matches = (seats ?? []).filter((seat) => normalizeVietnameseFullName(seat.full_name) === name);
+        const matches = (seats ?? []).filter((seat) => campfireMemberName(seat.full_name) === name);
         if (matches.length !== 1) return reply({ error: loginFailed }, 403);
         const member = matches[0];
         const sessionToken = randomBytes(32).toString('hex');

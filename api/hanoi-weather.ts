@@ -1,7 +1,7 @@
 import type { HanoiAir, HanoiReport, HanoiWeather } from '../src/types/bulletin.js';
 
 const location = 'latitude=21.0285&longitude=105.8542&timezone=Asia%2FSaigon&timeformat=unixtime';
-const weatherUrl = `https://api.open-meteo.com/v1/forecast?${location}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day`;
+const weatherUrl = `https://api.open-meteo.com/v1/forecast?${location}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,cloud_cover,weather_code,is_day`;
 const airUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?${location}&domains=cams_global&current=us_aqi,pm2_5,pm10`;
 
 function numeric(value: unknown): number | null {
@@ -26,6 +26,8 @@ export default {
       time: Number(conditions.time) * 1000,
       temperature: numeric(conditions.temperature_2m), feelsLike: numeric(conditions.apparent_temperature),
       humidity: numeric(conditions.relative_humidity_2m), wind: numeric(conditions.wind_speed_10m),
+      windDirection: numeric(conditions.wind_direction_10m), windGust: numeric(conditions.wind_gusts_10m),
+      precipitation: numeric(conditions.precipitation), cloudCover: numeric(conditions.cloud_cover),
       code: numeric(conditions.weather_code), isDay: conditions.is_day === 1,
     };
     const airReport: HanoiAir | null = particles && {

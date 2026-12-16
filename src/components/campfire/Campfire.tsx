@@ -3,11 +3,13 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { GraphicsQuality } from '../../types';
 import { createSoftDiscTexture } from '../../utils/softDiscTexture';
+import { MEADOW_WIND_DIRECTION, meadowGust } from '../../config/environments';
 
 interface CampfireProps {
   quality: GraphicsQuality;
   reducedMotion: boolean;
   intensityBoost?: number;
+  wind: number;
 }
 
 function flameGeometry(radius: number, height: number, seed: number, palette: [string, string, string]) {
@@ -44,6 +46,7 @@ export function Campfire({
   quality,
   reducedMotion,
   intensityBoost = 1,
+  wind,
 }: CampfireProps) {
   const outerFlameRef = useRef<THREE.Mesh>(null);
   const midFlameRef = useRef<THREE.Mesh>(null);
@@ -152,8 +155,10 @@ export function Campfire({
         Math.cos(t * 19.7) * 0.03) *
       motionScale;
 
-    const swayX = Math.sin(t * 3.1) * 0.07 * motionScale;
-    const swayZ = Math.cos(t * 2.6 + 0.8) * 0.06 * motionScale;
+    const [windX, windZ] = MEADOW_WIND_DIRECTION;
+    const breeze = wind * (0.55 + meadowGust(reducedMotion ? 0 : t, wind));
+    const swayX = (Math.sin(t * 3.1) * 0.07 - windX * breeze * 0.052) * motionScale;
+    const swayZ = (Math.cos(t * 2.6 + 0.8) * 0.06 + windZ * breeze * 0.052) * motionScale;
 
     if (outerFlameRef.current) {
       outerFlameRef.current.scale.set(1 - flicker * 0.35, 1 + flicker * 1.35, 1 - flicker * 0.35);
@@ -164,7 +169,7 @@ export function Campfire({
     if (midFlameRef.current) {
       const f2 = Math.sin(t * 9.4 + 0.7) * 0.11 * motionScale;
       midFlameRef.current.scale.set(1 - f2 * 0.3, 1 + f2 * 1.4, 1 - f2 * 0.3);
-      midFlameRef.current.rotation.z = -swayX * 1.15;
+      midFlameRef.current.rotation.z = swayX * 0.78;
       midFlameRef.current.rotation.x = swayZ * 0.9;
     }
 
@@ -213,9 +218,10 @@ export function Campfire({
         const p = sparkData.phases[i];
         const spiralAngle = t * 1.8 + i * 1.7 + p * 4.2;
         const r = sparkData.radii[i] * (0.4 + p * 1.35);
-        arr[i * 3] = Math.cos(spiralAngle) * r + p * 0.18;
+        const drift = p ** 1.6 * breeze * 1.05;
+        arr[i * 3] = Math.cos(spiralAngle) * r + drift * windX;
         arr[i * 3 + 1] = 0.28 + p * 3.1;
-        arr[i * 3 + 2] = Math.sin(spiralAngle) * r;
+        arr[i * 3 + 2] = Math.sin(spiralAngle) * r + drift * windZ;
       }
       posAttr.needsUpdate = true;
     }
@@ -231,10 +237,11 @@ export function Campfire({
         const y = 1.45 + progress * 3.2;
         const spread = 0.14 + progress * 0.55;
         const scale = (0.16 + progress * 0.42) * (1 - progress * 0.45);
+        const drift = progress ** 1.5 * breeze * 1.7;
         dummy.position.set(
-          Math.sin(driftTime * 0.7 + i) * spread + seed.driftX * progress,
+          Math.sin(driftTime * 0.7 + i) * spread + seed.driftX * progress + drift * windX,
           y,
-          Math.cos(driftTime * 0.6 + i) * spread + seed.driftZ * progress
+          Math.cos(driftTime * 0.6 + i) * spread + seed.driftZ * progress + drift * windZ
         );
         dummy.scale.setScalar(Math.max(0.01, scale));
         dummy.rotation.set(driftTime * 0.2 + i, driftTime * 0.3, 0);

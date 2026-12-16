@@ -11,6 +11,7 @@ import { villaPlotDistance } from '../../config/villaDistrict';
 import { RACE_GATE } from '../../config/raceTrack';
 import { PANORAMA_CAMERA_POSE } from '../../config/cameras';
 import { applyWind, windUniforms } from './windMaterial';
+import { meadowGust } from '../../config/environments';
 
 interface LandscapeProps {
   preset: EnvironmentPresetConfig;
@@ -557,10 +558,10 @@ export function Landscape({ preset, quality, reducedMotion }: LandscapeProps) {
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
     const windStrength = reducedMotion ? 0 : preset.wind;
-    const gust = preset.weather === 'storm' ? 0.82 + 0.35 * Math.sin(t * 1.15) : 0;
+    const gust = meadowGust(t, windStrength);
 
     windUniforms.uWindTime.value = reducedMotion ? 0 : t * (0.75 + preset.wind * 0.2);
-    windUniforms.uWindStrength.value = reducedMotion ? 0.12 : Math.min(2.6, 0.45 + windStrength * 0.6 + gust * 0.9);
+    windUniforms.uWindStrength.value = reducedMotion ? 0.12 : Math.min(3.6, 0.18 + windStrength * (0.40 + gust * 0.57));
 
     if (t >= flowerUpdateAt.current && flowerStemRef.current && flowerHeadRef.current) {
       flowerUpdateAt.current = reducedMotion ? Infinity : t + 1 / 24;

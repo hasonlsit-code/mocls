@@ -22,7 +22,7 @@ interface AuthState {
   isSubmitting: boolean;
 
   initializeSession: () => Promise<void>;
-  login: (fullName: string) => Promise<boolean>;
+  login: (fullName: string, birthDate: string) => Promise<boolean>;
   completeEntrance: () => void;
   skipEntrance: () => void;
   dismissWelcome: () => void;
@@ -73,11 +73,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
   },
 
-  async login(fullName) {
+  async login(fullName, birthDate) {
     if (get().isSubmitting) return false;
     set({ isSubmitting: true, loginError: null });
     try {
-      const result = await loginWithFullName(fullName);
+      const result = await loginWithFullName(fullName, birthDate);
       applyServerSettings(result.settings);
 
       const reduced = useUIStore.getState().reducedMotion;

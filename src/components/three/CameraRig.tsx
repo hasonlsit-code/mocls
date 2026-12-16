@@ -131,7 +131,7 @@ export function CameraRig() {
     const backX = -Math.sin(yaw) * Math.cos(rise);
     const backZ = -Math.cos(yaw) * Math.cos(rise);
     const up = Math.sin(rise);
-    let distance = pose.race ? (wide ? Math.max(10.2, wideDistance.current) : 6.05 + pace * 1.38) : wide ? wideDistance.current : ride?.kind === 'bike' ? 3.75 : ride?.kind === 'car' && ride.id !== 'car' ? 5.6 : ride ? 4.45 : 3.4;
+    let distance = pose.race ? (wide ? Math.max(10.2, wideDistance.current) : 6.05 + pace * 1.38) : wide ? wideDistance.current : ride?.kind === 'bike' ? 3.75 : ride?.kind === 'car' ? 5.6 : ride ? 4.45 : 3.4;
     const garageOpen = garagePassable();
     for (let sample = 0.40; !pose.race && sample < distance; sample += 0.25) {
       const x = aimX + backX * sample;
@@ -255,9 +255,12 @@ export function CameraRig() {
       }
 
       isTweeningRef.current = true;
+      camera.position.set(...LOGIN_START_CAMERA_POSE.position);
       const targetVec = controlsRef.current
         ? controlsRef.current.target
-        : new THREE.Vector3(0, 1.4, -2.5);
+        : new THREE.Vector3();
+      targetVec.set(...LOGIN_START_CAMERA_POSE.target);
+      camera.lookAt(targetVec);
 
       const seatPose = currentMember
         ? getMySeatCameraPose(currentMember.seat_index)

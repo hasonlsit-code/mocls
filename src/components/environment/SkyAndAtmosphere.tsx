@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import type { EnvironmentPresetConfig } from '../../config/environments';
+import { MEADOW_WIND_DIRECTION, type EnvironmentPresetConfig } from '../../config/environments';
 import type { GraphicsQuality } from '../../types';
 import { createSoftDiscTexture } from '../../utils/softDiscTexture';
 import { WeatherParticles } from './WeatherParticles';
@@ -101,9 +101,12 @@ export function SkyAndAtmosphere({
       starsMatRef.current.opacity = preset.starsOpacity * (1 + twinkle);
     }
 
-    // Slowly moving clouds
-    if (cloudsGroupRef.current && !reducedMotion) {
-      cloudsGroupRef.current.position.x = Math.sin(t * 0.035 * preset.wind) * (3.5 + preset.wind);
+    if (cloudsGroupRef.current) {
+      cloudsGroupRef.current.children.forEach((cloud, i) => {
+        const drift = reducedMotion ? 0 : THREE.MathUtils.euclideanModulo(t * (0.21 + preset.wind * 0.36) + i * 19, 156) - 64;
+        cloud.position.x = clouds[i].pos[0] + drift * MEADOW_WIND_DIRECTION[0];
+        cloud.position.z = clouds[i].pos[2] + drift * MEADOW_WIND_DIRECTION[1];
+      });
     }
 
     // Floating fireflies

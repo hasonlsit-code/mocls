@@ -10,7 +10,7 @@ import type { GraphicsQuality } from '../../types';
 import { useStudioEnvironment } from '../../utils/studioEnvironment';
 
 type Outline = readonly (readonly [u: number, v: number])[];
-type LightStyle = 'quad' | 'slim' | 'swept' | 'blade' | 'bar' | 'y';
+type LightStyle = 'quad' | 'slim' | 'swept' | 'blade' | 'bar' | 'y' | 'land-cruiser';
 
 interface CarDesign {
   paint: string;
@@ -27,13 +27,20 @@ interface CarDesign {
   roofColor?: string;
   front: { u: number; v: number; style: LightStyle };
   rear: { u: number; v: number; style: LightStyle };
-  grille?: 'chrome' | 'frame' | 'mesh' | 'bar' | 'intake';
+  grille?: 'chrome' | 'frame' | 'mesh' | 'bar' | 'intake' | 'land-cruiser';
   sporty?: boolean;
   plate: string;
 }
 
 // Proportions follow each real model, drawn at the meadow's slightly toy-like scale.
-const DESIGNS: Record<Exclude<CarId, 'car'>, CarDesign> = {
+const DESIGNS: Record<CarId, CarDesign> = {
+  car: {
+    paint: '#556c62', width: 1.74, wheelbase: 2.49, wheel: 0.39, bottom: 0.27, cabinWidth: 0.86, plate: 'LC 300',
+    lower: [[2.11, 0.30], [2.15, 0.57], [2.12, 0.85], [1.95, 0.96], [0.61, 0.98], [-1.7, 0.99], [-2.06, 0.95], [-2.13, 0.74], [-2.11, 0.3]],
+    cabin: [[0.66, 0.97], [0.22, 1.48], [-1.60, 1.48], [-1.93, 1.0]],
+    roof: [[0.24, 1.46], [-1.61, 1.46], [-1.68, 1.54], [0.20, 1.54]],
+    front: { u: 2.09, v: 0.83, style: 'land-cruiser' }, rear: { u: -2.10, v: 0.83, style: 'land-cruiser' }, grille: 'land-cruiser',
+  },
   porsche: {
     paint: '#8e1620', width: 1.56, wheelbase: 2.38, wheel: 0.33, bottom: 0.16, cabinWidth: 0.8, plate: 'AE-911',
     lower: [[1.98, 0.17], [2.01, 0.34], [1.97, 0.5], [1.86, 0.6], [0.75, 0.74], [-0.6, 0.79], [-1.55, 0.75], [-1.97, 0.71], [-2.0, 0.5], [-1.96, 0.2]],
@@ -169,6 +176,11 @@ function lights(style: LightStyle, u: number, v: number, width: number, rear: bo
   for (const side of [-1, 1]) {
     if (style === 'quad') for (const [dx, dy] of [[-0.05, 0.03], [0.05, 0.03], [-0.05, -0.03], [0.05, -0.03]]) out.push(box([0.05, 0.035, 0.03], [side * x + dx, v + dy, z]));
     if (style === 'slim') out.push(box([0.32, 0.045, 0.03], [side * (x - 0.02), v, z]));
+    if (style === 'land-cruiser') {
+      out.push(box([0.32, 0.034, 0.03], [side * x, v + 0.019, z]));
+      out.push(box([0.255, 0.026, 0.026], [side * (x + 0.027), v - 0.028, z]));
+      out.push(box([0.028, 0.080, 0.03], [side * (x + 0.14), v - 0.013, z]));
+    }
     if (style === 'swept') out.push(box([0.34, 0.07, 0.03], [side * x, v, z], [0, 0, side * 0.12]));
     if (style === 'blade') {
       out.push(box([0.3, 0.06, 0.03], [side * x, v, z]));
@@ -207,7 +219,7 @@ interface CarParts {
   bumper: THREE.BufferGeometry;
 }
 
-function buildCar(id: Exclude<CarId, 'car'>, design: CarDesign): CarParts {
+function buildCar(id: CarId, design: CarDesign): CarParts {
   const { width, cabinWidth, lower, wheelbase, wheel, bottom } = design;
   const frontU = lower[0][0];
   const rearU = lower[lower.length - 1][0];
@@ -244,7 +256,7 @@ function buildCar(id: Exclude<CarId, 'car'>, design: CarDesign): CarParts {
     }
     bumper.push(new RoundedBoxGeometry(width * 0.27, id === 'vf9' ? 0.10 : 0.13, 0.075, 2, 0.027)
       .rotateY(side * 0.18).translate(side * width * 0.28, bottom + 0.11, rearU - 0.066));
-    if (id !== 'vf9') {
+    if (id !== 'vf9' && id !== 'car') {
       const pipe = new THREE.TorusGeometry(design.sporty ? 0.034 : 0.027, 0.008, 8, 21);
       chrome.push(pipe.translate(side * width * 0.29, bottom + 0.105, rearU - 0.116));
     }
@@ -260,7 +272,19 @@ function buildCar(id: Exclude<CarId, 'car'>, design: CarDesign): CarParts {
   trim.push(box([width * 0.8, 0.07, 0.07], [0, bottom + 0.05, rearU + 0.02]));
   // Grille and intakes.
   const grilleV = (bottom + design.front.v) / 2;
-  if (design.grille === 'chrome') {
+  if (design.grille === 'land-cruiser') {
+    const grilleZ = frontU + 0.064;
+    bumper.push(new RoundedBoxGeometry(1.02, 0.42, 0.086, 3, 0.03).translate(0, 0.70, grilleZ));
+    for (let i = 0; i < 4; i++) chrome.push(box([0.90 + i * 0.02, 0.031, 0.034], [0, 0.557 + i * 0.089, grilleZ + 0.048]));
+    for (const side of [-1, 1]) {
+      chrome.push(box([0.035, 0.36, 0.034], [side * 0.475, 0.70, grilleZ + 0.049], [0, 0, -side * 0.09]));
+      trim.push(box([0.06, 0.032, 1.5], [side * 0.56, 1.549, -0.63]));
+      trim.push(box([0.13, 0.08, 1.43], [side * 0.825, 0.29, -0.06]));
+      bumper.push(box([0.23, 0.21, 0.06], [side * 0.66, 0.50, frontU + 0.031]));
+    }
+    chrome.push(new THREE.TorusGeometry(0.052, 0.007, 8, 26).scale(1.43, 0.82, 1).translate(0, 0.752, grilleZ + 0.076));
+    chrome.push(new THREE.TorusGeometry(0.042, 0.006, 8, 26).scale(0.45, 1, 1).translate(0, 0.752, grilleZ + 0.078));
+  } else if (design.grille === 'chrome') {
     trim.push(box([0.5, 0.2, 0.03], [0, grilleV + 0.06, frontU - 0.005]));
     chrome.push(box([0.54, 0.24, 0.02], [0, grilleV + 0.06, frontU - 0.012]));
     for (let i = 0; i < 4; i += 1) chrome.push(box([0.5, 0.012, 0.035], [0, grilleV - 0.02 + i * 0.05, frontU + 0.005]));
@@ -318,7 +342,7 @@ function buildCar(id: Exclude<CarId, 'car'>, design: CarDesign): CarParts {
     new THREE.CylinderGeometry(wheel * 0.64, wheel * 0.64, 0.2, 28, 1, true).rotateZ(Math.PI / 2),
     new THREE.CylinderGeometry(wheel * 0.12, wheel * 0.12, 0.22, 14).rotateZ(Math.PI / 2),
   ];
-  const spokes = id === 'rangerover' ? 7 : id === 'vf9' ? 6 : 5;
+  const spokes = id === 'rangerover' ? 7 : id === 'vf9' || id === 'car' ? 6 : 5;
   const split = id === 'porsche' || id === 'mercedes' || id === 'lambo';
   for (let i = 0; i < spokes; i += 1) {
     const a = i * Math.PI * 2 / spokes;
@@ -350,7 +374,7 @@ function buildCar(id: Exclude<CarId, 'car'>, design: CarDesign): CarParts {
     pillars.push(strut(cabin[0], roofFront, x, 0.07));
     pillars.push(strut([cabin[cabin.length - 2][0] + 0.04, cabin[cabin.length - 2][1]], roofRear, x, 0.1));
   }
-  if (id === 'rangerover' || id === 'vf9' || id === 'mercedes') {
+  if (id === 'car' || id === 'rangerover' || id === 'vf9' || id === 'mercedes') {
     const centre = (roofFront[0] + roofRear[0]) / 2;
     accents.push(box([cabinW * 0.62, 0.015, Math.max(0.33, Math.abs(roofFront[0] - roofRear[0]) - 0.2)], [0, roofTop + 0.019, centre], [0.012, 0, 0]));
   } else if (design.sporty) {
@@ -369,7 +393,7 @@ function buildCar(id: Exclude<CarId, 'car'>, design: CarDesign): CarParts {
 }
 
 const cars = new Map<CarId, CarParts>();
-function carParts(id: Exclude<CarId, 'car'>) {
+function carParts(id: CarId) {
   let parts = cars.get(id);
   if (!parts) {
     parts = buildCar(id, DESIGNS[id]);
@@ -400,13 +424,13 @@ function plateTexture(text: string) {
   return texture;
 }
 
-function useCarMaterials(id: Exclude<CarId, 'car'>, design: CarDesign, quality: GraphicsQuality) {
+function useCarMaterials(id: CarId, design: CarDesign, quality: GraphicsQuality) {
   const envMap = useStudioEnvironment();
   const materials = useMemo(() => {
     const finish = (color: string, roughness: number) => quality === 'high'
       ? new THREE.MeshPhysicalMaterial({ color, metalness: 0.52, roughness, clearcoat: 1, clearcoatRoughness: 0.13, envMap })
       : new THREE.MeshStandardMaterial({ color, metalness: 0.46, roughness: roughness + 0.08, envMap });
-    const seats = { porsche: '#713834', rangerover: '#ad8a62', mercedes: '#a88b72', audi: '#383d43', vf9: '#8b735a', lambo: '#3d3b3a' };
+    const seats = { car: '#645546', porsche: '#713834', rangerover: '#ad8a62', mercedes: '#a88b72', audi: '#383d43', vf9: '#8b735a', lambo: '#3d3b3a' };
     return {
       paint: finish(design.paint, 0.24),
       roof: finish(design.roofColor ?? design.paint, 0.27),
@@ -445,8 +469,8 @@ function useCarMaterials(id: Exclude<CarId, 'car'>, design: CarDesign, quality: 
   return materials;
 }
 
-export function ModernCar({ id, quality, speed, steer, local, children }: {
-  id: Exclude<CarId, 'car'>; quality: GraphicsQuality; speed: number; steer: number; local: boolean; children?: ReactNode;
+export function ModernCar({ id, quality, speed = 0, steer = 0, local = false, children }: {
+  id: CarId; quality: GraphicsQuality; speed?: number; steer?: number; local?: boolean; children?: ReactNode;
 }) {
   const design = DESIGNS[id];
   const parts = carParts(id);

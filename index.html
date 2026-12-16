@@ -2,8 +2,10 @@
 <html lang="vi">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-    <meta name="theme-color" content="#142331" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#10272d" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/campfire-logo.png" />
     <meta
       name="description"
       content="Bình Nguyên Bán Muối — Our Little Campfire. Một nơi để trở về. Dù ngoài kia có chuyện gì, ở đây vẫn có chỗ dành cho bạn."
@@ -15,9 +17,28 @@
       href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&display=swap"
       rel="stylesheet"
     />
+    <style>
+      .boot-screen {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 17px;
+        color: #f4ece0;
+        background: radial-gradient(ellipse at center, #376163, #193840 39%, #10272d 75%);
+        font: 600 2.2rem/1.15 "Cormorant Garamond", Georgia, serif;
+      }
+      .boot-screen img { border-radius: 27%; box-shadow: 0 0 0 1px #f6d4a367, 0 0 48px #ffb87138; }
+    </style>
   </head>
   <body class="bg-midnight text-ivory antialiased selection:bg-campfire/30 selection:text-ivory overflow-hidden">
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-screen" role="status">
+        <img src="/campfire-logo.png" alt="" width="70" height="70" />
+        <span>Đang nhóm lửa…</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

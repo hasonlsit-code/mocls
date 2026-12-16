@@ -2,8 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Plugin } from 'vite';
-import { normalizeVietnameseFullName } from '../src/utils/nameValidation';
+import { loadEnv, type Plugin } from 'vite';
+import { campfireMemberName, matchesMemberBirthDate, readMemberBirthDates } from './memberBirthDates';
 import { isWalkPose } from '../src/config/world';
 import { parseAvatarStyle } from '../src/config/avatarStyles';
 import type { AvatarConfig, MemberSettings } from '../src/types';
@@ -209,6 +209,7 @@ function sendJson(res: ServerResponse, status: number, payload: unknown): void {
 }
 
 export function campfireLocalBackendPlugin(): Plugin {
+  let birthDates: ReturnType<typeof readMemberBirthDates>;
   const dbPath = path.resolve(process.cwd(), '.local-campfire-store.json');
   const cardRoom = createLocalCardRoomStore();
   const spyRoom = createLocalSpyRoomStore();
@@ -467,20 +468,15 @@ export function campfireLocalBackendPlugin(): Plugin {
           return;
         }
 
-        const normalized = normalizeVietnameseFullName(body.fullName);
-        if (!normalized) {
-          sendJson(res, 403, {
-            error: 'Hình như bạn đi lạc rồi. Bình nguyên này chỉ dành cho người nhà.',
-          });
+        if (!birthDates.size) {
+          sendJson(res, 503, { error: 'Bản demo chưa được cấu hình ngày sinh.' });
           return;
         }
 
-        // Exact NFC diacritic-sensitive match against the 7 authorized names
-        const matched = members.find((member) => normalizeVietnameseFullName(member.full_name) === normalized);
-        if (!matched) {
-          sendJson(res, 403, {
-            error: 'Hình như bạn đi lạc rồi. Bình nguyên này chỉ dành cho người nhà.',
-          });
+        const normalized = campfireMemberName(body.fullName);
+        const matched = members.find((member) => campfireMemberName(member.full_name) === normalized);
+        if (!matched || !matchesMemberBirthDate(birthDates, normalized, body.birthDate)) {
+          sendJson(res, 403, { error: 'Bạn kiểm tra lại họ tên và ngày sinh nhé.' });
           return;
         }
 
@@ -901,6 +897,9 @@ export function campfireLocalBackendPlugin(): Plugin {
 
   return {
     name: 'binh-nguyen-ban-muoi-local-backend',
+    configResolved({ envDir, mode }) {
+      birthDates = readMemberBirthDates(loadEnv(mode, envDir, 'CAMPFIRE_MEMBER_BIRTH_DATES').CAMPFIRE_MEMBER_BIRTH_DATES);
+    },
     configureServer(server) {
       attachMiddleware(server.middlewares);
     },

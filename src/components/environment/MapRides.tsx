@@ -2,8 +2,8 @@ import { type MutableRefObject, type ReactNode, useEffect, useMemo, useRef } fro
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { BICYCLE_PEDALS, BIKE_COLORS, BIKE_IDS, BIKE_PARKING, getRideId, isCarId, MAP_RIDES, RIDE_IDS, SWING, type BikeId, type CarId } from '../../config/mapRides';
-import { ModernCar } from './CarModels';
+import { BICYCLE_PEDALS, BIKE_COLORS, BIKE_IDS, BIKE_PARKING, getRideId, isCarId, MAP_RIDES, RIDE_IDS, SWING, type BikeId } from '../../config/mapRides';
+import { ModernCar as Car } from './CarModels';
 import { CarPark } from './CarPark';
 import { getWalkingHeight } from '../../config/world';
 import { useWalkStore, walkFrame } from '../../stores/useWalkStore';
@@ -14,8 +14,6 @@ import { box } from './LandmarkModels';
 const wood = '#886049';
 const timber = '#644735';
 const boards = ['#987052', '#aa7a53', '#986749'];
-const paint = '#2c7975';
-const deepPaint = '#205453';
 const bronze = '#c5945a';
 const brass = '#d9b77e';
 const iron = '#313937';
@@ -41,79 +39,6 @@ function tube(from: Point3, to: Point3, radius: number, color: string): ColoredP
   const geometry = new THREE.CylinderGeometry(radius, radius, delta.length(), 10);
   geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize()));
   return { geometry, at: [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2], color };
-}
-
-function roadsterBody() {
-  const parts: ColoredPart[] = [
-    rounded([1.17, 0.25, 2.24], [0, 0.415, 0], deepPaint, 0.08),
-    rounded([1.06, 0.40, 0.91], [0, 0.633, 0.681], paint, 0.115),
-    rounded([0.92, 0.34, 0.60], [0, 0.57, -0.834], paint, 0.08),
-    rounded([0.81, 0.075, 1.04], [0, 0.346, -0.19], '#524c46'),
-    rounded([0.54, 0.18, 0.050], [0, 0.646, 1.137], '#272a28', 0.026),
-    rounded([1.23, 0.089, 0.12], [0, 0.365, 1.178], bronze),
-    rounded([1.21, 0.088, 0.13], [0, 0.369, -1.152], bronze),
-    rounded([0.99, 0.038, 0.69], [0, 0.837, 0.61], '#4a9086'),
-    rounded([0.023, 0.021, 0.69], [0, 0.856, 0.61], brass, 0.008),
-    rounded([0.91, 0.079, 0.084], [0, 0.865, 0.218], bronze),
-    rounded([0.92, 0.050, 0.048], [0, 1.222, 0.159], iron),
-    rounded([0.22, 0.095, 0.029], [0, 0.505, -1.149], '#e9d3a4', 0.009),
-  ];
-  for (const side of [-1, 1]) {
-    parts.push(rounded([0.174, 0.37, 0.92], [side * 0.477, 0.58, -0.214], paint, 0.065));
-    parts.push(rounded([0.134, 0.065, 0.89], [side * 0.586, 0.351, -0.147], iron));
-    parts.push(rounded([0.042, 0.035, 0.83], [side * 0.566, 0.677, -0.217], brass, 0.018));
-    parts.push(rounded([0.094, 0.034, 0.12], [side * 0.572, 0.722, -0.307], bronze));
-    parts.push(beam([side * 0.443, 0.881, 0.229], [side * 0.44, 1.224, 0.159], 0.049, iron));
-    parts.push(rounded([0.34, 0.10, 0.34], [side * 0.225, 0.681, -0.245], '#be8559', 0.055));
-    parts.push(rounded([0.33, 0.33, 0.087], [side * 0.225, 0.821, -0.406], '#c28e68', 0.043, [-0.16, 0, 0]));
-    parts.push(round(0.133, 0.115, [side * 0.462, 0.704, 1.092], bronze, [Math.PI / 2, 0, 0]));
-    parts.push(round(0.106, 0.025, [side * 0.462, 0.704, 1.154], '#fff1c6', [Math.PI / 2, 0, 0]));
-    parts.push(rounded([0.14, 0.052, 0.035], [side * 0.36, 0.592, -1.153], '#c33829', 0.012));
-    parts.push(rounded([0.085, 0.039, 0.109], [side * 0.54, 0.907, 0.224], bronze, 0.017));
-    for (let vent = 0; vent < 5; vent += 1) {
-      parts.push(rounded([0.126, 0.017, 0.022], [side * 0.28, 0.866, 0.39 + vent * 0.067], deepPaint, 0.005));
-    }
-    for (const front of [-0.79, 0.80]) {
-      for (let segment = 0; segment <= 6; segment += 1) {
-        const a = 0.24 + segment * 0.445;
-        parts.push(rounded([0.23, 0.063, 0.158], [side * 0.623, 0.291 + Math.sin(a) * 0.328, front + Math.cos(a) * 0.328], paint, 0.023, [Math.PI / 2 - a, 0, 0]));
-      }
-    }
-  }
-  parts.push(rounded([0.84, 0.13, 0.12], [0, 0.848, 0.103], '#624b39', 0.028));
-  for (const [x, radius] of [[-0.16, 0.048], [-0.036, 0.067], [0.13, 0.043]]) {
-    parts.push(round(radius + 0.011, 0.025, [x, 0.881, 0.043], brass, [Math.PI / 2, 0, 0]));
-    parts.push(round(radius, 0.016, [x, 0.881, 0.026], '#2d3536', [Math.PI / 2, 0, 0]));
-    parts.push(box([0.009, radius * 0.82, 0.008], [x, 0.889, 0.015], '#efd1a1'));
-  }
-  for (const side of [-1, 1]) {
-    parts.push(box([0.025, 0.034, 0.83], [side * 0.535, 0.614, -0.21], '#b3a07a'));
-    parts.push(round(0.039, 0.125, [side * 0.415, 0.36, -1.165], '#9b8b72', [Math.PI / 2, 0, 0]));
-    parts.push(round(0.028, 0.013, [side * 0.415, 0.36, -1.233], iron, [Math.PI / 2, 0, 0]));
-    for (let seam = 0; seam < 5; seam += 1) {
-      parts.push(box([0.268, 0.008, 0.014], [side * 0.225, 0.731, -0.37 + seam * 0.06], '#795238'));
-    }
-  }
-  for (let slat = -4; slat <= 4; slat += 1) parts.push(box([0.018, 0.15, 0.018], [slat * 0.052, 0.644, 1.165], brass));
-  parts.push({ geometry: new THREE.TorusGeometry(0.117, 0.016, 6, 18), at: [0.225, 0.989, 0.157], color: '#44392e', rotation: [0.48, 0, 0] });
-  parts.push(beam([0.225, 0.925, 0.249], [0.225, 0.989, 0.157], 0.038, bronze));
-  return mergeColoredParts(parts);
-}
-
-function roadsterWheel() {
-  const parts: ColoredPart[] = [
-    { geometry: new THREE.TorusGeometry(0.205, 0.08, 10, 26), at: [0, 0, 0], color: '#282827', scale: [1, 1, 1.18], rotation: [0, Math.PI / 2, 0] },
-    round(0.171, 0.132, [0, 0, 0], '#a67c52', [0, 0, Math.PI / 2]),
-  ];
-  for (const side of [-1, 1]) {
-    parts.push({ geometry: new THREE.TorusGeometry(0.144, 0.018, 7, 20), at: [side * 0.073, 0, 0], color: '#d4b98a', rotation: [0, Math.PI / 2, 0] });
-    parts.push(round(0.064, 0.044, [side * 0.073, 0, 0], '#795d45', [0, 0, Math.PI / 2]));
-    for (let i = 0; i < 6; i += 1) {
-      const angle = i * Math.PI / 3;
-      parts.push(beam([side * 0.078, Math.cos(angle) * 0.047, Math.sin(angle) * 0.047], [side * 0.078, Math.cos(angle) * 0.133, Math.sin(angle) * 0.133], 0.025, '#edcb90'));
-    }
-  }
-  return mergeColoredParts(parts);
 }
 
 const bicycleWheelRadius = 0.327;
@@ -236,8 +161,6 @@ function buildSwingFrame() {
   return mergeColoredParts(parts);
 }
 
-const carBody = roadsterBody();
-const wheel = roadsterWheel();
 const seat = buildSwingSeat();
 const frame = buildSwingFrame();
 const bikeWheel = buildBicycleWheel();
@@ -246,48 +169,7 @@ const bicycles = Object.fromEntries(BIKE_IDS.map((id) => [id, {
 }])) as Record<BikeId, { frame: THREE.BufferGeometry; fork: THREE.BufferGeometry }>;
 const bikeRack = buildBicycleRack();
 
-export function Roadster({ quality, speed = 0, steer = 0, local = false, children }: {
-  quality: GraphicsQuality; speed?: number; steer?: number; local?: boolean; children?: ReactNode;
-}) {
-  const wheels = useRef<THREE.Group>(null);
-  useFrame((_, delta) => {
-    const live = local ? walkFrame.pose?.ride : null;
-    const currentSpeed = live?.kind === 'car' ? live.speed : speed;
-    const currentSteer = live?.kind === 'car' ? live.steer : steer;
-    wheels.current?.children.forEach((pivot, i) => {
-      pivot.rotation.y = i < 2 ? THREE.MathUtils.damp(pivot.rotation.y, -currentSteer * 0.41, 16, delta) : 0;
-      pivot.children[0].rotation.x = (pivot.children[0].rotation.x + currentSpeed * delta / 0.285) % (Math.PI * 2);
-    });
-  });
-  return <group name="Vintage teal roadster">
-    <mesh geometry={carBody} castShadow={quality !== 'low'} receiveShadow><meshStandardMaterial vertexColors roughness={0.56} metalness={0.13} /></mesh>
-    <group ref={wheels}>
-      {[[ -0.638, 0.80 ], [ 0.638, 0.80 ], [ -0.638, -0.79 ], [ 0.638, -0.79 ]].map(([x, z]) => <group key={`${x} ${z}`} position={[x, 0.291, z]}>
-        <mesh geometry={wheel} castShadow={quality === 'high'}><meshStandardMaterial vertexColors roughness={0.78} /></mesh>
-      </group>)}
-    </group>
-    <mesh position={[0, 1.049, 0.192]} rotation={[0.198, 0, 0]}>
-      <planeGeometry args={[0.83, 0.314]} />
-      <meshStandardMaterial color="#a6d4d2" opacity={0.21} transparent depthWrite={false} side={THREE.DoubleSide} roughness={0.24} />
-    </mesh>
-    {[-1, 1].map((side) => <group key={side}>
-      <mesh position={[side * 0.462, 0.704, 1.152]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.096, 0.102, 0.029, 12]} />
-        <meshStandardMaterial color="#fff0bd" emissive="#ffd179" emissiveIntensity={1.23} roughness={0.34} />
-      </mesh>
-      <mesh position={[side * 0.453, 0.531, -1.144]}><boxGeometry args={[0.11, 0.069, 0.030]} /><meshStandardMaterial color="#f27251" emissive="#aa3726" emissiveIntensity={0.62} /></mesh>
-    </group>)}
-    {children}
-  </group>;
-}
-
-/** Any drivable car; the original roadster keeps its vintage model. */
-export function Car({ id, quality, speed = 0, steer = 0, local = false, children }: {
-  id: CarId; quality: GraphicsQuality; speed?: number; steer?: number; local?: boolean; children?: ReactNode;
-}) {
-  if (id === 'car') return <Roadster quality={quality} speed={speed} steer={steer} local={local}>{children}</Roadster>;
-  return <ModernCar id={id} quality={quality} speed={speed} steer={steer} local={local}>{children}</ModernCar>;
-}
+export { Car };
 
 export function Bicycle({ id, quality, speed = 0, steer = 0, local = false, pedalAngle, children }: {
   id: BikeId; quality: GraphicsQuality; speed?: number; steer?: number; local?: boolean; pedalAngle?: MutableRefObject<number>; children?: ReactNode;

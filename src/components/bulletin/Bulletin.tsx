@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { ArrowLeft, ArrowRight, ArrowUpRight, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Droplets, MapPin, Moon, Newspaper, RefreshCw, Sun, Thermometer, Wind, X } from 'lucide-react';
 import type { BulletinTab, NewsArticle } from '../../types/bulletin';
 import { useBulletinReport } from '../../hooks/useBulletinReport';
+import { windDirection } from '../../utils/weather';
 import './bulletin.css';
 
 const localTime = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Saigon', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
@@ -62,7 +63,10 @@ function WeatherPage() {
           <dl className="bulletin-weather-details">
             <div><dt><Thermometer size={15} /> Cảm nhận</dt><dd>{value(weather?.feelsLike, '°C')}</dd></div>
             <div><dt><Droplets size={15} /> Độ ẩm</dt><dd>{value(weather?.humidity, '%')}</dd></div>
-            <div><dt><Wind size={15} /> Gió</dt><dd>{value(weather?.wind, ' km/h')}</dd></div>
+            <div><dt><Wind size={15} /> Gió</dt><dd>{[windDirection(weather?.windDirection), value(weather?.wind, ' km/h')].filter(Boolean).join(' · ')}</dd></div>
+            <div><dt><Wind size={15} /> Gió giật</dt><dd>{value(weather?.windGust, ' km/h')}</dd></div>
+            <div><dt><CloudRain size={15} /> Giáng thủy</dt><dd>{value(weather?.precipitation, ' mm')}</dd></div>
+            <div><dt><Cloud size={15} /> Mây che phủ</dt><dd>{value(weather?.cloudCover, '%')}</dd></div>
           </dl>
         </article>
         <article className="bulletin-air" style={band ? { '--air-color': band.color } as CSSProperties : undefined}>
