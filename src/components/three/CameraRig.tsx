@@ -255,12 +255,9 @@ export function CameraRig() {
       }
 
       isTweeningRef.current = true;
-      camera.position.set(...LOGIN_START_CAMERA_POSE.position);
       const targetVec = controlsRef.current
         ? controlsRef.current.target
-        : new THREE.Vector3();
-      targetVec.set(...LOGIN_START_CAMERA_POSE.target);
-      camera.lookAt(targetVec);
+        : new THREE.Vector3(0, 1.4, -2.5);
 
       const seatPose = currentMember
         ? getMySeatCameraPose(currentMember.seat_index)

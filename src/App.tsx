@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { EntryLoading, LoginOverlay } from './components/auth/LoginOverlay';
+import { LoginOverlay } from './components/auth/LoginOverlay';
 import { ChatPanel } from './components/chat/ChatPanel';
 import { WebGLFallback2D } from './components/three/WebGLFallback2D';
 import { BottomControls } from './components/ui/BottomControls';
@@ -63,6 +63,10 @@ export function App() {
   useEffect(() => {
     initializeSession();
   }, [initializeSession]);
+
+  useEffect(() => {
+    if (phase === 'entering' && !webglSupported) useAuthStore.getState().completeEntrance();
+  }, [phase, webglSupported]);
 
   useSessionHeartbeat();
   useEffect(() => {
@@ -166,23 +170,22 @@ export function App() {
   useVehicleAudio();
 
   const showProtectedHud = phase === 'ready' && Boolean(currentMember) && !chillMode;
-  const inside = phase === 'entering' || phase === 'ready';
 
   return (
     <main className="relative w-full h-full overflow-hidden bg-midnight text-ivory">
       {/* Lazy-loaded Full-screen Interactive 3D Environment (or 2D Fallback if WebGL is unavailable) */}
-      {inside && (webglSupported ? (
-        <Suspense fallback={<EntryLoading message="Đang mở lối vào bình nguyên…" />}>
+      {webglSupported ? (
+        <Suspense fallback={<div className="fixed inset-0 bg-midnight" />}>
           <CampfireScene paused={wardrobeOpen || bulletinTab !== null || cardsOpen || spyOpen || shootingOpen || guideOpen || mapOpen} onOpenBulletin={setBulletinTab} onOpenShooting={openShooting} />
         </Suspense>
       ) : (
         <WebGLFallback2D />
-      ))}
+      )}
 
       {webglSupported && phase === 'ready' && <HouseEntryOverlay />}
 
       {/* Pre-login & Entrance Cinematic Overlay */}
-      <LoginOverlay webgl={webglSupported} />
+      <LoginOverlay />
 
       {/* Authenticated Minimalist Campfire HUD */}
       {showProtectedHud && (
