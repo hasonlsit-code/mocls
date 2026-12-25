@@ -361,7 +361,7 @@ export function setRaceGrid(race: string, slot: number, role: 'driver' | 'naviga
     return true;
   }
   if (pose.ride?.kind !== 'car' || !rideLease) return false;
-  setWorldPose({ x, z, yaw, race, raceRole: 'driver', raceTeamId: teamId, moving: false, ride: { ...pose.ride, speed: 0, steer: 0 } }, 'third');
+  setWorldPose({ x, z, yaw, race, raceRole: 'driver', raceTeamId: teamId, moving: false, ride: { ...pose.ride, speed: 0, steer: 0 } }, 'first');
   return true;
 }
 
@@ -704,7 +704,14 @@ export function releaseRideOnPageHide() {
 
 export function toggleWalkView() {
   const { view, localPose } = useWalkStore.getState();
-  if (localPose) useWalkStore.setState({ view: WALK_VIEWS[(WALK_VIEWS.indexOf(view) + 1) % WALK_VIEWS.length] });
+  if (!localPose) return;
+  if (localPose.race) {
+    // Drivers are strictly locked to first-person cockpit view inside the car!
+    if (localPose.raceRole !== 'navigator') return;
+    useWalkStore.setState({ view: view === 'first' ? 'third' : 'first' });
+    return;
+  }
+  useWalkStore.setState({ view: WALK_VIEWS[(WALK_VIEWS.indexOf(view) + 1) % WALK_VIEWS.length] });
 }
 
 export function requestWalkJump() {

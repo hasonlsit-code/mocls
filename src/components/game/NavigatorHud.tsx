@@ -205,6 +205,21 @@ export function NavigatorHud({ teams, myTeamId }: { teams: RaceTeam[]; myTeamId:
             }
           }
 
+          // Blind crest warning triangles (Yellow)
+          for (const note of RACE_NOTES) {
+            if (!note.blindCrest) continue;
+            const p = raceAt(note.distance);
+            const [cx0, cy0] = projectHeadingUp(p.x, p.z, carX, carZ, yaw, cx, cy, scale);
+            if (cy0 < 12 || cy0 > h - 12 || cx0 < 12 || cx0 > w - 12) continue;
+            ctx.fillStyle = '#ffd447';
+            ctx.beginPath();
+            ctx.moveTo(cx0, cy0 - 7);
+            ctx.lineTo(cx0 - 6, cy0 + 4);
+            ctx.lineTo(cx0 + 6, cy0 + 4);
+            ctx.closePath();
+            ctx.fill();
+          }
+
           // Rival cars (Amber dots)
           for (const [tid, tel] of rallyTelemetries) {
             if (tid === myTeamId || performance.now() - tel.receivedAt > 3000) continue;
@@ -293,6 +308,7 @@ export function NavigatorHud({ teams, myTeamId }: { teams: RaceTeam[]; myTeamId:
                 <span className="nav-note-dist">{Math.max(0, Math.round(ahead))}m</span>
               </div>
               <div className="nav-note-tags">
+                {note.blindCrest && <span className="tag-crest">▲ Dốc mù</span>}
                 {note.cliffSide !== undefined && (
                   <span className="tag-cliff">
                     <AlertTriangle size={11} aria-hidden="true" /> Vực {note.cliffSide === ROAD_LEFT ? 'TRÁI' : 'PHẢI'}

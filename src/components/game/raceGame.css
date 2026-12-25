@@ -179,6 +179,7 @@
 .nav-note-dist { color: #f7c552; font-weight: 800; }
 .nav-note-tags { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .22rem; }
 .nav-note-tags span { display: inline-flex; align-items: center; gap: .18rem; padding: .08rem .35rem; border-radius: .25rem; font-size: .62rem; font-weight: 800; }
+.tag-crest { background: #705810; color: #ffea94; }
 .tag-cliff { background: #8c1b18; color: #ffd9d0; }
 .tag-mud { background: #6b411d; color: #ffe0bd; }
 .tag-rock { background: #75461b; color: #ffe6c4; }

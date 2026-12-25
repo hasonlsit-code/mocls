@@ -101,12 +101,12 @@ Bấm **M** hoặc **Bản đồ** để xem vị trí của bạn và chọn m�
 
 Để dùng trên Vercel với Supabase mới, chạy lần lượt `005_ride_leases.sql`, `006_vehicle_parking.sql`, `007_car_fleet.sql` và `008_shared_world.sql` trong `server/migrations/`. Với `POSTGRES_URL`, các lệnh tương ứng là `node scripts/migrate-campfire.mjs rides`, `vehicles`, `fleet` và `world`.
 
-### Đường đua Đèo Mây Rally (Đua đôi 2 người/xe)
+### Đường đua Đèo Rừng Mù (Rally đôi 2 người/xe)
 
-Rời gara và theo biển **Đèo Mây Rally · 2P** trên đường vòng phía bắc để đến cổng đua. Mỗi xe **bắt buộc 2 người** (tối đa 3 xe / 6 người): một người lái ô tô tới cổng bấm **Tạo xe (Tài xế)**, người còn lại đi tới cổng bấm **Lên ghế Hoa tiêu**. Đường đèo uốn lượn tốc độ cao (~200–280 km/h) có vực sâu thật sự không rào chắn và 15 vũng bùn lầy bắn phủ dần kính lái tới 95%.
+Rời gara và theo biển **Đèo Rừng Mù · Rally 2P** trên đường vòng phía bắc để đến cổng đua. Mỗi xe **bắt buộc 2 người** (tối đa 3 xe / 6 người): một người lái ô tô tới cổng bấm **Tạo xe (Tài xế)**, người còn lại đi tới cổng bấm **Lên ghế Hoa tiêu**. Đường đất rừng núi sương mù dày đặc với **dốc mù**, **11 vực sâu không rào chắn**, **18 vũng bùn lầy** và tốc độ cao (~200–280 km/h).
 
-- **Tài xế:** không có bản đồ lộ trình; giữ **Shift** dùng Nitro, giữ **Space** để drift cua tay áo, bấm **F** để gạt bùn kính lái (hồi 5,5s, chỉ gạt sạch một phần), bấm **R** cứu hộ, bấm **M** bật/tắt mic bộ đàm.
-- **Hoa tiêu:** ngồi ghế phụ với radar hướng xe phóng to (hiện vực đỏ, vũng bùn nâu, đá, Nitro) và ghi chú cua WRC; bấm **A/D/W/S/Q** để bắn biển báo xuyên lớp bùn, bấm **E** để **Xịt rửa kính** hỗ trợ (hồi 10s), bấm **M** nói chuyện trực tiếp với tài xế.
+- **Tài xế:** khóa góc nhìn **thứ nhất bên trong buồng lái** (vô-lăng, taplo, đèn pha rọi xuyên sương, thấy Hoa tiêu ngồi cạnh cầm bản đồ), KHÔNG có minimap; giữ **Shift** dùng Nitro, giữ **Space** để drift cua tay áo, bấm **F** gạt bớt bùn kính lái (hồi 5,5s), bấm **R** cứu hộ, bấm **M** bật/tắt mic bộ đàm.
+- **Hoa tiêu:** ngồi ghế phụ với radar hướng xe phóng to (hiện vực đỏ, bùn nâu, **dốc mù vàng**, đá, Nitro) và ghi chú cua WRC; bấm **A/D/W/S/Q** để bắn biển báo xuyên lớp bùn, bấm **E** để **Xịt rửa kính** hỗ trợ (hồi 10s), bấm **M** nói chuyện trực tiếp với tài xế.
 - Phòng đua tự bật bộ đàm trực tiếp riêng từng xe (có nút chuyển sang **Cả đua**). Máy chủ lưu kỷ lục theo cặp đôi (Tài xế + Hoa tiêu).
 
 Sau các migration xe và không gian chung, chạy `server/migrations/009_race.sql` hoặc `node scripts/migrate-campfire.mjs race` với `POSTGRES_URL` để mở phòng đua trên Vercel. Chạy tiếp `server/migrations/010_garage.sql` hoặc `node scripts/migrate-campfire.mjs garage` để đồng bộ cửa cuốn và thao tác đưa xe về gara.

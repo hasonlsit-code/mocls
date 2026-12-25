@@ -132,9 +132,9 @@ export function WalkingMember({ member, coDriverMember = null, hideCoDriver = fa
       event.stopPropagation();
       onSelect();
     }}>
-      {ride?.kind === 'car' ? <Car id={ride.id} quality={quality} local={local} speed={ride.speed} steer={ride.steer}>
+      {ride?.kind === 'car' ? <Car id={ride.id} quality={quality} local={local} cockpitView={Boolean(pose.race && (local || hideCoDriver) && firstPerson) || Boolean(pose.race && hideCoDriver)} useNavTelemetry={Boolean(pose.race && pose.raceRole === 'driver' && useRaceStore.getState().role === 'navigator' && pose.raceTeamId === useRaceStore.getState().teamId)} speed={ride.speed} steer={ride.steer}>
         <group position={CAR_MODELS[ride.id].seat as unknown as [number, number, number]} scale={CAR_MODELS[ride.id].scale}>{avatar}</group>
-        {coDriverMember && !firstPerson && !hideCoDriver && (
+        {coDriverMember && !hideCoDriver && (
           <group position={[-CAR_MODELS[ride.id].seat[0], CAR_MODELS[ride.id].seat[1], CAR_MODELS[ride.id].seat[2]]} scale={CAR_MODELS[ride.id].scale}>
             <StylizedChibiCharacter
               member={coDriverMember}

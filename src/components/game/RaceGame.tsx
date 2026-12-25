@@ -297,9 +297,11 @@ export function RaceHud() {
         <button type="button" className="race-tool" aria-label={volumeLabel} title={volumeLabel} onClick={toggleMute}>
           {muted ? <VolumeX size={17} aria-hidden="true" /> : <Volume2 size={17} aria-hidden="true" />}
         </button>
-        <button type="button" className="race-tool" aria-label="Đổi góc nhìn" title="Đổi góc nhìn (V)" onClick={toggleWalkView}>
-          <Camera size={17} aria-hidden="true" />
-        </button>
+        {isNavigator && (
+          <button type="button" className="race-tool" aria-label="Đổi góc nhìn" title="Đổi góc nhìn (V)" onClick={toggleWalkView}>
+            <Camera size={17} aria-hidden="true" />
+          </button>
+        )}
         {!isNavigator && (
           <button type="button" className="race-tool" aria-label="Cứu hộ về giữa đường" title="Cứu hộ (R)" disabled={finished} onClick={resetRaceCar}>
             <RotateCcw size={17} aria-hidden="true" />
@@ -471,10 +473,10 @@ export function RaceDialog() {
           {error && <p className="race-error" role="alert">{error}</p>}
         </section>
 
-        <section aria-label="Kỷ lục Đèo Mây Rally">
+        <section aria-label="Kỷ lục Đèo Rừng Mù Rally">
           <h3><Timer size={18} aria-hidden="true" />Kỷ lục cặp đôi</h3>
           {!view?.records.length ? (
-            <p className="race-empty">Chưa có cặp đôi nào hoàn thành {RACE_LAPS} vòng Đèo Mây Rally.</p>
+            <p className="race-empty">Chưa có cặp đôi nào hoàn thành {RACE_LAPS} vòng {RACE_NAME}.</p>
           ) : (
             <ol className="race-list race-records">
               {view.records.map((record, index) => (

@@ -75,12 +75,14 @@ export function CameraRig() {
     const raceSpeed = isNav ? navigatorSmoothCar.speed : pose?.race && pose.ride?.kind === 'car' ? pose.ride.speed : 0;
     const boosting = isNav ? navigatorSmoothCar.boosting : Boolean(raceFeedback()?.boosting);
     const speed = pose?.race && !reducedMotion ? Math.abs(raceSpeed) : 0;
-    // Dynamic high-speed rally FOV: 58° -> 88° at top speed -> 102° on Nitro Boost!
-    const fov = pose?.race ? 58 + Math.min(1, speed / RACE_SPEED.forward) * 30 + (!reducedMotion && boosting ? 14 : 0) : 44;
-    const far = pose?.race ? 640 : 180;
-    const next = THREE.MathUtils.damp(camera.fov, fov, 5.2, delta);
-    if (Math.abs(camera.fov - next) > 0.015 || camera.far !== far) {
+    // Dynamic high-speed rally cockpit FOV: 64° -> 88° at top speed -> 100° on Nitro Boost!
+    const fov = pose?.race ? 64 + Math.min(1, speed / RACE_SPEED.forward) * 24 + (!reducedMotion && boosting ? 12 : 0) : 44;
+    const near = pose?.race ? 0.06 : 0.15;
+    const far = pose?.race ? 520 : 180;
+    const next = THREE.MathUtils.damp(camera.fov, fov, 5.4, delta);
+    if (Math.abs(camera.fov - next) > 0.015 || camera.near !== near || camera.far !== far) {
       camera.fov = Math.abs(fov - next) < 0.05 ? fov : next;
+      camera.near = near;
       camera.far = far;
       camera.updateProjectionMatrix();
     }
@@ -97,6 +99,50 @@ export function CameraRig() {
     controlsRef.current?.target.copy(target);
   };
 
+  const cockpitVec = useRef(new THREE.Vector3());
+  const cockpitFwd = useRef(new THREE.Vector3());
+  const cockpitUp = useRef(new THREE.Vector3());
+  const cockpitEuler = useRef(new THREE.Euler(0, 0, 0, 'YXZ'));
+  const headEuler = useRef(new THREE.Euler(0, 0, 0, 'YXZ'));
+  const cockpitQuat = useRef(new THREE.Quaternion());
+  const headQuat = useRef(new THREE.Quaternion());
+  const lastDragAt = useRef(0);
+
+  const applyCockpitLook = (
+    carX: number,
+    carY: number,
+    carZ: number,
+    carYaw: number,
+    carPitch: number,
+    carRoll: number,
+    eyeLocal: readonly [number, number, number],
+    speed: number,
+    inMud: boolean,
+    impact: number,
+    falling: boolean
+  ) => {
+    const euler = cockpitEuler.current.set(carPitch, carYaw, carRoll, 'YXZ');
+    const localEye = cockpitVec.current.set(eyeLocal[0], eyeLocal[1], eyeLocal[2]).applyEuler(euler);
+    const pace = reducedMotion ? 0 : Math.min(1, Math.abs(speed) / RACE_SPEED.boosted);
+    const mudShake = !reducedMotion && inMud && Math.abs(speed) > 8 && !falling ? 0.022 : 0;
+    const speedShake = !reducedMotion && !falling ? Math.max(0, pace - 0.28) * 0.014 + mudShake : 0;
+    const t = impact || speedShake ? performance.now() * 0.095 : 0;
+    const shakeX = Math.sin(t * 1.13) * (speedShake + impact * 0.045);
+    const shakeY = Math.cos(t * 1.47) * (speedShake * 1.25 + impact * 0.055);
+    camera.position.set(carX + localEye.x + shakeX, carY + localEye.y + shakeY, carZ + localEye.z);
+
+    // Apply car slope/drift pitch & damped roll, then player head-glance offset
+    const camRoll = falling ? carRoll : carRoll * 0.55;
+    cockpitQuat.current.setFromEuler(headEuler.current.set(carPitch, carYaw, camRoll, 'YXZ'));
+    headQuat.current.setFromEuler(headEuler.current.set(rideAngles.current.pitch, rideAngles.current.yaw, 0, 'YXZ'));
+    cockpitQuat.current.multiply(headQuat.current);
+    const fwd = cockpitFwd.current.set(0, 0, 1).applyQuaternion(cockpitQuat.current);
+    const up = cockpitUp.current.set(0, 1, 0).applyQuaternion(cockpitQuat.current);
+    camera.up.copy(up);
+    camera.lookAt(camera.position.x + fwd.x * 10, camera.position.y + fwd.y * 10, camera.position.z + fwd.z * 10);
+    camera.up.set(0, 1, 0);
+  };
+
   const applyWalkLook = (pose: WalkPose) => {
     const ground = getPoseGround(pose) + (pose.height ?? 0) + (pose.race ? (raceFeedback()?.fallY ?? 0) : 0);
     const view = useWalkStore.getState().view;
@@ -104,6 +150,30 @@ export function CameraRig() {
     const yaw = ride ? pose.yaw + rideAngles.current.yaw : seatAngles.current.yaw;
     const pitch = ride ? rideAngles.current.pitch : seatAngles.current.pitch;
     if (view === 'first') {
+      if (pose.race && ride?.kind === 'car') {
+        const feedback = raceFeedback();
+        const carCfg = CAR_MODELS[ride.id];
+        const rotY = pose.yaw + (feedback?.drift ?? 0);
+        const dx = 1.18 * Math.sin(rotY);
+        const dz = 1.18 * Math.cos(rotY);
+        const slopePitch = -Math.atan2(raceGround(pose.x + dx, pose.z + dz) - raceGround(pose.x - dx, pose.z - dz), 2.36);
+        const rotX = slopePitch + (feedback ? (feedback.falling ? feedback.fallPitch : feedback.gPitch) : 0);
+        const rotZ = feedback ? (feedback.falling ? feedback.fallRoll : feedback.gRoll) : 0;
+        applyCockpitLook(
+          pose.x,
+          ground,
+          pose.z,
+          rotY,
+          rotX,
+          rotZ,
+          carCfg.cockpitEye,
+          ride.speed,
+          Boolean(feedback?.inMud),
+          reducedMotion ? 0 : feedback?.impact ?? 0,
+          Boolean(feedback?.falling)
+        );
+        return;
+      }
       if (ride) {
         const sine = Math.sin(pose.yaw);
         const cosine = Math.cos(pose.yaw);
@@ -401,9 +471,16 @@ export function CameraRig() {
       walking: () => Boolean(useWalkStore.getState().localPose && !walkInputBlocked()),
       rotate(dx, dy, touch) {
         const sensitivity = touch ? 0.009 : 0.006;
-        const angles = walkFrame.pose?.ride ? rideAngles.current : seatAngles.current;
-        angles.yaw = THREE.MathUtils.euclideanModulo(angles.yaw - dx * sensitivity + Math.PI, Math.PI * 2) - Math.PI;
-        angles.pitch = THREE.MathUtils.clamp(angles.pitch - dy * sensitivity, -1.2, 1.2);
+        const inRace = Boolean(walkFrame.pose?.race);
+        const angles = (walkFrame.pose?.ride || inRace) ? rideAngles.current : seatAngles.current;
+        if (inRace && useWalkStore.getState().view === 'first') {
+          lastDragAt.current = performance.now();
+          angles.yaw = THREE.MathUtils.clamp(angles.yaw - dx * sensitivity, -0.85, 0.85);
+          angles.pitch = THREE.MathUtils.clamp(angles.pitch - dy * sensitivity, -0.32, 0.42);
+        } else {
+          angles.yaw = THREE.MathUtils.euclideanModulo(angles.yaw - dx * sensitivity + Math.PI, Math.PI * 2) - Math.PI;
+          angles.pitch = THREE.MathUtils.clamp(angles.pitch - dy * sensitivity, -1.2, 1.2);
+        }
         if (walkPose.current) applyWalkLook(walkPose.current);
         else applySeatLook();
       },
@@ -441,8 +518,8 @@ export function CameraRig() {
       }
       if (walkFrame.pose?.race) {
         if (event.code === 'KeyM' && !event.repeat) { event.preventDefault(); toggleSharedMic(); return; }
-        if (event.code === 'KeyV' && !event.repeat) { event.preventDefault(); toggleWalkView(); return; }
         if (walkFrame.pose.raceRole === 'navigator') {
+          if (event.code === 'KeyV' && !event.repeat) { event.preventDefault(); toggleWalkView(); return; }
           if (!event.repeat) {
             if (event.code === 'KeyA' || event.code === 'ArrowLeft') { event.preventDefault(); sendRallyCallout('left'); }
             else if (event.code === 'KeyD' || event.code === 'ArrowRight') { event.preventDefault(); sendRallyCallout('right'); }
@@ -453,6 +530,8 @@ export function CameraRig() {
           }
           return;
         }
+        // Driver is locked to first-person cockpit view — ignore KeyV!
+        if (event.code === 'KeyV') { event.preventDefault(); return; }
         if (event.code === 'KeyR' && !event.repeat) { resetRaceCar(); return; }
         if (event.code === 'KeyF' && !event.repeat) { triggerWiper(); return; }
       }
@@ -583,17 +662,26 @@ export function CameraRig() {
         const carY = navigatorSmoothCar.valid ? navigatorSmoothCar.y : raceGround(previous.x, previous.z);
         const carYaw = navigatorSmoothCar.valid ? navigatorSmoothCar.yaw : previous.yaw;
         const view = useWalkStore.getState().view;
-        const yaw = carYaw + rideAngles.current.yaw;
         if (view === 'first') {
-          // Sit in the right passenger seat next to the Driver!
-          const side = -carCfg.seat[0];
-          const fwd = carCfg.seat[2] + 0.16;
-          const sin = Math.sin(carYaw);
-          const cos = Math.cos(carYaw);
-          const eyeY = Math.max(teamCarId === 'lambo' ? 0.78 : 0.85, carCfg.seat[1] + 1.2 * carCfg.scale);
-          camera.position.set(carX + side * cos + fwd * sin, carY + eyeY, carZ - side * sin + fwd * cos);
-          applySeatLook(yaw, rideAngles.current.pitch);
+          if (Math.abs(navigatorSmoothCar.speed) > 4 && performance.now() - lastDragAt.current > 1400) {
+            rideAngles.current.yaw = THREE.MathUtils.damp(rideAngles.current.yaw, 0, 2.2, delta);
+            rideAngles.current.pitch = THREE.MathUtils.damp(rideAngles.current.pitch, -0.05, 2.0, delta);
+          }
+          applyCockpitLook(
+            carX,
+            carY,
+            carZ,
+            carYaw + navigatorSmoothCar.drift,
+            navigatorSmoothCar.pitch,
+            navigatorSmoothCar.roll,
+            [-carCfg.cockpitEye[0], carCfg.cockpitEye[1], carCfg.cockpitEye[2]],
+            navigatorSmoothCar.speed,
+            navigatorSmoothCar.inMud,
+            0,
+            navigatorSmoothCar.falling
+          );
         } else {
+          const yaw = carYaw + rideAngles.current.yaw;
           const back = navigatorSmoothCar.falling ? 11.5 : 6.2;
           const h = navigatorSmoothCar.falling ? 4.8 : 2.85;
           camera.position.set(carX - Math.sin(yaw) * back, carY + h, carZ - Math.cos(yaw) * back);
@@ -607,6 +695,11 @@ export function CameraRig() {
       }
       if (previous.race && activeRide?.kind === 'car') {
         pose = raceStep({ ...previous, ride: activeRide, race: previous.race }, forward, right, !blocked && walkKeys.current.has('Space'), !blocked && boostKeys.current.size > 0, timeStep);
+        // Gently recenter head look down the forest trail when accelerating
+        if (pose.ride?.kind === 'car' && Math.abs(pose.ride.speed) > 4 && performance.now() - lastDragAt.current > 1200) {
+          rideAngles.current.yaw = THREE.MathUtils.damp(rideAngles.current.yaw, 0, 2.8, delta);
+          rideAngles.current.pitch = THREE.MathUtils.damp(rideAngles.current.pitch, -0.05, 2.4, delta);
+        }
       } else if (walkFrame.raceWaiting && activeRide?.kind === 'car') {
         pose = { ...previous, moving: false, ride: { ...activeRide, speed: 0, steer: 0 } };
       } else if (previous.furniture || previous.lift) {

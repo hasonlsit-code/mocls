@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { raceGround, RACE_ORIGIN, RACE_SCALE } from '../../config/raceTrack';
@@ -7,7 +7,8 @@ import { useUIStore } from '../../stores/useUIStore';
 import { walkFrame } from '../../stores/useWalkStore';
 
 const PARTICLE_COUNT = 54;
-const STREAK_COUNT = 26;
+const STREAK_COUNT = 28;
+const MIST_COUNT = 22;
 
 interface Particle {
   x: number;
@@ -28,9 +29,14 @@ export function RallyEffects3D() {
   const flameL = useRef<THREE.Mesh>(null);
   const flameR = useRef<THREE.Mesh>(null);
   const streakGroup = useRef<THREE.Group>(null);
+  const mistGroup = useRef<THREE.Group>(null);
+  const headLightRef = useRef<THREE.SpotLight>(null);
+  const headTarget = useMemo(() => new THREE.Object3D(), []);
+  const beamL = useRef<THREE.Mesh>(null);
+  const beamR = useRef<THREE.Mesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
-  const mudColor = useMemo(() => new THREE.Color('#5a391e'), []);
-  const dustColor = useMemo(() => new THREE.Color('#c7baa2'), []);
+  const mudColor = useMemo(() => new THREE.Color('#4a2d15'), []);
+  const dustColor = useMemo(() => new THREE.Color('#9a9280'), []);
   const particles = useRef<Particle[]>(
     Array.from({ length: PARTICLE_COUNT }, () => ({
       x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 1, scale: 0.2, mud: false,
@@ -38,18 +44,33 @@ export function RallyEffects3D() {
   );
   const cursor = useRef(0);
 
+  useEffect(() => {
+    const light = headLightRef.current;
+    if (light) light.target = headTarget;
+  }, [headTarget]);
+
   const streakOffsets = useMemo(
     () =>
       Array.from({ length: STREAK_COUNT }, (_, i) => {
         const angle = (i / STREAK_COUNT) * Math.PI * 2 + (i % 3) * 0.14;
-        const r = 2.6 + (i % 5) * 1.1;
-        return { x: Math.cos(angle) * r, y: Math.sin(angle) * r * 0.55 + 1.5, phase: (i * 0.37) % 1 };
+        const r = 2.4 + (i % 5) * 0.95;
+        return { x: Math.cos(angle) * r, y: Math.sin(angle) * r * 0.55 + 1.4, phase: (i * 0.37) % 1 };
       }),
     []
   );
 
+  const mistOffsets = useMemo(
+    () =>
+      Array.from({ length: MIST_COUNT }, (_, i) => ({
+        x: ((i % 7) - 3) * 4.2 + (i % 2) * 1.4,
+        y: 0.6 + (i % 4) * 1.15,
+        phase: (i * 0.41) % 1,
+        scale: 3.4 + (i % 3) * 2.1,
+      })),
+    []
+  );
+
   useFrame(({ camera }, delta) => {
-    if (reducedMotion) return;
     const dt = Math.min(delta, 0.05);
     const raceState = useRaceStore.getState();
     const isNav = raceState.role === 'navigator';
@@ -69,6 +90,26 @@ export function RallyEffects3D() {
     const baseY = carY;
     const sin = Math.sin(yaw);
     const cos = Math.cos(yaw);
+
+    // Active rally headlights cutting straight through the misty forest!
+    if (headLightRef.current) {
+      const hx = carX + sin * 2.15;
+      const hz = carZ + cos * 2.15;
+      headLightRef.current.position.set(hx, baseY + 0.92, hz);
+      headTarget.position.set(carX + sin * 46, baseY + 0.15, carZ + cos * 46);
+      headTarget.updateMatrixWorld();
+    }
+    for (const [ref, side] of [[beamL.current, -0.62], [beamR.current, 0.62]] as const) {
+      if (!ref) continue;
+      const bx = carX + side * cos + sin * 10.2;
+      const bz = carZ - side * sin + cos * 10.2;
+      ref.position.set(bx, baseY + 0.65, bz);
+      ref.rotation.order = 'YXZ';
+      ref.rotation.y = yaw;
+      ref.rotation.x = Math.PI / 2 + 0.04;
+    }
+
+    if (reducedMotion) return;
 
     // Emit rear-wheel mud/dust plumes
     const emitRate = Math.abs(speed) > 10 && !falling ? (inMud ? 3 : drifting ? 2 : 1) : 0;
@@ -126,53 +167,97 @@ export function RallyEffects3D() {
       ref.scale.set(1, flameLen, 1);
     }
 
-    // 3D high-speed wind streaks flying past the camera
+    // 3D high-speed wind & drizzle streaks flying toward windshield
     const group = streakGroup.current;
     if (group) {
       const kmh = Math.abs(speed) * 3.6;
-      group.visible = kmh > 115 || boosting;
+      group.visible = kmh > 90 || boosting;
       if (group.visible) {
         group.position.set(camera.position.x, camera.position.y, camera.position.z);
         group.rotation.y = yaw;
-        const speedNorm = Math.min(1, (kmh - 115) / 140) + (boosting ? 0.35 : 0);
+        const speedNorm = Math.min(1, (kmh - 90) / 160) + (boosting ? 0.35 : 0);
         group.children.forEach((child, idx) => {
           const s = streakOffsets[idx];
-          const zProg = ((s.phase + performance.now() * 0.0022 * (1 + speedNorm)) % 1);
-          child.position.set(s.x, s.y - 1.4, 24 - zProg * 36);
-          child.scale.set(1, 1, 2.2 + speedNorm * 4.5);
+          const zProg = (s.phase + performance.now() * 0.0026 * (1 + speedNorm)) % 1;
+          child.position.set(s.x, s.y - 1.35, 22 - zProg * 28);
+          child.scale.set(1, 1, 2.0 + speedNorm * 4.2);
         });
       }
     }
-  });
 
-  if (reducedMotion) return null;
+    // Swirling forest mist wisps rushing past car in the fog
+    const mist = mistGroup.current;
+    if (mist) {
+      mist.position.set(carX, baseY, carZ);
+      mist.rotation.y = yaw;
+      const flow = performance.now() * (0.00018 + Math.min(0.0014, Math.abs(speed) * 0.000018));
+      mist.children.forEach((child, idx) => {
+        const m = mistOffsets[idx];
+        const zp = (m.phase + flow) % 1;
+        child.position.set(m.x, m.y, 46 - zp * 58);
+      });
+    }
+  });
 
   return (
     <group name="Rally 3D FX">
-      <instancedMesh ref={meshRef} args={[undefined, undefined, PARTICLE_COUNT]} frustumCulled={false}>
-        <dodecahedronGeometry args={[1, 0]} />
-        <meshStandardMaterial roughness={0.9} transparent opacity={0.78} />
-      </instancedMesh>
-      <mesh ref={flameL} visible={false}>
-        <coneGeometry args={[0.16, 1, 7]} />
-        <meshBasicMaterial color="#4deeff" toneMapped={false} transparent opacity={0.88} />
+      {/* Rally headlights slicing through dense mountain forest fog */}
+      <primitive object={headTarget} />
+      <spotLight
+        ref={headLightRef}
+        color="#fff0cc"
+        intensity={180}
+        distance={86}
+        angle={0.48}
+        penumbra={0.55}
+        decay={1.25}
+      />
+      <mesh ref={beamL}>
+        <coneGeometry args={[2.9, 17, 10, 1, true]} />
+        <meshBasicMaterial color="#fff3cf" transparent opacity={0.07} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
-      <mesh ref={flameR} visible={false}>
-        <coneGeometry args={[0.16, 1, 7]} />
-        <meshBasicMaterial color="#ffb84d" toneMapped={false} transparent opacity={0.88} />
+      <mesh ref={beamR}>
+        <coneGeometry args={[2.9, 17, 10, 1, true]} />
+        <meshBasicMaterial color="#fff3cf" transparent opacity={0.07} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
-      <group ref={streakGroup} visible={false}>
-        {streakOffsets.map((_, i) => (
-          <mesh key={i}>
-            <boxGeometry args={[0.025, 0.025, 1.4]} />
-            <meshBasicMaterial color={i % 3 === 0 ? '#ffd7a0' : '#d6fff7'} transparent opacity={0.45} />
+
+      {!reducedMotion && (
+        <>
+          <instancedMesh ref={meshRef} args={[undefined, undefined, PARTICLE_COUNT]} frustumCulled={false}>
+            <dodecahedronGeometry args={[1, 0]} />
+            <meshStandardMaterial roughness={0.92} transparent opacity={0.82} />
+          </instancedMesh>
+          <mesh ref={flameL} visible={false}>
+            <coneGeometry args={[0.16, 1, 7]} />
+            <meshBasicMaterial color="#4deeff" toneMapped={false} transparent opacity={0.88} />
           </mesh>
-        ))}
-      </group>
+          <mesh ref={flameR} visible={false}>
+            <coneGeometry args={[0.16, 1, 7]} />
+            <meshBasicMaterial color="#ffb84d" toneMapped={false} transparent opacity={0.88} />
+          </mesh>
+          <group ref={streakGroup} visible={false}>
+            {streakOffsets.map((_, i) => (
+              <mesh key={i}>
+                <boxGeometry args={[0.022, 0.022, 1.3]} />
+                <meshBasicMaterial color={i % 3 === 0 ? '#ffe3b3' : '#c8e5e0'} transparent opacity={0.38} />
+              </mesh>
+            ))}
+          </group>
+          <group ref={mistGroup}>
+            {mistOffsets.map((m, i) => (
+              <mesh key={i}>
+                <planeGeometry args={[m.scale * 2.4, m.scale * 1.1]} />
+                <meshBasicMaterial color="#7e9490" transparent opacity={0.11} depthWrite={false} side={THREE.DoubleSide} />
+              </mesh>
+            ))}
+          </group>
+        </>
+      )}
+
       {/* Low-lying drifting mist floating deep inside the chasms */}
-      <mesh position={[RACE_ORIGIN.x, -8, RACE_ORIGIN.z]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[460 * RACE_SCALE, 360 * RACE_SCALE]} />
-        <meshBasicMaterial color="#b9d0cf" transparent opacity={0.22} depthWrite={false} />
+      <mesh position={[RACE_ORIGIN.x, -10, RACE_ORIGIN.z]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[500 * RACE_SCALE, 400 * RACE_SCALE]} />
+        <meshBasicMaterial color="#607572" transparent opacity={0.28} depthWrite={false} />
       </mesh>
     </group>
   );

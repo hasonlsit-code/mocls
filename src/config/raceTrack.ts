@@ -1,11 +1,11 @@
 import { roadDistance } from './mapRides.js';
 
-export const RACE_NAME = 'Đèo Mây';
-export const RACE_COURSE_VERSION = 'deo-may-rally-coop-v1';
+export const RACE_NAME = 'Đèo Rừng Mù';
+export const RACE_COURSE_VERSION = 'deo-rung-mu-v2';
 export const RACE_GATE = { x: 31.2, z: 5.9, range: 4.2 } as const;
 export const RACE_ACCESS_ROAD = [[9.8, 17.94], [8.94, 15.36], [8.3, 12.4], [9.8, 8.1], [14.1, 5.9], [RACE_GATE.x - 3.72, RACE_GATE.z]] as const;
 export const RACE_ORIGIN = { x: 960, z: 780 } as const;
-export const RACE_SCALE = 2.65;
+export const RACE_SCALE = 2.55;
 export const RACE_LAPS = 2;
 export const RACE_MAX_TEAMS = 3;
 /** Kept as alias for any existing UI imports. */
@@ -13,7 +13,7 @@ export const RACE_CAPACITY = RACE_MAX_TEAMS;
 export const RACE_START = 24;
 /** High-speed rally speeds in m/s (~202 km/h normal, ~281 km/h nitro boost). */
 export const RACE_SPEED = { forward: 56, reverse: 9, boosted: 78 } as const;
-export const RACE_SHOULDER = 1.6;
+export const RACE_SHOULDER = 1.45;
 export const RACE_CAR = { halfWidth: 0.9, halfLength: 2.15 } as const;
 export const RACE_COUNTDOWN = 5000;
 export const RACE_LIMIT = 8 * 60_000;
@@ -27,37 +27,47 @@ export const ROAD_RIGHT = -1 as const;
 
 type Control = readonly [x: number, z: number, y: number, half: number];
 
-// Winding mountain rally loop (~3.3-3.6 km per lap) with dramatic elevation, hairpins, S-bends & narrow cliff ledges.
+// Brand-new 38-point wild forest-mountain rally trail: narrow muddy tracks, blind crests,
+// rapid hairpins, misty valleys, river ravines, and 11 sheer cliff drop-offs.
 const route: readonly Control[] = [
-  [-105, 118, 8.0, 11.4],
-  [-38, 118, 8.0, 11.4],
-  [32, 118, 11.0, 10.6],
-  [96, 114, 17.0, 9.8],
-  [148, 92, 24.0, 8.6],
-  [168, 48, 31.0, 7.6],
-  [146, 12, 37.0, 7.2],
-  [100, 14, 41.0, 7.4],
-  [68, -6, 44.0, 7.2],
-  [96, -34, 48.0, 7.5],
-  [148, -42, 52.0, 7.6],
-  [174, -76, 55.0, 7.2],
-  [148, -118, 52.0, 7.4],
-  [98, -134, 47.0, 8.0],
-  [44, -124, 40.0, 8.6],
-  [4, -92, 34.0, 7.3],
-  [-38, -86, 34.0, 7.2],
-  [-74, -118, 38.0, 7.5],
-  [-118, -132, 44.0, 7.4],
-  [-166, -112, 49.0, 7.2],
-  [-178, -68, 45.0, 7.2],
-  [-136, -42, 38.0, 7.5],
-  [-86, -42, 33.0, 7.3],
-  [-68, -16, 27.0, 7.1],
-  [-106, 8, 22.0, 7.5],
-  [-158, 12, 18.0, 8.0],
-  [-182, 46, 14.0, 8.4],
-  [-172, 86, 10.0, 9.6],
-  [-144, 110, 8.5, 10.6],
+  [-120, 128, 12.0, 9.0],
+  [-58, 128, 12.0, 8.8],
+  [14, 124, 18.0, 7.6],
+  [84, 130, 26.0, 6.8],
+  [142, 118, 36.0, 6.2],
+  [182, 84, 30.0, 5.8],
+  [192, 42, 40.0, 5.7],
+  [158, 14, 49.0, 5.8],
+  [114, 28, 42.0, 5.7],
+  [86, 2, 48.0, 5.6],
+  [126, -18, 56.0, 5.9],
+  [176, -24, 62.0, 5.7],
+  [200, -64, 54.0, 5.8],
+  [176, -108, 60.0, 5.9],
+  [124, -124, 67.0, 5.6],
+  [74, -108, 56.0, 5.8],
+  [42, -138, 48.0, 6.0],
+  [-4, -142, 54.0, 5.9],
+  [-44, -110, 42.0, 5.7],
+  [-32, -68, 36.0, 5.6],
+  [-66, -48, 35.0, 5.6],
+  [-108, -76, 44.0, 5.8],
+  [-136, -118, 52.0, 5.9],
+  [-186, -126, 45.0, 5.7],
+  [-212, -88, 36.0, 5.8],
+  [-186, -48, 43.0, 5.6],
+  [-138, -28, 34.0, 5.7],
+  [-112, 4, 24.0, 5.6],
+  [-150, 24, 30.0, 5.8],
+  [-196, 14, 22.0, 5.9],
+  [-216, 48, 13.0, 5.8],
+  [-194, 86, 6.5, 6.1],
+  [-162, 74, 16.0, 5.9],
+  [-132, 48, 22.0, 5.8],
+  [-94, 64, 13.0, 6.0],
+  [-86, 98, 9.5, 6.8],
+  [-132, 102, 11.0, 7.6],
+  [-164, 118, 12.0, 8.6],
 ];
 
 const subdivisions = 12;
@@ -89,7 +99,7 @@ const raw = route.flatMap((b, i) => {
       x: RACE_ORIGIN.x + smooth(a[0], b[0], c[0], d[0], t) * RACE_SCALE,
       z: RACE_ORIGIN.z + smooth(a[1], b[1], c[1], d[1], t) * RACE_SCALE,
       y: smooth(a[2], b[2], c[2], d[2], t),
-      half: smooth(a[3], b[3], c[3], d[3], t) * 1.12,
+      half: smooth(a[3], b[3], c[3], d[3], t),
     };
   });
 });
@@ -107,7 +117,7 @@ export const RACE_POINTS: readonly RacePoint[] = raw.map((point, index) => {
 
 export const RACE_LENGTH = totalLen + Math.hypot(raw[0].x - raw.at(-1)!.x, raw[0].z - raw.at(-1)!.z);
 export const RACE_TOTAL = RACE_LENGTH * RACE_LAPS;
-export const RACE_BRIDGE = { from: RACE_LENGTH * 0.495, to: RACE_LENGTH * 0.548 } as const;
+export const RACE_BRIDGE = { from: RACE_LENGTH * 0.495, to: RACE_LENGTH * 0.538 } as const;
 export const RACE_SECTORS = [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1] as const;
 
 export interface RaceCliff {
@@ -133,6 +143,7 @@ export interface RacePaceNote {
   severity: 1 | 2 | 3 | 4 | 5 | 6;
   title: string;
   cliffSide?: 1 | -1;
+  blindCrest?: boolean;
   hasMud?: boolean;
   mudSide?: -1 | 0 | 1;
   hasBoulder?: 1 | -1;
@@ -199,17 +210,19 @@ export function projectRace(x: number, z: number) {
   return { ...point, side: (x - point.x) * point.tz - (z - point.z) * point.tx, gap: Math.sqrt(best) };
 }
 
-// Outer-edge open chasm drop-offs (NO solid guardrail — real falling danger!)
+// 11 open mountain chasm cliff drop-offs (NO solid guardrail — real falling danger!).
 const cliffDefs: ReadonlyArray<readonly [fromFrac: number, toFrac: number, side: 1 | -1, depth: number, name: string]> = [
-  [0.145, 0.215, ROAD_RIGHT, 42, 'Vực Dốc Đông'],
-  [0.240, 0.292, ROAD_LEFT, 46, 'Vực Tay Áo Thượng'],
-  [0.340, 0.405, ROAD_RIGHT, 52, 'Vực Sống Lưng Mây'],
-  [0.498, 0.545, ROAD_LEFT, 48, 'Vực Cầu Đá Trái'],
-  [0.498, 0.545, ROAD_RIGHT, 48, 'Vực Cầu Đá Phải'],
-  [0.625, 0.690, ROAD_RIGHT, 50, 'Vực Đèo Bắc'],
-  [0.745, 0.802, ROAD_LEFT, 44, 'Vực Chữ S'],
-  [0.822, 0.875, ROAD_RIGHT, 38, 'Vực Dốc Sương'],
-  [0.902, 0.942, ROAD_RIGHT, 34, 'Vực Hạ Đèo'],
+  [0.105, 0.165, ROAD_RIGHT, 44, 'Vực Cổng Rừng'],
+  [0.188, 0.236, ROAD_LEFT, 48, 'Vực Dốc Mù'],
+  [0.278, 0.340, ROAD_RIGHT, 52, 'Vực Sống Núi'],
+  [0.372, 0.422, ROAD_RIGHT, 56, 'Vực Đỉnh Sương'],
+  [0.498, 0.535, ROAD_LEFT, 50, 'Vực Cầu Gỗ Trái'],
+  [0.498, 0.535, ROAD_RIGHT, 50, 'Vực Cầu Gỗ Phải'],
+  [0.578, 0.630, ROAD_RIGHT, 48, 'Vực Tây Bắc'],
+  [0.652, 0.704, ROAD_LEFT, 44, 'Vực Rừng Thông'],
+  [0.742, 0.790, ROAD_RIGHT, 42, 'Vực Khe Đá'],
+  [0.818, 0.865, ROAD_LEFT, 38, 'Vực Suối Đen'],
+  [0.888, 0.928, ROAD_RIGHT, 34, 'Vực Đèo Hạ'],
 ];
 
 export const RACE_CLIFFS: readonly RaceCliff[] = cliffDefs.map(([from, to, side, depth, name]) => ({
@@ -230,23 +243,26 @@ export function raceCliffAt(distance: number, sideSign: number): RaceCliff | nul
   return null;
 }
 
-// 15 strategic mud zones across the lap (left, right, and full-road crossings).
+// 18 thick forest mud bogs distributed across lanes & full crossings!
 export const RACE_MUD_ZONES: readonly RaceMudZone[] = [
-  { id: 0, at: 0.058, length: 42, side: 3.2, width: 7.4, intensity: 0.68 },
-  { id: 1, at: 0.118, length: 46, side: -2.8, width: 7.8, intensity: 0.8 },
-  { id: 2, at: 0.178, length: 44, side: 0, width: 15.6, intensity: 0.92 },
-  { id: 3, at: 0.258, length: 38, side: 2.5, width: 8.5, intensity: 0.84 },
-  { id: 4, at: 0.312, length: 50, side: 0, width: 15.8, intensity: 0.95 },
-  { id: 5, at: 0.372, length: 42, side: -2.6, width: 8.2, intensity: 0.86 },
-  { id: 6, at: 0.435, length: 48, side: 2.4, width: 8.4, intensity: 0.78 },
-  { id: 7, at: 0.482, length: 36, side: 0, width: 14.5, intensity: 0.88 },
-  { id: 8, at: 0.568, length: 44, side: -3.0, width: 8.0, intensity: 0.82 },
-  { id: 9, at: 0.618, length: 48, side: 0, width: 15.0, intensity: 0.96 },
-  { id: 10, at: 0.692, length: 40, side: 2.9, width: 7.8, intensity: 0.85 },
-  { id: 11, at: 0.742, length: 46, side: 0, width: 14.8, intensity: 0.94 },
-  { id: 12, at: 0.805, length: 42, side: -2.4, width: 8.4, intensity: 0.86 },
-  { id: 13, at: 0.862, length: 48, side: 0, width: 15.2, intensity: 0.90 },
-  { id: 14, at: 0.935, length: 38, side: 2.2, width: 8.2, intensity: 0.76 },
+  { id: 0, at: 0.042, length: 42, side: 2.2, width: 6.4, intensity: 0.74 },
+  { id: 1, at: 0.092, length: 46, side: -2.0, width: 6.6, intensity: 0.84 },
+  { id: 2, at: 0.145, length: 48, side: 0, width: 12.6, intensity: 0.95 },
+  { id: 3, at: 0.205, length: 42, side: 2.0, width: 6.6, intensity: 0.86 },
+  { id: 4, at: 0.258, length: 50, side: 0, width: 12.4, intensity: 0.96 },
+  { id: 5, at: 0.308, length: 44, side: -2.0, width: 6.4, intensity: 0.88 },
+  { id: 6, at: 0.358, length: 48, side: 1.9, width: 6.8, intensity: 0.84 },
+  { id: 7, at: 0.415, length: 52, side: 0, width: 12.2, intensity: 0.94 },
+  { id: 8, at: 0.468, length: 40, side: -1.8, width: 6.6, intensity: 0.82 },
+  { id: 9, at: 0.556, length: 46, side: 0, width: 12.0, intensity: 0.92 },
+  { id: 10, at: 0.608, length: 44, side: -2.1, width: 6.6, intensity: 0.88 },
+  { id: 11, at: 0.662, length: 52, side: 0, width: 12.4, intensity: 0.98 },
+  { id: 12, at: 0.715, length: 42, side: 2.0, width: 6.4, intensity: 0.86 },
+  { id: 13, at: 0.768, length: 48, side: 0, width: 12.2, intensity: 0.95 },
+  { id: 14, at: 0.818, length: 46, side: -1.9, width: 6.5, intensity: 0.9 },
+  { id: 15, at: 0.858, length: 54, side: 0, width: 13.0, intensity: 0.98 },
+  { id: 16, at: 0.912, length: 42, side: 2.1, width: 6.6, intensity: 0.84 },
+  { id: 17, at: 0.958, length: 40, side: 0, width: 12.4, intensity: 0.88 },
 ];
 
 export function raceMudAt(distance: number, side: number): RaceMudZone | null {
@@ -259,37 +275,39 @@ export function raceMudAt(distance: number, side: number): RaceMudZone | null {
 }
 
 export const RACE_PADS = [
-  { at: 0.035, side: -3.4 },
-  { at: 0.102, side: 3.6 },
-  { at: 0.228, side: -3.0 },
-  { at: 0.352, side: 3.2 },
-  { at: 0.468, side: -2.8 },
-  { at: 0.598, side: 3.4 },
-  { at: 0.728, side: -3.0 },
-  { at: 0.885, side: 3.5 },
+  { at: 0.028, side: -2.2 },
+  { at: 0.122, side: 2.0 },
+  { at: 0.242, side: -1.8 },
+  { at: 0.348, side: 2.1 },
+  { at: 0.452, side: -1.9 },
+  { at: 0.592, side: 2.0 },
+  { at: 0.735, side: -2.0 },
+  { at: 0.896, side: 2.1 },
 ] as const;
 export const RACE_PAD_LENGTH = 16;
-export const RACE_PAD_WIDTH = 5.4;
+export const RACE_PAD_WIDTH = 4.6;
 
 export const RACE_BOULDERS = [
-  [0.132, ROAD_LEFT, 1.38],
-  [0.214, ROAD_RIGHT, 1.46],
-  [0.326, ROAD_LEFT, 1.42],
-  [0.448, ROAD_RIGHT, 1.38],
-  [0.576, ROAD_LEFT, 1.45],
-  [0.674, ROAD_RIGHT, 1.4],
-  [0.778, ROAD_LEFT, 1.44],
-  [0.892, ROAD_RIGHT, 1.35],
+  [0.075, ROAD_LEFT, 1.15],
+  [0.172, ROAD_RIGHT, 1.24],
+  [0.268, ROAD_LEFT, 1.18],
+  [0.392, ROAD_RIGHT, 1.22],
+  [0.482, ROAD_LEFT, 1.16],
+  [0.570, ROAD_RIGHT, 1.25],
+  [0.642, ROAD_LEFT, 1.2],
+  [0.726, ROAD_RIGHT, 1.18],
+  [0.802, ROAD_LEFT, 1.24],
+  [0.938, ROAD_RIGHT, 1.15],
 ].map(([fraction, side, radius]) => {
   const road = raceAt(fraction * RACE_LENGTH);
-  return { ...raceAt(road.distance, side * (road.half + 0.32)), side: side as 1 | -1, radius };
+  return { ...raceAt(road.distance, side * (road.half + 0.18)), side: side as 1 | -1, radius };
 });
 
-// Auto-generate crisp WRC-style pace notes around the entire loop for the Navigator tablet.
+// Auto-generate crisp WRC-style pace notes including BLIND CREST warnings!
 export const RACE_NOTES: readonly RacePaceNote[] = (() => {
   const notes: RacePaceNote[] = [];
-  const step = 108;
-  for (let d = 55; d < RACE_LENGTH - 35; d += step) {
+  const step = 104;
+  for (let d = 52; d < RACE_LENGTH - 32; d += step) {
     const p0 = raceAt(d);
     const p1 = raceAt(d + 52);
     const p2 = raceAt(d + 104);
@@ -297,15 +315,21 @@ export const RACE_NOTES: readonly RacePaceNote[] = (() => {
     const bend2 = raceAngle(p2.yaw - p1.yaw);
     const peak = Math.abs(bend1) >= Math.abs(bend2) ? bend1 : bend2;
     const absBend = Math.abs(peak);
-    const isS = Math.sign(bend1) !== 0 && Math.sign(bend2) !== 0 && Math.sign(bend1) !== Math.sign(bend2) && Math.min(Math.abs(bend1), Math.abs(bend2)) > 0.24;
-    let severity: RacePaceNote['severity'] = 6;
-    if (absBend > 0.95) severity = 1;
-    else if (absBend > 0.72) severity = 2;
-    else if (absBend > 0.5) severity = 3;
-    else if (absBend > 0.32) severity = 4;
-    else if (absBend > 0.16) severity = 5;
+    const isS = Math.sign(bend1) !== 0 && Math.sign(bend2) !== 0 && Math.sign(bend1) !== Math.sign(bend2) && Math.min(Math.abs(bend1), Math.abs(bend2)) > 0.22;
+    // Detect rollercoaster blind crests inside or just ahead of this note window
+    const pBack = raceAt(d - 32);
+    const pPeak = raceAt(d + 40);
+    const pDrop = raceAt(d + 112);
+    const blindCrest = pPeak.y - pBack.y > 3.2 && pDrop.y - pPeak.y < -2.4;
 
-    const turn: RacePaceNote['turn'] = absBend < 0.13
+    let severity: RacePaceNote['severity'] = 6;
+    if (absBend > 0.92) severity = 1;
+    else if (absBend > 0.68) severity = 2;
+    else if (absBend > 0.46) severity = 3;
+    else if (absBend > 0.28) severity = 4;
+    else if (absBend > 0.14) severity = 5;
+
+    const turn: RacePaceNote['turn'] = absBend < 0.12
       ? 'straight'
       : isS
         ? (bend1 > 0 ? 's_left' : 's_right')
@@ -329,9 +353,9 @@ export const RACE_NOTES: readonly RacePaceNote[] = (() => {
     const bridge = d + 60 >= RACE_BRIDGE.from && d <= RACE_BRIDGE.to;
 
     const label = bridge
-      ? 'Cầu Đá Trắng'
+      ? 'Cầu Gỗ Khe Sâu'
       : turn === 'straight'
-        ? 'Thẳng tốc độ'
+        ? (blindCrest ? 'Dốc mù lao thẳng!' : 'Thẳng xuyên rừng')
         : turn === 's_left'
           ? `Chữ S Trái→Phải (${severity})`
           : turn === 's_right'
@@ -348,8 +372,9 @@ export const RACE_NOTES: readonly RacePaceNote[] = (() => {
       severity,
       title: label,
       cliffSide,
+      blindCrest,
       hasMud: Boolean(mud),
-      mudSide: mud ? (Math.abs(mud.side) < 1 ? 0 : mud.side > 0 ? ROAD_LEFT : ROAD_RIGHT) : undefined,
+      mudSide: mud ? (Math.abs(mud.side) < 0.9 ? 0 : mud.side > 0 ? ROAD_LEFT : ROAD_RIGHT) : undefined,
       hasBoulder: boulder?.side,
       hasBoost: Boolean(pad),
       bridge,
@@ -359,7 +384,7 @@ export const RACE_NOTES: readonly RacePaceNote[] = (() => {
 })();
 
 export function inRaceBounds(x: number, z: number) {
-  return Math.abs(x - RACE_ORIGIN.x) <= 235 * RACE_SCALE && Math.abs(z - RACE_ORIGIN.z) <= 185 * RACE_SCALE;
+  return Math.abs(x - RACE_ORIGIN.x) <= 255 * RACE_SCALE && Math.abs(z - RACE_ORIGIN.z) <= 200 * RACE_SCALE;
 }
 
 export function inRaceRoad(x: number, z: number) {
@@ -392,7 +417,7 @@ export function raceVehicleBlocked(x: number, z: number, yaw: number, center = p
     return true;
   }
   if (raceBoulderHit(x, z, yaw)) return true;
-  if (center.gap < limit - 2.8) return false;
+  if (center.gap < limit - 2.6) return false;
   const sin = Math.sin(yaw);
   const cos = Math.cos(yaw);
   return chassis.some(([s, f]) => {
@@ -407,10 +432,10 @@ export function raceVehicleBlocked(x: number, z: number, yaw: number, center = p
 export function raceGround(x: number, z: number) {
   const point = projectRace(x, z);
   const cliff = raceCliffAt(point.distance, point.side);
-  if (cliff && point.gap > point.half + 0.9) {
-    return point.y - Math.min(cliff.depth, (point.gap - point.half - 0.9) * 3.1);
+  if (cliff && point.gap > point.half + 0.85) {
+    return point.y - Math.min(cliff.depth, (point.gap - point.half - 0.85) * 3.2);
   }
-  return point.y - Math.max(0, point.gap - point.half - 1.65) * 0.15;
+  return point.y - Math.max(0, point.gap - point.half - 1.55) * 0.16;
 }
 
 export function inRaceApproach(x: number, z: number, margin = 0) {
@@ -424,7 +449,7 @@ export function atRaceGate(x: number, z: number) {
 
 export function raceGrid(slot: number) {
   const clampedSlot = Math.max(0, Math.min(RACE_MAX_TEAMS - 1, slot));
-  return raceAt(RACE_START - clampedSlot * 3.2, (clampedSlot - 1) * 4.2);
+  return raceAt(RACE_START - clampedSlot * 3.8, (clampedSlot - 1) * 3.5);
 }
 
 export function raceExit(slot = 1) {

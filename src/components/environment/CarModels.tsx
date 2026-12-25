@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CAR_MODELS, type CarId } from '../../config/mapRides';
 import { useUIStore } from '../../stores/useUIStore';
+import { navigatorSmoothCar } from '../../stores/useRaceStore';
 import { walkFrame } from '../../stores/useWalkStore';
 import type { GraphicsQuality } from '../../types';
 import { useStudioEnvironment } from '../../utils/studioEnvironment';
@@ -306,12 +307,17 @@ function buildCar(id: CarId, design: CarDesign): CarParts {
     trim.push(box([width * 0.7, 0.04, 0.12], [0, belt - 0.02, rearU + 0.08]));
   }
   const dashU = design.cabin[0][0] - 0.18;
+  const roofTop = design.roof.reduce((top, [, v]) => Math.max(top, v), 0);
   const dashSize = design.sporty ? 0.17 : 0.25;
   const interior = [
     new RoundedBoxGeometry(cabinW - 0.055, 0.095, 0.26, 2, 0.03).translate(0, belt + 0.012, dashU),
     new RoundedBoxGeometry(0.19, 0.12, 0.61, 2, 0.023).translate(0, belt - 0.076, dashU - 0.45),
     box([dashSize + 0.027, 0.086, 0.032], [0, belt + 0.095, dashU - 0.096], [-0.13, 0, 0]),
     box([0.255, 0.077, 0.069], [0.3, belt + 0.095, dashU - 0.102], [-0.14, 0, 0]),
+    // Interior rally windshield header bar & center rear-view mirror
+    box([cabinW * 0.72, 0.032, 0.055], [0, roofTop - 0.055, design.roof[0][0] - 0.02]),
+    box([0.016, 0.065, 0.02], [0, roofTop - 0.095, design.roof[0][0] - 0.05]),
+    new RoundedBoxGeometry(0.19, 0.055, 0.022, 2, 0.008).translate(0, roofTop - 0.13, design.roof[0][0] - 0.06),
   ];
   const upholstery: THREE.BufferGeometry[] = [];
   const instruments: THREE.BufferGeometry[] = [box([dashSize, 0.062, 0.012], [0, belt + 0.095, dashU - 0.12], [-0.13, 0, 0])];
@@ -363,7 +369,6 @@ function buildCar(id: CarId, design: CarDesign): CarParts {
   const disc = new THREE.CylinderGeometry(wheel * 0.53, wheel * 0.53, 0.125, 28).rotateZ(Math.PI / 2);
   const caliper = merge([-1, 1].map((side) => box([0.04, 0.13, 0.08], [side * 0.075, wheel * 0.36, 0.08])));
   const halfLength = (frontU - rearU) / 2;
-  const roofTop = design.roof.reduce((top, [, v]) => Math.max(top, v), 0);
   // Window pillars from the beltline up to the roof, in the colour of the roof.
   const pillars: THREE.BufferGeometry[] = [];
   const cabin = design.cabin;
@@ -434,7 +439,7 @@ function useCarMaterials(id: CarId, design: CarDesign, quality: GraphicsQuality)
     return {
       paint: finish(design.paint, 0.24),
       roof: finish(design.roofColor ?? design.paint, 0.27),
-      glass: new THREE.MeshStandardMaterial({ color: '#29454a', metalness: 0.19, roughness: 0.15, envMap, transparent: true, opacity: 0.52, depthWrite: false }),
+      glass: new THREE.MeshStandardMaterial({ color: '#29454a', metalness: 0.19, roughness: 0.15, envMap, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.FrontSide }),
       trim: new THREE.MeshStandardMaterial({ color: '#0d0e10', metalness: 0.4, roughness: 0.3, envMap, envMapIntensity: 0.6 }),
       chrome: new THREE.MeshStandardMaterial({ color: '#e4e6e8', metalness: 1, roughness: 0.12, envMap }),
       interior: new THREE.MeshStandardMaterial({ color: '#292b2f', roughness: 0.71 }),
@@ -469,8 +474,8 @@ function useCarMaterials(id: CarId, design: CarDesign, quality: GraphicsQuality)
   return materials;
 }
 
-export function ModernCar({ id, quality, speed = 0, steer = 0, local = false, children }: {
-  id: CarId; quality: GraphicsQuality; speed?: number; steer?: number; local?: boolean; children?: ReactNode;
+export function ModernCar({ id, quality, speed = 0, steer = 0, local = false, cockpitView = false, useNavTelemetry = false, children }: {
+  id: CarId; quality: GraphicsQuality; speed?: number; steer?: number; local?: boolean; cockpitView?: boolean; useNavTelemetry?: boolean; children?: ReactNode;
 }) {
   const design = DESIGNS[id];
   const parts = carParts(id);
@@ -481,15 +486,18 @@ export function ModernCar({ id, quality, speed = 0, steer = 0, local = false, ch
   const steering = useRef<THREE.Mesh>(null);
   const worldPosition = useMemo(() => new THREE.Vector3(), []);
   const cast = quality === 'high';
+  useEffect(() => {
+    m.glass.opacity = cockpitView ? 0.12 : 0.46;
+  }, [cockpitView, m.glass]);
   useFrame(({ camera }, delta) => {
     const live = local ? walkFrame.pose?.ride : null;
-    const currentSpeed = live?.kind === 'car' ? live.speed : speed;
-    const currentSteer = live?.kind === 'car' ? live.steer : steer;
+    const currentSpeed = useNavTelemetry && navigatorSmoothCar.valid ? navigatorSmoothCar.speed : live?.kind === 'car' ? live.speed : speed;
+    const currentSteer = useNavTelemetry && navigatorSmoothCar.valid ? navigatorSmoothCar.steer : live?.kind === 'car' ? live.steer : steer;
     const body = chassis.current;
     if (body && cabin.current) {
-      cabin.current.visible = local || camera.position.distanceToSquared(body.getWorldPosition(worldPosition)) < 19 * 19;
+      cabin.current.visible = local || useNavTelemetry || camera.position.distanceToSquared(body.getWorldPosition(worldPosition)) < 19 * 19;
     }
-    if (steering.current) steering.current.rotation.z = -currentSteer * 1.14;
+    if (steering.current) steering.current.rotation.z = -currentSteer * 1.48;
     if (body && quality !== 'low') {
       const roll = useUIStore.getState().reducedMotion ? 0 : currentSteer * Math.min(1, Math.abs(currentSpeed) / 13) * 0.047;
       body.rotation.z = THREE.MathUtils.damp(body.rotation.z, roll, 11, delta);
