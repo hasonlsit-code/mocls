@@ -98,18 +98,18 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
 
   return (
     <>
-      <color attach="background" args={[raceId ? '#3d4e4b' : preset.fogColor]} />
-      <fogExp2 attach="fog" args={raceId ? ['#3d4e4b', 0.0105] : [preset.fogColor, preset.fogDensity]} />
+      <color attach="background" args={[raceId ? '#89aab5' : preset.fogColor]} />
+      <fogExp2 attach="fog" args={raceId ? ['#8faab3', 0.0020] : [preset.fogColor, preset.fogDensity]} />
 
       {/* Atmospheric Environmental Lighting */}
-      <ambientLight color={raceId ? '#6b807a' : preset.ambientColor} intensity={raceId ? 0.48 : preset.ambientIntensity + (quality === 'high' ? 0.055 : 0)} />
+      <ambientLight color={raceId ? '#d6e4e2' : preset.ambientColor} intensity={raceId ? 0.66 : preset.ambientIntensity + (quality === 'high' ? 0.055 : 0)} />
       <hemisphereLight
-        args={raceId ? ['#8fa8a2', '#283329', 0.78] : [preset.hemiSkyColor, preset.hemiGroundColor, preset.hemiIntensity]}
+        args={raceId ? ['#cce4ec', '#3e543c', 1.08] : [preset.hemiSkyColor, preset.hemiGroundColor, preset.hemiIntensity]}
       />
       <directionalLight
-        position={raceId ? [45, 72, -30] : preset.celestialPosition}
-        color={raceId ? '#c9d9cc' : preset.directionalColor}
-        intensity={raceId ? 1.15 : preset.directionalIntensity}
+        position={raceId ? [55, 86, -35] : preset.celestialPosition}
+        color={raceId ? '#fff5de' : preset.directionalColor}
+        intensity={raceId ? 2.05 : preset.directionalIntensity}
         castShadow={quality === 'high' && !raceId}
         shadow-mapSize-width={1536}
         shadow-mapSize-height={1536}

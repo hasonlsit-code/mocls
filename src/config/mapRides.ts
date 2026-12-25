@@ -45,13 +45,13 @@ interface CarModel {
 }
 
 export const CAR_MODELS = {
-  car: { name: 'Toyota Land Cruiser LC300', half: [0.9, 2.21], seat: [0.31, 0.30, -0.04], cockpitEye: [0.30, 1.24, -0.18], scale: 0.78, pace: 0.89 },
-  porsche: { name: 'Porsche Panamera', half: [0.8, 2.0], seat: [0.3, -0.05, -0.12], cockpitEye: [0.30, 0.94, -0.10], scale: 0.71, pace: 1 },
-  rangerover: { name: 'Range Rover', half: [0.83, 1.98], seat: [0.31, 0.28, -0.05], cockpitEye: [0.30, 1.18, -0.14], scale: 0.78, pace: 0.86 },
-  mercedes: { name: 'Mercedes-Benz', half: [0.8, 2.05], seat: [0.3, 0.02, -0.1], cockpitEye: [0.30, 1.00, 0.00], scale: 0.73, pace: 0.92 },
-  audi: { name: 'Audi', half: [0.79, 1.97], seat: [0.3, -0.05, -0.1], cockpitEye: [0.30, 0.94, -0.08], scale: 0.71, pace: 0.95 },
-  vf9: { name: 'VinFast VF9', half: [0.83, 2.04], seat: [0.31, 0.24, 0.0], cockpitEye: [0.30, 1.16, -0.08], scale: 0.78, pace: 0.88 },
-  lambo: { name: 'Lamborghini', half: [0.82, 1.8], seat: [0.3, -0.15, -0.2], cockpitEye: [0.30, 0.77, -0.22], scale: 0.67, pace: 1.12 },
+  car: { name: 'Toyota Land Cruiser LC300', half: [0.9, 2.21], seat: [0.31, 0.30, -0.04], cockpitEye: [0.30, 1.28, -0.16], scale: 0.78, pace: 0.89 },
+  porsche: { name: 'Porsche Panamera', half: [0.8, 2.0], seat: [0.3, -0.05, -0.12], cockpitEye: [0.29, 0.99, -0.02], scale: 0.71, pace: 1 },
+  rangerover: { name: 'Range Rover', half: [0.83, 1.98], seat: [0.31, 0.28, -0.05], cockpitEye: [0.30, 1.21, -0.10], scale: 0.78, pace: 0.86 },
+  mercedes: { name: 'Mercedes-Benz', half: [0.8, 2.05], seat: [0.3, 0.02, -0.1], cockpitEye: [0.29, 1.04, 0.06], scale: 0.73, pace: 0.92 },
+  audi: { name: 'Audi', half: [0.79, 1.97], seat: [0.3, -0.05, -0.1], cockpitEye: [0.29, 0.98, 0.00], scale: 0.71, pace: 0.95 },
+  vf9: { name: 'VinFast VF9', half: [0.83, 2.04], seat: [0.31, 0.24, 0.0], cockpitEye: [0.30, 1.20, -0.02], scale: 0.78, pace: 0.88 },
+  lambo: { name: 'Lamborghini', half: [0.82, 1.8], seat: [0.3, -0.15, -0.2], cockpitEye: [0.28, 0.80, -0.16], scale: 0.67, pace: 1.12 },
 } as const satisfies Record<string, CarModel>;
 
 export type CarId = keyof typeof CAR_MODELS;

@@ -665,7 +665,7 @@ export function CameraRig() {
         if (view === 'first') {
           if (Math.abs(navigatorSmoothCar.speed) > 4 && performance.now() - lastDragAt.current > 1400) {
             rideAngles.current.yaw = THREE.MathUtils.damp(rideAngles.current.yaw, 0, 2.2, delta);
-            rideAngles.current.pitch = THREE.MathUtils.damp(rideAngles.current.pitch, -0.05, 2.0, delta);
+            rideAngles.current.pitch = THREE.MathUtils.damp(rideAngles.current.pitch, -0.08, 2.0, delta);
           }
           applyCockpitLook(
             carX,
@@ -698,7 +698,7 @@ export function CameraRig() {
         // Gently recenter head look down the forest trail when accelerating
         if (pose.ride?.kind === 'car' && Math.abs(pose.ride.speed) > 4 && performance.now() - lastDragAt.current > 1200) {
           rideAngles.current.yaw = THREE.MathUtils.damp(rideAngles.current.yaw, 0, 2.8, delta);
-          rideAngles.current.pitch = THREE.MathUtils.damp(rideAngles.current.pitch, -0.05, 2.4, delta);
+          rideAngles.current.pitch = THREE.MathUtils.damp(rideAngles.current.pitch, -0.08, 2.4, delta);
         }
       } else if (walkFrame.raceWaiting && activeRide?.kind === 'car') {
         pose = { ...previous, moving: false, ride: { ...activeRide, speed: 0, steer: 0 } };

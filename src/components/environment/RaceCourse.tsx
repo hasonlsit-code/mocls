@@ -28,15 +28,15 @@ import { getTerrainHeight } from '../../config/world';
 import { mergeColoredParts, type ColoredPart, type Point3 } from '../../utils/coloredGeometry';
 import { box } from './LandmarkModels';
 
-// Hard-to-read wet forest earth colors that blend closely with dark mountain undergrowth!
-const dirtA = '#3b2e22';
-const dirtB = '#32261c';
-const rutColor = '#281d14';
-const shoulderColor = '#3f3827';
+// Crisp natural daylight forest-earth colors: clear road when windshield is clean, mud-blinded when splattered.
+const dirtA = '#5b432b';
+const dirtB = '#4e3823';
+const rutColor = '#342315';
+const shoulderColor = '#6d5639';
 const gold = '#e5a452';
 const signal = '#4cf0d6';
-const mudSurface = '#2c190c';
-const mudEdge = '#442c17';
+const mudSurface = '#2d180a';
+const mudEdge = '#4c3018';
 
 function offset(point: RacePoint, side: number, height: number): Point3 {
   return [point.x + point.tz * side, point.y + height, point.z - point.tx * side];
@@ -120,10 +120,10 @@ function buildTerrain() {
     })
   );
 
-  // Dark mossy mountain-forest floor palette (blends with the muddy trail to reduce readability!)
-  const moss = ['#283628', '#223025', '#2e3a27', '#253328', '#333d29'];
-  const rock = ['#3e4240', '#333736', '#494943', '#38322c'];
-  const chasm = ['#1b2123', '#161c1e', '#23282b'];
+  // Rich daylight pine-forest floor & granite mountain cliffs
+  const moss = ['#2b5c36', '#204b2d', '#33653b', '#265331', '#2f5a33'];
+  const rock = ['#585f5c', '#49504d', '#626761', '#4f4c45'];
+  const chasm = ['#2a3436', '#232c2f', '#323c3f'];
 
   for (let i = 0; i < n; i += 1) {
     for (let j = 0; j < m; j += 1) {
@@ -218,7 +218,7 @@ function buildTrackModels() {
             scenery.push({
               geometry: new THREE.ConeGeometry((r * h) / 4.3, h * 0.55, 6),
               at: [tx, ty + h * (0.42 + layer * 0.19), tz],
-              color: layer === 2 ? '#254230' : layer === 1 ? '#1c3627' : '#162b1f',
+              color: layer === 2 ? '#2b5c36' : layer === 1 ? '#204b2d' : '#183822',
             });
           }
         }
@@ -235,7 +235,7 @@ function buildTrackModels() {
             scenery.push({
               geometry: new THREE.ConeGeometry((r * h) / 4.2, h * 0.58, 6),
               at: [tx, ty + h * (0.44 + layer * 0.22), tz],
-              color: layer === 1 ? '#1e3829' : '#14261c',
+              color: layer === 1 ? '#265232' : '#183822',
             });
           }
         }
@@ -248,7 +248,7 @@ function buildTrackModels() {
           scenery.push({
             geometry: new THREE.DodecahedronGeometry(1),
             at: [bx, by + 0.55, bz],
-            color: i % 2 === 0 ? '#243b24' : '#2e4026',
+            color: i % 2 === 0 ? '#2b5c36' : '#336339',
             scale: [1.3 + (i % 3) * 0.3, 0.9, 1.4],
             rotation: [0.1, i * 0.6, 0.12],
           });
@@ -263,7 +263,7 @@ function buildTrackModels() {
           scenery.push({
             geometry: new THREE.DodecahedronGeometry(1),
             at: [rx, ry + h * 0.32, rz],
-            color: i % 2 ? '#434640' : '#4f4a3f',
+            color: i % 2 ? '#585f5c' : '#49504d',
             scale: [2.6 + (i % 3) * 0.8, h * 0.68, 2.4],
             rotation: [0.2, i * 0.44, 0.14],
           });
@@ -274,7 +274,7 @@ function buildTrackModels() {
     // Occasional overarching forest canopy arch blocking overhead light!
     if (!overBridge && i % 16 === 8 && !raceCliffAt(a.distance, ROAD_LEFT) && !raceCliffAt(a.distance, ROAD_RIGHT)) {
       const [ax, ay, az] = offset(a, 0, 5.2);
-      scenery.push(box([a.half * 2.1, 1.25, 2.6], [ax, ay, az], '#1c3323', [0.06, a.yaw, 0.04]));
+      scenery.push(box([a.half * 2.1, 1.25, 2.6], [ax, ay, az], '#204b2d', [0.06, a.yaw, 0.04]));
     }
   }
 

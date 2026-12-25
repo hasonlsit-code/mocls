@@ -93,7 +93,7 @@ function outlineShape(points: Outline) {
   return shape;
 }
 
-/** Lower body with wheel arches cut into the sill line. */
+/** Lower body with wheel arches cut into the sill line (used for outer side walls). */
 function bodyShape(design: CarDesign) {
   const shape = new THREE.Shape();
   const { lower, wheelbase, wheel, bottom } = design;
@@ -105,6 +105,43 @@ function bodyShape(design: CarDesign) {
     shape.lineTo(centre - Math.cos(dip) * arch, bottom);
     shape.absarc(centre, wheel, arch, Math.PI - dip, dip, true);
   }
+  shape.closePath();
+  return shape;
+}
+
+/** Center lower body recessed across the cabin down to floorY so the interior is unclipped. */
+function bodyShapeRecessed(design: CarDesign, cutFront: number, cutRear: number, floorY: number) {
+  const { lower } = design;
+  const shape = new THREE.Shape();
+  const pts: [number, number][] = [];
+  let opened = false;
+  let closed = false;
+  const interpV = (a: readonly [number, number], b: readonly [number, number], u: number) => {
+    const t = Math.abs(b[0] - a[0]) < 1e-5 ? 0 : (u - a[0]) / (b[0] - a[0]);
+    return a[1] + (b[1] - a[1]) * THREE.MathUtils.clamp(t, 0, 1);
+  };
+  for (let i = 0; i < lower.length; i += 1) {
+    const cur = lower[i];
+    const prev = i > 0 ? lower[i - 1] : null;
+    if (prev && !opened && prev[0] > cutFront && cur[0] <= cutFront && prev[1] > floorY + 0.08 && cur[1] > floorY + 0.08) {
+      pts.push([cutFront, interpV(prev, cur, cutFront)]);
+      pts.push([cutFront, floorY]);
+      opened = true;
+    }
+    if (opened && !closed) {
+      if (cur[0] <= cutRear) {
+        const yRear = prev ? interpV(prev, cur, cutRear) : cur[1];
+        pts.push([cutRear, floorY]);
+        pts.push([cutRear, Math.max(floorY + 0.08, yRear)]);
+        closed = true;
+        pts.push([cur[0], cur[1]]);
+      }
+      continue;
+    }
+    pts.push([cur[0], cur[1]]);
+  }
+  shape.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i += 1) shape.lineTo(pts[i][0], pts[i][1]);
   shape.closePath();
   return shape;
 }
@@ -248,7 +285,7 @@ function buildCar(id: CarId, design: CarDesign): CarParts {
     accents.push(box([0.17, 0.035, 0.03], [side * (width * 0.305), bottom + 0.169, rearU - 0.093]));
     trim.push(box([0.006, belt - bottom - 0.12, 0.01], [side * (width / 2 + 0.003), (belt + bottom) / 2, -0.15]));
     const mirrorX = side * (cabinW / 2 + 0.14);
-    chrome.push(new RoundedBoxGeometry(0.13, 0.053, 0.045, 2, 0.014).translate(mirrorX, belt + 0.09, design.cabin[0][0] - 0.17));
+    trim.push(new RoundedBoxGeometry(0.13, 0.053, 0.045, 2, 0.014).translate(mirrorX, belt + 0.09, design.cabin[0][0] - 0.17));
     bumper.push(box([0.013, 0.028, wheelbase - wheel * 2 - 0.17], [side * (width / 2 + 0.011), bottom + 0.086, 0]));
     for (const { u, v, style, face } of [{ ...design.front, face: 1 }, { ...design.rear, face: -1 }]) {
       const span = style === 'quad' ? 0.28 : style === 'bar' ? 0.32 : 0.37;
@@ -308,38 +345,98 @@ function buildCar(id: CarId, design: CarDesign): CarParts {
   }
   const dashU = design.cabin[0][0] - 0.18;
   const roofTop = design.roof.reduce((top, [, v]) => Math.max(top, v), 0);
-  const dashSize = design.sporty ? 0.17 : 0.25;
-  const interior = [
-    new RoundedBoxGeometry(cabinW - 0.055, 0.095, 0.26, 2, 0.03).translate(0, belt + 0.012, dashU),
-    new RoundedBoxGeometry(0.19, 0.12, 0.61, 2, 0.023).translate(0, belt - 0.076, dashU - 0.45),
-    box([dashSize + 0.027, 0.086, 0.032], [0, belt + 0.095, dashU - 0.096], [-0.13, 0, 0]),
-    box([0.255, 0.077, 0.069], [0.3, belt + 0.095, dashU - 0.102], [-0.14, 0, 0]),
-    // Interior rally windshield header bar & center rear-view mirror
-    box([cabinW * 0.72, 0.032, 0.055], [0, roofTop - 0.055, design.roof[0][0] - 0.02]),
+  const dashSize = design.sporty ? 0.24 : 0.30;
+  const floorY = Math.max(bottom + 0.09, belt - 0.44);
+  const cutFront = dashU + 0.14;
+  const cabinRearU = design.cabin.reduce((minU, [u]) => Math.min(minU, u), Infinity);
+  const cutRear = Math.max(rearU + 0.35, cabinRearU + 0.35);
+  const steeringY = design.sporty && id === 'lambo' ? belt - 0.01 : belt + 0.03;
+  const panelInnerX = cabinW / 2 - 0.075;
+  const consoleLen = Math.max(0.76, cutFront - cutRear - 0.22);
+  const consoleZ = cutFront - 0.24 - consoleLen / 2;
+  const consoleH = Math.max(0.24, belt - floorY - 0.06);
+
+  const interior: THREE.BufferGeometry[] = [
+    // Cabin floor mat & sloped firewall sealing the front footwell
+    box([cabinW - 0.1, 0.024, cutFront - cutRear + 0.06], [0, floorY + 0.012, (cutFront + cutRear) / 2]),
+    box([cabinW - 0.08, belt - floorY + 0.04, 0.05], [0, (belt + floorY) / 2, cutFront - 0.02], [0.22, 0, 0]),
+    // Sculpted upper dashboard cowl, lower knee panel & glovebox slab
+    new RoundedBoxGeometry(cabinW - 0.055, 0.095, 0.30, 2, 0.03).translate(0, belt + 0.01, dashU - 0.01),
+    new RoundedBoxGeometry(cabinW - 0.08, Math.max(0.16, belt - floorY - 0.16), 0.18, 2, 0.025).translate(0, (belt + floorY) / 2 + 0.04, dashU + 0.02),
+    // Recessed instrument binnacle behind steering wheel & center infotainment bezel
+    box([0.30, 0.105, 0.085], [0.3, belt + 0.092, dashU - 0.11], [0.14, 0, 0]),
+    box([dashSize + 0.036, 0.125, 0.038], [-0.04, belt + 0.072, dashU - 0.115], [0.14, 0, 0]),
+    // Full center console tunnel extending from firewall back between the bucket seats
+    new RoundedBoxGeometry(0.23, consoleH, consoleLen, 2, 0.024).translate(0, floorY + consoleH / 2, consoleZ),
+    // Gear shifter boot & vertical rally handbrake grip
+    new THREE.CylinderGeometry(0.022, 0.052, 0.075, 10).translate(0.03, floorY + consoleH + 0.038, dashU - 0.34),
+    new THREE.CylinderGeometry(0.013, 0.016, 0.21, 8).rotateX(-0.28).translate(-0.06, floorY + consoleH + 0.10, dashU - 0.43),
+    // Steering column shaft joining wheel hub cleanly into the dashboard
+    new THREE.CylinderGeometry(0.024, 0.03, 0.24, 12).rotateX(Math.PI / 2 + 0.35).translate(0.3, steeringY - 0.12 * Math.sin(0.35), dashU - 0.24 + 0.12 * Math.cos(0.35)),
+    // Interior rally windshield header bar, dual sun visors & rear-view mirror
+    box([cabinW * 0.78, 0.034, 0.06], [0, roofTop - 0.055, design.roof[0][0] - 0.02]),
     box([0.016, 0.065, 0.02], [0, roofTop - 0.095, design.roof[0][0] - 0.05]),
     new RoundedBoxGeometry(0.19, 0.055, 0.022, 2, 0.008).translate(0, roofTop - 0.13, design.roof[0][0] - 0.06),
   ];
-  const upholstery: THREE.BufferGeometry[] = [];
-  const instruments: THREE.BufferGeometry[] = [box([dashSize, 0.062, 0.012], [0, belt + 0.095, dashU - 0.12], [-0.13, 0, 0])];
-  const steering: THREE.BufferGeometry[] = [
-    new THREE.TorusGeometry(0.125, 0.018, 9, 28),
-    new RoundedBoxGeometry(0.132, 0.072, 0.036, 2, 0.016),
-    box([0.044, 0.099, 0.029], [0, -0.063, 0]),
-    box([0.21, 0.023, 0.025], [0, 0.013, 0]),
+  const upholstery: THREE.BufferGeometry[] = [
+    // Padded center armrest cushion atop the rear console tunnel
+    new RoundedBoxGeometry(0.19, 0.055, 0.30, 2, 0.02).translate(0, floorY + consoleH + 0.028, dashU - 0.66),
   ];
+  const instruments: THREE.BufferGeometry[] = [];
+  const steering: THREE.BufferGeometry[] = [
+    new THREE.TorusGeometry(0.125, 0.018, 10, 32),
+    new RoundedBoxGeometry(0.122, 0.066, 0.034, 2, 0.015),
+    box([0.042, 0.099, 0.027], [0, -0.063, 0]),
+    box([0.21, 0.022, 0.024], [0, 0.012, 0]),
+  ];
+  // Footwell pedals (gas, brake, clutch) mounted ahead of driver seat
+  for (const [px, pw, ph] of [[0.20, 0.032, 0.088], [0.30, 0.048, 0.062], [0.39, 0.040, 0.062]] as const) {
+    chrome.push(box([pw, ph, 0.012], [px, floorY + 0.085, dashU + 0.02], [0.38, 0, 0]));
+    trim.push(box([0.008, 0.11, 0.008], [px, floorY + 0.14, dashU + 0.04], [0.22, 0, 0]));
+  }
+  // Shifter stalk, metallic knob & console brushed trim rings
+  chrome.push(new THREE.CylinderGeometry(0.009, 0.009, 0.11, 10).translate(0.03, floorY + consoleH + 0.105, dashU - 0.34));
+  chrome.push(new THREE.SphereGeometry(0.022, 12, 10).translate(0.03, floorY + consoleH + 0.165, dashU - 0.34));
+  chrome.push(box([cabinW - 0.12, 0.014, 0.016], [0, belt - 0.02, dashU - 0.135]));
+  // Rally handbrake grip cap
+  accents.push(new THREE.CylinderGeometry(0.019, 0.018, 0.075, 10).rotateX(-0.28).translate(-0.06, floorY + consoleH + 0.195, dashU - 0.458));
+  // Twin cupholders recessed behind gear shifter
+  for (const cz of [dashU - 0.48, dashU - 0.56]) {
+    trim.push(new THREE.TorusGeometry(0.031, 0.005, 6, 16).rotateX(Math.PI / 2).translate(0.045, floorY + consoleH + 0.004, cz));
+  }
+  // Dual sun visors tucked beneath the header bar
   for (const side of [-1, 1]) {
-    const x = side * 0.3;
-    upholstery.push(new RoundedBoxGeometry(0.39, 0.091, 0.43, 2, 0.04).translate(x, belt - 0.19, dashU - 0.66));
-    upholstery.push(new RoundedBoxGeometry(0.39, 0.35, 0.104, 2, 0.045).rotateX(-0.17).translate(x, belt - 0.035, dashU - 0.86));
-    upholstery.push(new RoundedBoxGeometry(0.21, 0.14, 0.087, 2, 0.042).translate(x, belt + 0.18, dashU - 0.90));
-    for (const edge of [-1, 1]) upholstery.push(box([0.066, 0.077, 0.36], [x + edge * 0.145, belt - 0.147, dashU - 0.65]));
-    interior.push(box([0.018, 0.13, 0.48], [side * (cabinW / 2 - 0.075), belt - 0.058, dashU - 0.49]));
-    instruments.push(box([0.014, 0.013, 0.53], [side * (cabinW / 2 - 0.086), belt + 0.009, dashU - 0.51]));
-    instruments.push(new THREE.TorusGeometry(0.022, 0.003, 5, 16).translate(0.3 + side * 0.073, belt + 0.096, dashU - 0.145));
+    trim.push(new RoundedBoxGeometry(cabinW * 0.28, 0.018, 0.10, 2, 0.006).rotateX(0.2).translate(side * (cabinW * 0.22), roofTop - 0.072, design.roof[0][0] - 0.08));
   }
-  for (let vent = -4; vent <= 4; vent += 1) {
-    interior.push(box([0.17, 0.007, 0.042], [0, belt + 0.033 + vent * 0.005, dashU - 0.128]));
+  // Full-height sport bucket seats & inner door cards
+  const seatBaseY = floorY + 0.08;
+  const seatSpan = Math.max(0.75, cutFront - cutRear - 0.06);
+  const doorH = Math.max(0.26, belt - floorY);
+  const doorZ = (cutFront + cutRear) / 2;
+  for (const side of [-1, 1]) {
+    const x = side * 0.31;
+    // Seat cushion, reclined backrest, headrest & lateral rally bolsters
+    upholstery.push(new RoundedBoxGeometry(0.39, 0.095, 0.44, 2, 0.038).translate(x, seatBaseY, dashU - 0.64));
+    upholstery.push(new RoundedBoxGeometry(0.39, Math.max(0.34, belt - seatBaseY + 0.12), 0.105, 2, 0.042).rotateX(-0.17).translate(x, seatBaseY + 0.21, dashU - 0.84));
+    upholstery.push(new RoundedBoxGeometry(0.21, 0.135, 0.085, 2, 0.038).translate(x, seatBaseY + 0.44, dashU - 0.88));
+    for (const edge of [-1, 1]) upholstery.push(box([0.066, 0.082, 0.38], [x + edge * 0.155, seatBaseY + 0.048, dashU - 0.63]));
+    // Full-height inner door panel reaching cleanly down to floorY
+    interior.push(box([0.036, doorH, seatSpan], [side * panelInnerX, floorY + doorH / 2, doorZ]));
+    // Padded door armrest
+    upholstery.push(new RoundedBoxGeometry(0.062, 0.042, 0.48, 2, 0.014).translate(side * (panelInnerX - 0.032), belt - 0.13, dashU - 0.50));
+    // Metallic window-sill trim strip & interior chrome door pull handle
+    chrome.push(box([0.014, 0.014, seatSpan - 0.12], [side * (panelInnerX - 0.018), belt + 0.008, doorZ]));
+    chrome.push(box([0.018, 0.022, 0.11], [side * (panelInnerX - 0.034), belt - 0.065, dashU - 0.34]));
+    // Side dashboard AC vent louvers
+    for (let v = -2; v <= 2; v += 1) {
+      trim.push(box([0.095, 0.006, 0.032], [side * (cabinW * 0.36), belt + 0.025 + v * 0.008, dashU - 0.132]));
+    }
   }
+  for (let vent = -3; vent <= 3; vent += 1) {
+    trim.push(box([0.16, 0.006, 0.036], [-0.04, belt - 0.012 + vent * 0.006, dashU - 0.132]));
+  }
+  // Tiny indicator bar under infotainment so merged `instruments` is non-empty
+  instruments.push(box([dashSize - 0.04, 0.008, 0.008], [-0.04, belt + 0.004, dashU - 0.136]));
   const tireProfile = [
     [wheel * 0.62, -0.11], [wheel * 0.9, -0.12], [wheel * 0.99, -0.09], [wheel, 0], [wheel * 0.99, 0.09], [wheel * 0.9, 0.12], [wheel * 0.62, 0.11],
   ].map(([r, y]) => new THREE.Vector2(r, y));
@@ -385,8 +482,20 @@ function buildCar(id: CarId, design: CarDesign): CarParts {
   } else if (design.sporty) {
     trim.push(box([width * 0.67, 0.065, 0.155], [0, belt + 0.035, rearU + 0.11]));
   }
+  // Hollow cabin: left & right outer side walls preserve wheel arches & silhouette,
+  // while the center floor pan recesses down to floorY so the cockpit interior is open.
+  const innerW = cabinW - 0.16;
+  const sideW = Math.max(0.14, (width - innerW) / 2);
+  const outerShape = bodyShape(design);
+  const centerShape = bodyShapeRecessed(design, cutFront, cutRear, floorY);
+  const leftWall = extrude(outerShape, sideW, 0.045);
+  leftWall.translate((width - sideW) / 2, 0, 0);
+  const rightWall = extrude(outerShape, sideW, 0.045);
+  rightWall.translate(-(width - sideW) / 2, 0, 0);
+  const centerBody = extrude(centerShape, innerW + 0.06, 0.035);
+  const hollowBody = sculpt(merge([leftWall, rightWall, centerBody]), halfLength, bottom, belt, 0.07, 0.16);
   return {
-    body: sculpt(extrude(bodyShape(design), width, 0.07), halfLength, bottom, belt, 0.07, 0.16),
+    body: hollowBody,
     glass: sculpt(extrude(outlineShape(design.cabin), cabinW, 0.04), halfLength, belt, roofTop, 0.2, 0.1),
     roof: merge([sculpt(extrude(outlineShape(design.roof), cabinW + 0.02, 0.025), halfLength, belt, roofTop, 0.2, 0.1), ...pillars]),
     trim: merge(trim), chrome: merge(chrome), interior: merge(interior),
@@ -429,6 +538,147 @@ function plateTexture(text: string) {
   return texture;
 }
 
+function gaugeClusterTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 176;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#090e11';
+    ctx.fillRect(0, 0, 512, 176);
+    ctx.strokeStyle = '#1f363c';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, 504, 168);
+
+    const drawDial = (cx: number, cy: number, r: number, color: string, label: string, val: string) => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, Math.PI * 0.78, Math.PI * 2.22);
+      ctx.strokeStyle = '#24353a';
+      ctx.lineWidth = 10;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, Math.PI * 0.78, Math.PI * 1.9);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 10;
+      ctx.stroke();
+
+      for (let i = 0; i <= 10; i += 1) {
+        const a = Math.PI * 0.78 + (i / 10) * Math.PI * 1.44;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * (r - 16), cy + Math.sin(a) * (r - 16));
+        ctx.lineTo(cx + Math.cos(a) * (r - 6), cy + Math.sin(a) * (r - 6));
+        ctx.strokeStyle = i >= 8 ? '#ff5538' : '#b8d3d6';
+        ctx.lineWidth = i % 2 === 0 ? 3.5 : 2;
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(Math.PI * 1.65) * (r - 20), cy + Math.sin(Math.PI * 1.65) * (r - 20));
+      ctx.strokeStyle = '#ff5035';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#e5ecee';
+      ctx.fill();
+
+      ctx.fillStyle = '#e8f5f2';
+      ctx.font = 'bold 20px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(val, cx, cy + 36);
+      ctx.fillStyle = '#6f9296';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(label, cx, cy + 52);
+    };
+
+    drawDial(126, 94, 62, '#ff683b', 'RPM x1000', '5.8');
+    drawDial(386, 94, 62, '#4ce5d4', 'KM/H', 'RALLY');
+
+    ctx.fillStyle = '#122226';
+    ctx.fillRect(216, 40, 80, 96);
+    ctx.strokeStyle = '#36585e';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(216, 40, 80, 96);
+    ctx.fillStyle = '#53f2de';
+    ctx.font = 'bold 54px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('4', 256, 98);
+    ctx.fillStyle = '#8cb3b5';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText('GEAR', 256, 122);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function infotainmentTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 224;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#0d1719';
+    ctx.fillRect(0, 0, 512, 224);
+    ctx.strokeStyle = '#274447';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(4, 4, 504, 216);
+
+    // Subtle terrain contour grid on left map panel
+    ctx.fillStyle = '#122324';
+    ctx.fillRect(18, 36, 300, 170);
+    ctx.strokeStyle = '#1e3a3b';
+    ctx.lineWidth = 1.5;
+    for (let x = 48; x < 318; x += 34) {
+      ctx.beginPath(); ctx.moveTo(x, 36); ctx.lineTo(x, 206); ctx.stroke();
+    }
+    for (let y = 66; y < 206; y += 34) {
+      ctx.beginPath(); ctx.moveTo(18, y); ctx.lineTo(318, y); ctx.stroke();
+    }
+    // Winding rally route line
+    ctx.beginPath();
+    ctx.moveTo(46, 186);
+    ctx.bezierCurveTo(96, 160, 82, 108, 152, 118);
+    ctx.bezierCurveTo(222, 128, 204, 62, 286, 62);
+    ctx.strokeStyle = '#48f0d8';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(152, 118, 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffb84d';
+    ctx.fill();
+
+    // Right telemetry bars
+    ctx.fillStyle = '#89b4b0';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText('DEO RUNG MU', 18, 26);
+    ctx.fillStyle = '#48f0d8';
+    ctx.fillText('LIVE TELEMETRY', 338, 26);
+
+    const bars = [
+      ['TEMP', 0.62, '#51e0c4'],
+      ['TURBO', 0.78, '#ffae42'],
+      ['GRIP', 0.44, '#ff6844'],
+      ['DIFF', 0.85, '#6ce5ff'],
+    ] as const;
+    bars.forEach(([label, pct, color], i) => {
+      const y = 52 + i * 40;
+      ctx.fillStyle = '#b4cccc';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText(label, 336, y);
+      ctx.fillStyle = '#1b2c2e';
+      ctx.fillRect(336, y + 8, 156, 12);
+      ctx.fillStyle = color;
+      ctx.fillRect(336, y + 8, 156 * pct, 12);
+    });
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function useCarMaterials(id: CarId, design: CarDesign, quality: GraphicsQuality) {
   const envMap = useStudioEnvironment();
   const materials = useMemo(() => {
@@ -442,9 +692,12 @@ function useCarMaterials(id: CarId, design: CarDesign, quality: GraphicsQuality)
       glass: new THREE.MeshStandardMaterial({ color: '#29454a', metalness: 0.19, roughness: 0.15, envMap, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.FrontSide }),
       trim: new THREE.MeshStandardMaterial({ color: '#0d0e10', metalness: 0.4, roughness: 0.3, envMap, envMapIntensity: 0.6 }),
       chrome: new THREE.MeshStandardMaterial({ color: '#e4e6e8', metalness: 1, roughness: 0.12, envMap }),
-      interior: new THREE.MeshStandardMaterial({ color: '#292b2f', roughness: 0.71 }),
-      upholstery: new THREE.MeshStandardMaterial({ color: seats[id], roughness: 0.83 }),
-      instruments: new THREE.MeshBasicMaterial({ color: id === 'lambo' ? '#ec9c60' : '#8fc7e0' }),
+      interior: new THREE.MeshStandardMaterial({ color: '#25282c', roughness: 0.78 }),
+      upholstery: new THREE.MeshStandardMaterial({ color: seats[id], roughness: 0.85 }),
+      instruments: new THREE.MeshBasicMaterial({ color: id === 'lambo' ? '#ec9c60' : '#4de0cd' }),
+      gaugeScreen: new THREE.MeshBasicMaterial({ map: gaugeClusterTexture() }),
+      infotainmentScreen: new THREE.MeshBasicMaterial({ map: infotainmentTexture() }),
+      rallyRed: new THREE.MeshStandardMaterial({ color: '#e03224', roughness: 0.42 }),
       accents: new THREE.MeshStandardMaterial({ color: '#353d41', roughness: 0.45, metalness: 0.47, envMap }),
       head: new THREE.MeshBasicMaterial({ color: '#f4f8ff', toneMapped: false }),
       tail: new THREE.MeshBasicMaterial({ color: '#ff2a1f', toneMapped: false }),
@@ -467,7 +720,7 @@ function useCarMaterials(id: CarId, design: CarDesign, quality: GraphicsQuality)
   }, [materials, timeOfDay]);
   useEffect(() => () => {
     for (const material of Object.values(materials)) {
-      if (material instanceof THREE.MeshStandardMaterial && material.map) material.map.dispose();
+      if ('map' in material && material.map) material.map.dispose();
       material.dispose();
     }
   }, [materials]);
@@ -483,12 +736,12 @@ export function ModernCar({ id, quality, speed = 0, steer = 0, local = false, co
   const wheels = useRef<THREE.Group>(null);
   const chassis = useRef<THREE.Group>(null);
   const cabin = useRef<THREE.Group>(null);
-  const steering = useRef<THREE.Mesh>(null);
+  const steering = useRef<THREE.Group>(null);
   const worldPosition = useMemo(() => new THREE.Vector3(), []);
   const cast = quality === 'high';
   useEffect(() => {
-    m.glass.opacity = cockpitView ? 0.12 : 0.46;
-  }, [cockpitView, m.glass]);
+    m.glass.opacity = 0.46;
+  }, [m.glass]);
   useFrame(({ camera }, delta) => {
     const live = local ? walkFrame.pose?.ride : null;
     const currentSpeed = useNavTelemetry && navigatorSmoothCar.valid ? navigatorSmoothCar.speed : live?.kind === 'car' ? live.speed : speed;
@@ -512,6 +765,8 @@ export function ModernCar({ id, quality, speed = 0, steer = 0, local = false, co
   const track = design.width / 2 - 0.13;
   const belt = Math.max(...design.lower.map(([, height]) => height));
   const dashU = design.cabin[0][0] - 0.18;
+  const dashSize = design.sporty ? 0.24 : 0.30;
+  const steeringY = design.sporty && id === 'lambo' ? belt - 0.01 : belt + 0.03;
   return <group name={CAR_MODELS[id].name}>
     <group ref={chassis} dispose={null}>
     <mesh geometry={parts.body} material={m.paint} castShadow={cast} receiveShadow />
@@ -523,8 +778,25 @@ export function ModernCar({ id, quality, speed = 0, steer = 0, local = false, co
       <mesh geometry={parts.interior} material={m.interior} />
       <mesh geometry={parts.upholstery} material={m.upholstery} />
       <mesh geometry={parts.instruments} material={m.instruments} />
-      <group position={[0.3, belt + 0.10, dashU - 0.24]} rotation={[-0.35, 0, 0]}>
-        <mesh ref={steering} geometry={parts.steering} material={m.interior} />
+      {/* Detailed digital rally gauge cluster behind wheel */}
+      <mesh position={[0.3, belt + 0.092, dashU - 0.155]} rotation={[0.14, Math.PI, 0]} material={m.gaugeScreen}>
+        <planeGeometry args={[0.26, 0.088]} />
+      </mesh>
+      {/* Crisp navigation / telemetry center display */}
+      <mesh position={[-0.04, belt + 0.072, dashU - 0.138]} rotation={[0.14, Math.PI, 0]} material={m.infotainmentScreen}>
+        <planeGeometry args={[dashSize + 0.012, 0.104]} />
+      </mesh>
+      {/* Full 360° steering wheel with red 12-o'clock rally centering band */}
+      <group position={[0.3, steeringY, dashU - 0.24]} rotation={[-0.35, 0, 0]}>
+        <group ref={steering}>
+          <mesh geometry={parts.steering} material={m.interior} />
+          <mesh position={[0, 0.125, 0]} material={m.rallyRed}>
+            <boxGeometry args={[0.026, 0.042, 0.042]} />
+          </mesh>
+          <mesh position={[0, 0, -0.02]} material={m.chrome}>
+            <cylinderGeometry args={[0.016, 0.016, 0.008, 12]} />
+          </mesh>
+        </group>
       </group>
     </group>
     <mesh geometry={parts.bumper} material={m.trim} />
@@ -534,7 +806,7 @@ export function ModernCar({ id, quality, speed = 0, steer = 0, local = false, co
     <mesh position={[0, design.bottom + 0.23, frontU + 0.113]} material={m.plate}><planeGeometry args={[0.36, 0.09]} /></mesh>
     <mesh position={[0, design.rear.v - 0.16, rearU - 0.102]} rotation={[0, Math.PI, 0]} material={m.plate}><planeGeometry args={[0.36, 0.09]} /></mesh>
     {children}
-    <mesh geometry={parts.glass} material={m.glass} renderOrder={2} />
+    <mesh geometry={parts.glass} material={m.glass} visible={!cockpitView} renderOrder={2} />
     </group>
     <group ref={wheels}>
       {[[track, design.wheelbase / 2], [-track, design.wheelbase / 2], [track, -design.wheelbase / 2], [-track, -design.wheelbase / 2]].map(([x, z]) =>
