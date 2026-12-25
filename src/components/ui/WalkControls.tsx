@@ -18,7 +18,7 @@ const VEHICLE_LABELS = { forward: 'Tiến xe', back: 'Lùi xe', left: 'Rẽ trá
 function RideControls() {
   const racing = useWalkStore((state) => Boolean(state.localPose?.race));
   const memberId = useAuthStore((state) => state.currentMember?.id);
-  const waiting = useRaceStore((state) => state.view?.room?.phase === 'waiting' && state.view.room.drivers.some((driver) => driver.memberId === memberId));
+  const waiting = useRaceStore((state) => state.view?.room?.phase === 'waiting' && state.view.room.teams.some((team) => team.driverId === memberId || team.navigatorId === memberId));
   const ride = useWalkStore((state) => state.localPose?.ride ? getRideId(state.localPose.ride) : null);
   const nearby = useWalkStore((state) => nearbyRide(state.localPose, state));
   const pending = useWalkStore((state) => state.ridePending);
@@ -58,6 +58,7 @@ function RideControls() {
 
 export function WalkControls() {
   const walking = useWalkStore((s) => s.localPose !== null);
+  const raceRole = useWalkStore((s) => s.localPose?.raceRole);
   const ride = useWalkStore((s) => s.localPose?.ride?.kind);
   const sprint = useWalkStore((s) => s.sprintEnabled);
   const resting = useWalkStore((s) => Boolean(s.localPose?.furniture || s.localPose?.lift));
@@ -82,7 +83,7 @@ export function WalkControls() {
 
   return (
     <>
-    {ride !== 'swing' && !resting && <div className="fixed left-3 bottom-[9.85rem] md:bottom-[7.7rem] xl:left-5 xl:bottom-[4.1rem] z-20 grid grid-cols-3 gap-1 touch-none [@media(pointer:fine)]:hidden" role="group" aria-label={ride ? 'Điều khiển xe' : 'Điều khiển di chuyển'}>
+    {ride !== 'swing' && raceRole !== 'navigator' && !resting && <div className="fixed left-3 bottom-[9.85rem] md:bottom-[7.7rem] xl:left-5 xl:bottom-[4.1rem] z-20 grid grid-cols-3 gap-1 touch-none [@media(pointer:fine)]:hidden" role="group" aria-label={ride ? 'Điều khiển xe' : 'Điều khiển di chuyển'}>
       {DIRECTIONS.map(({ id, label, Icon, cell }) => (
         <button
           key={id}

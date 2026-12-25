@@ -3,7 +3,8 @@ import { isStandingGesture, type StandingGesture } from './standingGestures.js';
 import { LANDMARKS, POND_PIER, hitsLandmark, isPavilionDeck, isPierDeck, walkablePier } from './mapLandmarks.js';
 import { BIKE_PARKING, CAR_MODELS, CAR_PARK, GARAGE, garageDoorway, garageWall, inCarPark, isBikeId, isCarId, MAP_RIDES, SWING, VEHICLE_SPEED, type MapRide, type MovingRide, type RidePosition, type VehicleId } from './mapRides.js';
 import { canWalkInLodge, hitsLodge, isLodgeFloor, isLodgeFurniture, lodgeDoorway, lodgeFloorY, lodgeFurnitureSpot, lodgeLocal, lodgeWorld, lodgeWorldYaw, LODGE, LODGE_ENTRY, LODGE_LIFT, withinLodge, type LodgeFloor, type LodgeFurnitureId, type LodgeFurnitureKind } from './lodge.js';
-import { inRaceApproach, isRaceId, raceGround, raceVehicleBlocked, RACE_GATE, RACE_SPEED } from './raceTrack.js';
+import { inRaceApproach, inRaceBounds, isRaceId, raceGround, raceVehicleBlocked, RACE_GATE, RACE_SPEED } from './raceTrack.js';
+import type { RallyRole } from '../types/raceGame.js';
 import { DRIVE_ROUTES, RESERVED_PLOTS, routeDistance, villaRoadEdge, villaTurnaroundEdge, WALK_ROUTES } from './mapRoutes.js';
 import { canWalkInVilla, hitsVilla, inVillaDistrict, isVillaLocation, nearVillaDoor, villaBySeat, villaDoorway, villaFloorHeight, villaLocal, villaNextLevel, villaPlotDistance, VILLAS, VILLA_DOOR, VILLA_LOT, type VillaLocation, type VillaSeat } from './villaDistrict.js';
 
@@ -31,6 +32,9 @@ export interface WalkPose {
   furniture?: LodgeFurnitureId;
   lift?: true;
   race?: string;
+  raceRole?: RallyRole;
+  raceTeamId?: string;
+  fall?: number;
   horn?: number;
   villa?: VillaLocation;
 }
@@ -274,9 +278,18 @@ export function isWalkPose(pose: unknown): pose is WalkPose {
     return canWalkInVilla(home, villaLocal(home, x, z), villa.level);
   }
   if (race !== undefined) {
-    return isRaceId(race) && floor === undefined && furniture === undefined && lift === undefined && !gesture && !height &&
-      ride?.kind === 'car' && isCarId(ride.id) && typeof ride.speed === 'number' && ride.speed >= -RACE_SPEED.reverse && ride.speed <= RACE_SPEED.boosted &&
-      typeof ride.steer === 'number' && Math.abs(ride.steer) <= 1 && !raceVehicleBlocked(x, z, yaw);
+    const { raceRole, raceTeamId, fall } = pose as WalkPose;
+    if (!isRaceId(race) || floor !== undefined || furniture !== undefined || lift !== undefined || gesture || height) return false;
+    if (raceTeamId !== undefined && !isRaceId(raceTeamId)) return false;
+    if (raceRole === 'navigator') {
+      return ride === undefined && inRaceBounds(x, z);
+    }
+    if (fall !== undefined && (typeof fall !== 'number' || !Number.isFinite(fall) || fall < 0 || fall > 60)) return false;
+    const validCar = ride?.kind === 'car' && isCarId(ride.id) && typeof ride.speed === 'number' &&
+      ride.speed >= -RACE_SPEED.reverse && ride.speed <= RACE_SPEED.boosted * 1.1 &&
+      typeof ride.steer === 'number' && Math.abs(ride.steer) <= 1;
+    if (!validCar) return false;
+    return fall && fall > 0 ? inRaceBounds(x, z) : !raceVehicleBlocked(x, z, yaw);
   }
   if (floor !== undefined) {
     if (!isLodgeFloor(floor) || ride !== undefined) return false;

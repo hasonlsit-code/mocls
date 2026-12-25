@@ -349,20 +349,31 @@ export function stopAtRaceGate() {
   }
 }
 
-export function setRaceGrid(race: string, slot: number) {
+export function setRaceGrid(race: string, slot: number, role: 'driver' | 'navigator' = 'driver', teamId?: string) {
   const pose = walkFrame.pose;
-  if (pose?.ride?.kind !== 'car' || !rideLease || pose.race === race) return false;
+  if (!pose || (pose.race === race && pose.raceRole === role)) return false;
   const { x, z, yaw } = raceGrid(slot);
   walkFrame.raceSlot = slot;
   walkFrame.raceWaiting = false;
-  setWorldPose({ x, z, yaw, race, moving: false, ride: { ...pose.ride, speed: 0, steer: 0 } }, 'third');
+  if (role === 'navigator') {
+    if (rideLease) cancelRideLease();
+    setWorldPose({ x, z, yaw, race, raceRole: 'navigator', raceTeamId: teamId, moving: false }, 'first');
+    return true;
+  }
+  if (pose.ride?.kind !== 'car' || !rideLease) return false;
+  setWorldPose({ x, z, yaw, race, raceRole: 'driver', raceTeamId: teamId, moving: false, ride: { ...pose.ride, speed: 0, steer: 0 } }, 'third');
   return true;
 }
 
 export function returnFromRace() {
   const pose = walkFrame.pose;
   walkFrame.raceWaiting = false;
-  if (!pose?.race || pose.ride?.kind !== 'car') return;
+  if (!pose?.race) return;
+  if (pose.raceRole === 'navigator' || pose.ride?.kind !== 'car') {
+    const exit = raceExit(walkFrame.raceSlot);
+    setWorldPose({ x: exit.x, z: exit.z, yaw: exit.yaw, moving: false }, 'third');
+    return;
+  }
   setWorldPose({ ...raceExit(walkFrame.raceSlot), moving: false, ride: { ...pose.ride, speed: 0, steer: 0 } }, 'third');
 }
 

@@ -120,7 +120,7 @@ export function App() {
       if (auth.phase !== 'ready' || !auth.currentMember || e.repeat || e.altKey || e.ctrlKey || e.metaKey || ui.chillMode || ui.isSettingsOpen || useWalkStore.getState().houseEntry ||
         document.activeElement?.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('dialog[open]')) return;
       if (e.code === 'KeyB' && soundCarHorn()) { e.preventDefault(); return; }
-      if (walkFrame.pose?.race && e.code !== 'KeyE') return;
+      if (walkFrame.pose?.race) return;
 
       // 1–9 pick those floors, 0 is floor 10 and minus is the roof terrace.
       const liftKey = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1] ?? (e.code === 'Minus' || e.code === 'NumpadSubtract' ? '-' : null);

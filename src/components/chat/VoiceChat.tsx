@@ -1,29 +1,21 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { AudioLines, LogOut, Mic, MicOff, Volume2 } from 'lucide-react';
-import { joinVoiceChat, type VoiceChatState } from '../../services/voiceChat';
-import { useAuthStore } from '../../stores/useAuthStore';
+import { joinSharedVoice, leaveSharedVoice, resumeSharedVoicePlayback, toggleSharedMic, useVoiceStore } from '../../stores/useVoiceStore';
 
 export function VoiceChat() {
-  const [state, setState] = useState<VoiceChatState | null>(null);
+  const state = useVoiceStore((s) => s.voice);
   const [open, setOpen] = useState(false);
-  const room = useRef<ReturnType<typeof joinVoiceChat> | null>(null);
   const control = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panelId = useId();
 
   useEffect(() => {
     const onPageHide = () => {
-      room.current?.close();
-      room.current = null;
-      setState(null);
+      leaveSharedVoice();
       setOpen(false);
     };
     window.addEventListener('pagehide', onPageHide);
-    return () => {
-      window.removeEventListener('pagehide', onPageHide);
-      room.current?.close();
-      room.current = null;
-    };
+    return () => window.removeEventListener('pagehide', onPageHide);
   }, []);
 
   useEffect(() => {
@@ -35,28 +27,8 @@ export function VoiceChat() {
     return () => window.removeEventListener('pointerdown', onPointerDown);
   }, [open]);
 
-  function join() {
-    room.current?.close();
-    room.current = null;
-    if (!window.isSecureContext || !window.RTCPeerConnection || !navigator.mediaDevices?.getUserMedia) {
-      setState({
-        status: 'error', connectedPeers: 0, microphone: 'off', playbackBlocked: false,
-        error: 'Hãy mở trang qua HTTPS hoặc localhost trên trình duyệt hỗ trợ mic.',
-      });
-      return;
-    }
-    const { mode, sessionToken, currentMember, seats } = useAuthStore.getState();
-    if (!currentMember || !sessionToken) return;
-    room.current = joinVoiceChat({
-      mode, sessionToken, memberId: currentMember.id,
-      memberIds: new Set(seats.map((seat) => seat.id)), onChange: setState,
-    });
-  }
-
   function leave() {
-    room.current?.close();
-    room.current = null;
-    setState(null);
+    leaveSharedVoice();
     setOpen(false);
     button.current?.focus();
   }
@@ -81,7 +53,7 @@ export function VoiceChat() {
         aria-controls={open ? panelId : undefined}
         title={buttonLabel}
         onClick={() => {
-          if (!state) join();
+          if (!state) joinSharedVoice();
           setOpen(!open);
         }}
         className={`hearth-pill flex min-h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium cursor-pointer ${micOn ? 'text-emerald-300' : 'text-ivory'}`}
@@ -101,18 +73,18 @@ export function VoiceChat() {
           </p>
           {state.error && <p role="alert" className="text-xs text-red-300">{state.error}</p>}
           {state.playbackBlocked && (
-            <button type="button" onClick={() => room.current?.resumePlayback()} className="flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-lg bg-ivory/10 px-2.5 text-xs text-ivory hover:bg-ivory/15">
+            <button type="button" onClick={resumeSharedVoicePlayback} className="flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-lg bg-ivory/10 px-2.5 text-xs text-ivory hover:bg-ivory/15">
               <Volume2 size={15} aria-hidden="true" /> Bật âm thanh thoại
             </button>
           )}
           <div className="flex flex-wrap gap-1.5">
             {state.status === 'error' ? (
-              <button type="button" onClick={join} className="min-h-9 cursor-pointer rounded-lg bg-campfire/20 px-2.5 text-xs font-medium text-campfire hover:bg-campfire/30">Thử lại</button>
+              <button type="button" onClick={joinSharedVoice} className="min-h-9 cursor-pointer rounded-lg bg-campfire/20 px-2.5 text-xs font-medium text-campfire hover:bg-campfire/30">Thử lại</button>
             ) : (
               <button
                 type="button"
                 disabled={requesting || (!micOn && state.status !== 'ready')}
-                onClick={() => { void room.current?.toggleMicrophone(); }}
+                onClick={toggleSharedMic}
                 className="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-campfire/20 px-2.5 text-xs font-medium text-campfire hover:bg-campfire/30 disabled:cursor-default disabled:opacity-50"
               >
                 <MicIcon size={15} aria-hidden="true" />

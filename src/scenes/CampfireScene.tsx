@@ -13,6 +13,8 @@ import { CampfireLandmarks } from '../components/environment/CampfireLandmarks';
 import { MapRoads } from '../components/environment/MapRoads';
 import { RideLandmarks } from '../components/environment/MapRides';
 import { RaceCourse, RaceEntrance } from '../components/environment/RaceCourse';
+import { RallyEffects3D } from '../components/environment/RallyEffects3D';
+import { useRaceStore } from '../stores/useRaceStore';
 import { isLodgeExterior } from '../config/lodge';
 import { LodgeBuilding } from '../components/environment/LodgeBuilding';
 import { VillaDistrict } from '../components/environment/VillaDistrict';
@@ -31,10 +33,10 @@ import { returnToSeat, selectCampfireMember, useWalkStore } from '../stores/useW
 import type { GraphicsQuality, Member } from '../types';
 import type { BulletinTab } from '../types/bulletin';
 
-function LocalWalker({ member, quality, reducedMotion, firstPerson }: { member: Member; quality: GraphicsQuality; reducedMotion: boolean; firstPerson: boolean }) {
+function LocalWalker({ member, coDriverMember, quality, reducedMotion, firstPerson }: { member: Member; coDriverMember?: Member | null; quality: GraphicsQuality; reducedMotion: boolean; firstPerson: boolean }) {
   const pose = useWalkStore((state) => state.localPose);
-  if (!pose) return null;
-  return <WalkingMember member={member} pose={pose} quality={quality} reducedMotion={reducedMotion} reaction={null} bubble={null} speaking={false} local firstPerson={firstPerson} onSelect={() => selectCampfireMember(member.id)} />;
+  if (!pose || (pose.race && pose.raceRole === 'navigator')) return null;
+  return <WalkingMember member={member} coDriverMember={coDriverMember} pose={pose} quality={quality} reducedMotion={reducedMotion} reaction={null} bubble={null} speaking={false} local firstPerson={firstPerson} onSelect={() => selectCampfireMember(member.id)} />;
 }
 
 function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (tab: BulletinTab) => void; onOpenShooting: () => void }) {
@@ -66,6 +68,12 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
   }, [camera, width, height, firstPerson, walking, walkView, panoramic]);
 
   const seats = useAuthStore((s) => s.seats);
+  const raceTeams = useRaceStore((s) => s.view?.room?.teams);
+  const localCoDriver = useMemo(() => {
+    if (!raceId || !currentMember || !raceTeams) return null;
+    const team = raceTeams.find((t) => t.driverId === currentMember.id);
+    return team?.navigatorId ? seats.find((m) => m.id === team.navigatorId) ?? null : null;
+  }, [raceId, currentMember, raceTeams, seats]);
 
   const onlinePresence = useCampfireStore((s) => s.onlinePresence);
   const speechBubbles = useCampfireStore((s) => s.speechBubbles);
@@ -115,7 +123,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
         shadow-camera-bottom={-18}
       />
 
-      {raceId ? <RaceCourse /> : <>
+      {raceId ? <><RaceCourse /><RallyEffects3D /></> : <>
       {/* Sky, Stars, Moon/Sun, Clouds, Fireflies & Rain */}
       <SkyAndAtmosphere
         preset={preset}
@@ -207,11 +215,19 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
       })}
       </>}
 
-      {walking && (walkView !== 'first' || riding) && currentMember && <LocalWalker key={raceId ?? 'meadow'} member={currentMember} quality={quality} reducedMotion={reducedMotion} firstPerson={walkView === 'first'} />}
+      {walking && (walkView !== 'first' || riding) && currentMember && <LocalWalker key={raceId ?? 'meadow'} member={currentMember} coDriverMember={localCoDriver} quality={quality} reducedMotion={reducedMotion} firstPerson={walkView === 'first'} />}
 
       {isAuthenticatedScene && seats.map((member) => {
         const peer = peerWalkers[member.id];
         if (!peer || peer.pose.race !== raceId || !onlinePresence[member.id] || member.id === currentMember?.id) return null;
+        // Hide standalone Navigator avatars during a race (they sit inside their team's car!).
+        if (raceId && peer.pose.raceRole === 'navigator') return null;
+        const peerCoDriver = raceId && raceTeams
+          ? (() => {
+              const team = raceTeams.find((t) => t.driverId === member.id);
+              return team?.navigatorId ? seats.find((m) => m.id === team.navigatorId) ?? null : null;
+            })()
+          : null;
         // Rooms only show the people inside them; anyone outdoors, on a balcony or on the roof can be seen from everywhere.
         const { floor: peerFloor, villa: peerVilla, x: peerX, z: peerZ } = peer.pose;
         if (peerVilla && (peerVilla.seat !== villaLocation?.seat ||
@@ -222,6 +238,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
           <WalkingMember
             key={`${member.id}-${raceId ?? 'meadow'}`}
             member={member}
+            coDriverMember={peerCoDriver}
             pose={peer.pose}
             reducedMotion={reducedMotion}
             quality={quality}

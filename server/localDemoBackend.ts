@@ -8,6 +8,7 @@ import { isWalkPose } from '../src/config/world';
 import { parseAvatarStyle } from '../src/config/avatarStyles';
 import type { AvatarConfig, MemberSettings } from '../src/types';
 import { readVoiceSignal } from '../src/types/voice';
+import { readRallySync } from '../src/types/raceGame';
 import { actOnCardRoom, createLocalCardRoomStore } from './campfireCardRoom';
 import { GameError } from './campfireCardRules';
 import { actOnSpyRoom, createLocalSpyRoomStore, SpyGameError } from './campfireSpyRoom';
@@ -796,6 +797,18 @@ export function campfireLocalBackendPlugin(): Plugin {
           return;
         }
         broadcastEvent('board', { memberId: authMember.id, message });
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      // RALLY CO-OP TELEMETRY & CALLOUTS
+      if (req.method === 'POST' && pathname === '/api/local-campfire/rally-sync') {
+        const message = readRallySync(body.message);
+        if (!message) {
+          sendJson(res, 400, { error: 'Tín hiệu đua không hợp lệ.' });
+          return;
+        }
+        broadcastEvent('rally_sync', { memberId: authMember.id, message });
         sendJson(res, 200, { ok: true });
         return;
       }

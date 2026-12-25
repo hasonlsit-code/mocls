@@ -16,7 +16,8 @@ import {
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useCampfireStore } from '../../stores/useCampfireStore';
 import { useUIStore } from '../../stores/useUIStore';
-import { raceFeedback, raceStep, raceTouch, resetRaceCar, useRaceStore } from '../../stores/useRaceStore';
+import { navigatorSmoothCar, raceFeedback, raceStep, raceTouch, resetRaceCar, sendRallyCallout, sendWasherAssist, stepNavigatorFrame, triggerWiper, useRaceStore } from '../../stores/useRaceStore';
+import { toggleSharedMic } from '../../stores/useVoiceStore';
 import { raceGround, RACE_SPEED } from '../../config/raceTrack';
 import { CAR_MODELS, garageDoorway, garageWall, SWING } from '../../config/mapRides';
 import { lodgeCameraBlocked, LODGE_ENTRY_OPEN } from '../../config/lodge';
@@ -70,11 +71,14 @@ export function CameraRig() {
 
   const updateLens = (pose: WalkPose | null, delta: number) => {
     if (!(camera instanceof THREE.PerspectiveCamera)) return;
-    const race = pose?.race && pose.ride?.kind === 'car' ? pose.ride : null;
-    const speed = race && !reducedMotion ? Math.abs(race.speed) : 0;
-    const fov = race ? 50 + speed / RACE_SPEED.boosted * 21 + (!reducedMotion && raceFeedback()?.boosting ? 4 : 0) : 44;
-    const far = race ? 540 : 180;
-    const next = THREE.MathUtils.damp(camera.fov, fov, 4.5, delta);
+    const isNav = pose?.race && pose.raceRole === 'navigator';
+    const raceSpeed = isNav ? navigatorSmoothCar.speed : pose?.race && pose.ride?.kind === 'car' ? pose.ride.speed : 0;
+    const boosting = isNav ? navigatorSmoothCar.boosting : Boolean(raceFeedback()?.boosting);
+    const speed = pose?.race && !reducedMotion ? Math.abs(raceSpeed) : 0;
+    // Dynamic high-speed rally FOV: 58° -> 88° at top speed -> 102° on Nitro Boost!
+    const fov = pose?.race ? 58 + Math.min(1, speed / RACE_SPEED.forward) * 30 + (!reducedMotion && boosting ? 14 : 0) : 44;
+    const far = pose?.race ? 640 : 180;
+    const next = THREE.MathUtils.damp(camera.fov, fov, 5.2, delta);
     if (Math.abs(camera.fov - next) > 0.015 || camera.far !== far) {
       camera.fov = Math.abs(fov - next) < 0.05 ? fov : next;
       camera.far = far;
@@ -126,12 +130,14 @@ export function CameraRig() {
     const aimX = pose.x + (wide ? widePan.current.x : 0);
     const aimZ = pose.z + (wide ? widePan.current.y : 0);
     const seatedKind = furnitureKind(pose);
-    const aimY = ground + (pose.race ? 1.36 : seatedKind === 'bed' || seatedKind === 'press' ? 0.7 : seatedKind === 'chair' || seatedKind === 'cycle' || ride?.kind === 'car' ? 0.94 : 1.02);
-    const rise = THREE.MathUtils.clamp((wide ? 0.50 : pose.race ? 0.24 : 0.29) - pitch, -0.06, wide ? 1.32 : 1.04);
+    const feedback = pose.race ? raceFeedback() : null;
+    const falling = Boolean(feedback?.falling);
+    const aimY = ground + (feedback?.fallY ?? 0) + (pose.race ? 1.38 : seatedKind === 'bed' || seatedKind === 'press' ? 0.7 : seatedKind === 'chair' || seatedKind === 'cycle' || ride?.kind === 'car' ? 0.94 : 1.02);
+    const rise = THREE.MathUtils.clamp((wide ? 0.50 : pose.race ? (falling ? 0.58 : 0.22) : 0.29) - pitch, -0.06, wide ? 1.32 : 1.04);
     const backX = -Math.sin(yaw) * Math.cos(rise);
     const backZ = -Math.cos(yaw) * Math.cos(rise);
     const up = Math.sin(rise);
-    let distance = pose.race ? (wide ? Math.max(10.2, wideDistance.current) : 6.05 + pace * 1.38) : wide ? wideDistance.current : ride?.kind === 'bike' ? 3.75 : ride?.kind === 'car' ? 5.6 : ride ? 4.45 : 3.4;
+    let distance = pose.race ? (wide ? Math.max(10.5, wideDistance.current) : falling ? 11.5 : 5.75 + pace * 1.65) : wide ? wideDistance.current : ride?.kind === 'bike' ? 3.75 : ride?.kind === 'car' ? 5.6 : ride ? 4.45 : 3.4;
     const garageOpen = garagePassable();
     for (let sample = 0.40; !pose.race && sample < distance; sample += 0.25) {
       const x = aimX + backX * sample;
@@ -149,11 +155,16 @@ export function CameraRig() {
     const cameraZ = aimZ + backZ * distance;
     const floor = pose.race ? raceGround(cameraX, cameraZ) : pose.floor !== undefined || pose.villa ? getPoseGround(pose) : getWalkingHeight(cameraX, cameraZ);
     const impact = pose.race && !reducedMotion ? raceFeedback()?.impact ?? 0 : 0;
-    const time = impact ? performance.now() * 0.075 : 0;
-    const bump = Math.sin(time) * impact * 0.13;
-    const lookAhead = pose.race ? 0.75 + pace * 1.25 : 0.22;
-    camera.position.set(cameraX + Math.cos(yaw) * bump, Math.max(aimY + up * distance + Math.cos(time * 1.37) * impact * 0.09, floor + 0.27), cameraZ - Math.sin(yaw) * bump);
+    const speedShake = pose.race && !reducedMotion && !falling ? Math.max(0, pace - 0.35) * 0.045 : 0;
+    const time = impact || speedShake ? performance.now() * 0.085 : 0;
+    const bump = Math.sin(time) * (impact * 0.16 + speedShake);
+    const lookAhead = pose.race ? 1.4 + pace * 2.2 : 0.22;
+    const camY = falling ? aimY + up * distance + 1.8 : Math.max(aimY + up * distance + Math.cos(time * 1.37) * (impact * 0.1 + speedShake), floor + 0.29);
+    camera.position.set(cameraX + Math.cos(yaw) * bump, camY, cameraZ - Math.sin(yaw) * bump);
     camera.lookAt(aimX + Math.sin(yaw) * lookAhead, aimY, aimZ + Math.cos(yaw) * lookAhead);
+    if (pose.race && !reducedMotion && feedback && !falling) {
+      camera.rotation.z += -feedback.gRoll * 0.26;
+    }
   };
 
   const lookFromSeatAt = ([x, y, z]: CameraPose['target']) => {
@@ -428,14 +439,31 @@ export function CameraRig() {
         boostKeys.current.add(event.code);
         return;
       }
-      if (walkFrame.pose?.race && event.code === 'KeyR') {
-        if (!event.repeat) resetRaceCar();
-        return;
+      if (walkFrame.pose?.race) {
+        if (event.code === 'KeyM' && !event.repeat) { event.preventDefault(); toggleSharedMic(); return; }
+        if (event.code === 'KeyV' && !event.repeat) { event.preventDefault(); toggleWalkView(); return; }
+        if (walkFrame.pose.raceRole === 'navigator') {
+          if (!event.repeat) {
+            if (event.code === 'KeyA' || event.code === 'ArrowLeft') { event.preventDefault(); sendRallyCallout('left'); }
+            else if (event.code === 'KeyD' || event.code === 'ArrowRight') { event.preventDefault(); sendRallyCallout('right'); }
+            else if (event.code === 'KeyS' || event.code === 'ArrowDown') { event.preventDefault(); sendRallyCallout('brake'); }
+            else if (event.code === 'KeyW' || event.code === 'ArrowUp') { event.preventDefault(); sendRallyCallout('gas'); }
+            else if (event.code === 'KeyQ') { event.preventDefault(); sendRallyCallout('cliff'); }
+            else if (event.code === 'KeyE') { event.preventDefault(); sendWasherAssist(); }
+          }
+          return;
+        }
+        if (event.code === 'KeyR' && !event.repeat) { resetRaceCar(); return; }
+        if (event.code === 'KeyF' && !event.repeat) { triggerWiper(); return; }
       }
       if (!WALK_KEYS[event.code] && event.code !== 'Space' && event.code !== 'KeyV') return;
       if (event.code === 'Space' && event.target instanceof HTMLElement && event.target.matches('button:focus-visible, a:focus-visible')) return;
       event.preventDefault();
       if (event.code === 'Space' || event.code === 'KeyV') {
+        if (event.code === 'Space' && walkFrame.pose?.race) {
+          keys.add('Space'); // Hold Space for rally handbrake drift!
+          return;
+        }
         if (!event.repeat) {
           if (event.code === 'Space') requestWalkJump();
           else toggleWalkView();
@@ -545,8 +573,40 @@ export function CameraRig() {
         // The store moved the player; the next frame picks up the new pose and resets the view.
         return;
       }
+      if (previous.race && previous.raceRole === 'navigator') {
+        stepNavigatorFrame(timeStep);
+        const navState = useRaceStore.getState();
+        const teamCarId = navState.view?.room?.teams.find((t) => t.teamId === navState.teamId)?.carId ?? 'car';
+        const carCfg = CAR_MODELS[teamCarId];
+        const carX = navigatorSmoothCar.valid ? navigatorSmoothCar.x : previous.x;
+        const carZ = navigatorSmoothCar.valid ? navigatorSmoothCar.z : previous.z;
+        const carY = navigatorSmoothCar.valid ? navigatorSmoothCar.y : raceGround(previous.x, previous.z);
+        const carYaw = navigatorSmoothCar.valid ? navigatorSmoothCar.yaw : previous.yaw;
+        const view = useWalkStore.getState().view;
+        const yaw = carYaw + rideAngles.current.yaw;
+        if (view === 'first') {
+          // Sit in the right passenger seat next to the Driver!
+          const side = -carCfg.seat[0];
+          const fwd = carCfg.seat[2] + 0.16;
+          const sin = Math.sin(carYaw);
+          const cos = Math.cos(carYaw);
+          const eyeY = Math.max(teamCarId === 'lambo' ? 0.78 : 0.85, carCfg.seat[1] + 1.2 * carCfg.scale);
+          camera.position.set(carX + side * cos + fwd * sin, carY + eyeY, carZ - side * sin + fwd * cos);
+          applySeatLook(yaw, rideAngles.current.pitch);
+        } else {
+          const back = navigatorSmoothCar.falling ? 11.5 : 6.2;
+          const h = navigatorSmoothCar.falling ? 4.8 : 2.85;
+          camera.position.set(carX - Math.sin(yaw) * back, carY + h, carZ - Math.cos(yaw) * back);
+          camera.lookAt(carX + Math.sin(carYaw) * 2.2, carY + 1.2, carZ + Math.cos(carYaw) * 2.2);
+        }
+        updateLens(previous, delta);
+        pose = { ...previous, x: carX, z: carZ, yaw: carYaw, moving: Math.abs(navigatorSmoothCar.speed) > 0.1 };
+        walkFrame.pose = pose;
+        walkPose.current = pose;
+        return;
+      }
       if (previous.race && activeRide?.kind === 'car') {
-        pose = raceStep({ ...previous, ride: activeRide, race: previous.race }, forward, right, !blocked && boostKeys.current.size > 0, timeStep);
+        pose = raceStep({ ...previous, ride: activeRide, race: previous.race }, forward, right, !blocked && walkKeys.current.has('Space'), !blocked && boostKeys.current.size > 0, timeStep);
       } else if (walkFrame.raceWaiting && activeRide?.kind === 'car') {
         pose = { ...previous, moving: false, ride: { ...activeRide, speed: 0, steer: 0 } };
       } else if (previous.furniture || previous.lift) {

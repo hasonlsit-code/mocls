@@ -8,6 +8,7 @@ import { furnitureKind, getPoseGround, type WalkPose } from '../../config/world'
 import { workoutPhase } from '../../config/workout';
 import { STANDING_GESTURES } from '../../config/standingGestures';
 import { walkFrame } from '../../stores/useWalkStore';
+import { navigatorSmoothCar, raceFeedback, rallyTelemetries } from '../../stores/useRaceStore';
 import type { ActiveReaction, ActiveSpeechBubble, GraphicsQuality, Member } from '../../types';
 import { StylizedChibiCharacter } from './StylizedChibiCharacter';
 import { Bicycle, Car, SwingSeat } from '../environment/MapRides';
@@ -19,6 +20,7 @@ const WORKOUT_LABELS = {
 
 interface WalkingMemberProps {
   member: Member;
+  coDriverMember?: Member | null;
   pose: WalkPose;
   reducedMotion: boolean;
   quality: GraphicsQuality;
@@ -30,7 +32,7 @@ interface WalkingMemberProps {
   firstPerson?: boolean;
 }
 
-export function WalkingMember({ member, pose, reducedMotion, quality, reaction, bubble, speaking, onSelect, local = false, firstPerson = false }: WalkingMemberProps) {
+export function WalkingMember({ member, coDriverMember = null, pose, reducedMotion, quality, reaction, bubble, speaking, onSelect, local = false, firstPerson = false }: WalkingMemberProps) {
   const root = useRef<THREE.Group>(null);
   const initial = useRef(pose).current;
   const initialPosition = useRef<[number, number, number]>([initial.x, getPoseGround(initial) + (initial.height ?? 0), initial.z]).current;
@@ -52,14 +54,28 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
     if (!group) return;
     if (local) {
       const frame = walkFrame.pose ?? pose;
-      group.position.set(frame.x, getPoseGround(frame) + (frame.height ?? 0), frame.z);
-      group.rotation.y = frame.yaw;
+      const fall = frame.race ? (raceFeedback()?.fallY ?? 0) : 0;
+      group.position.set(frame.x, getPoseGround(frame) + (frame.height ?? 0) + fall, frame.z);
+      group.rotation.y = frame.yaw + (frame.race ? (raceFeedback()?.drift ?? 0) : 0);
+    } else if (pose.race && pose.raceTeamId && navigatorSmoothCar.valid && coDriverMember && pose.raceRole === 'driver') {
+      const tel = rallyTelemetries.get(pose.raceTeamId);
+      if (tel && performance.now() - tel.receivedAt < 1800) {
+        group.position.set(navigatorSmoothCar.x, navigatorSmoothCar.y, navigatorSmoothCar.z);
+        group.rotation.order = 'YXZ';
+        group.rotation.y = navigatorSmoothCar.yaw + navigatorSmoothCar.drift;
+        group.rotation.x = navigatorSmoothCar.pitch;
+        group.rotation.z = navigatorSmoothCar.roll;
+        return;
+      }
+      group.position.x = THREE.MathUtils.damp(group.position.x, pose.x, 15, delta);
+      group.position.z = THREE.MathUtils.damp(group.position.z, pose.z, 15, delta);
+      group.position.y = getPoseGround(pose, group.position.x, group.position.z) - (pose.fall ?? 0);
     } else {
       group.position.x = THREE.MathUtils.damp(group.position.x, pose.x, 15, delta);
       group.position.z = THREE.MathUtils.damp(group.position.z, pose.z, 15, delta);
       visibleHeight.current = THREE.MathUtils.damp(visibleHeight.current, pose.height ?? 0, 19, delta);
       const { x, z } = group.position;
-      group.position.y = getPoseGround(pose, x, z) + visibleHeight.current;
+      group.position.y = getPoseGround(pose, x, z) + visibleHeight.current - (pose.fall ?? 0);
       const turn = THREE.MathUtils.euclideanModulo(pose.yaw - group.rotation.y + Math.PI, 2 * Math.PI) - Math.PI;
       group.rotation.y += turn * (1 - Math.exp(-16 * delta));
     }
@@ -68,7 +84,10 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
       const dx = 1.18 * Math.sin(group.rotation.y);
       const dz = 1.18 * Math.cos(group.rotation.y);
       group.rotation.order = 'YXZ';
-      group.rotation.x = -Math.atan2(raceGround(x + dx, z + dz) - raceGround(x - dx, z - dz), 2.36);
+      const feedback = local ? raceFeedback() : null;
+      const slopePitch = -Math.atan2(raceGround(x + dx, z + dz) - raceGround(x - dx, z - dz), 2.36);
+      group.rotation.x = slopePitch + (feedback ? (feedback.falling ? feedback.fallPitch : feedback.gPitch) : 0);
+      group.rotation.z = feedback ? (feedback.falling ? feedback.fallRoll : feedback.gRoll) : 0;
     }
   });
 
@@ -99,6 +118,27 @@ export function WalkingMember({ member, pose, reducedMotion, quality, reaction, 
     }}>
       {ride?.kind === 'car' ? <Car id={ride.id} quality={quality} local={local} speed={ride.speed} steer={ride.steer}>
         <group position={CAR_MODELS[ride.id].seat as unknown as [number, number, number]} scale={CAR_MODELS[ride.id].scale}>{avatar}</group>
+        {coDriverMember && !firstPerson && (
+          <group position={[-CAR_MODELS[ride.id].seat[0], CAR_MODELS[ride.id].seat[1], CAR_MODELS[ride.id].seat[2]]} scale={CAR_MODELS[ride.id].scale}>
+            <StylizedChibiCharacter
+              member={coDriverMember}
+              seatAngle={0}
+              targetLookAngle={null}
+              isSpeaking={false}
+              isArriving={false}
+              latestReaction={null}
+              quality={quality}
+              reducedMotion={reducedMotion}
+              standing={false}
+              driving={false}
+            />
+            {/* Co-driver's glowing tactical map tablet */}
+            <mesh position={[0, 0.72, 0.34]} rotation={[-0.65, 0, 0]}>
+              <boxGeometry args={[0.32, 0.22, 0.03]} />
+              <meshBasicMaterial color="#4de8d0" />
+            </mesh>
+          </group>
+        )}
       </Car> : ride?.kind === 'bike' ? <Bicycle key={ride.id} id={ride.id} quality={quality} local={local} speed={ride.speed} steer={ride.steer} pedalAngle={pedalAngle}>
         <group position={[0, BICYCLE_PEDALS.riderY, BICYCLE_PEDALS.riderZ]}>{avatar}</group>
       </Bicycle> : ride?.kind === 'swing' ? <SwingSeat quality={quality} local={local} angle={ride.angle}>

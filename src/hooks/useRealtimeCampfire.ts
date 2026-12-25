@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { receiveBoardMessage, setBoardSender } from '../stores/useBoardStore';
+import { receiveRallySync, setRallySyncSender } from '../stores/useRaceStore';
 import { loadSharedWorld, receiveSharedWorld, setWorldSender } from '../services/worldService';
 import { fetchMemberAvatars, saveMemberAvatar } from '../services/avatarService';
 import type { AvatarStyle } from '../config/avatarStyles';
@@ -191,12 +192,14 @@ export function useRealtimeCampfireEngine(): void {
         onAvatarChanged: syncAvatars,
         onBoard: receiveBoardMessage,
         onWorld: receiveSharedWorld,
+        onRallySync: receiveRallySync,
       },
     });
 
     sharedConnection = conn;
     setBoardSender((message) => conn.broadcastBoard(message));
     setWorldSender((world) => conn.broadcastWorld(world));
+    setRallySyncSender((message) => conn.broadcastRallySync(message));
     let lastWalkSent = 0;
     const stopWatchingWalk = useWalkStore.subscribe(({ localPose }, previous) => {
       if (localPose === previous.localPose) return;
@@ -224,6 +227,7 @@ export function useRealtimeCampfireEngine(): void {
       stopWatchingWalk();
       setBoardSender(null);
       setWorldSender(null);
+      setRallySyncSender(null);
       conn.disconnect();
       if (sharedConnection === conn) {
         sharedConnection = null;

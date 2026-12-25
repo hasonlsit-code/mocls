@@ -5,6 +5,7 @@ import type { BackendMode, ChatMessage, Member, PresenceRecord, ReactionType } f
 import { readVoiceSignal, type VoiceSignal } from '../types/voice';
 import type { SharedWorld } from '../config/environments';
 import type { BoardMessage } from '../stores/useBoardStore';
+import type { RallySyncMessage } from '../types/raceGame';
 import { getSupabaseClient } from './supabaseClient';
 
 export interface RealtimeCallbacks {
@@ -18,6 +19,7 @@ export interface RealtimeCallbacks {
   onAvatarChanged: () => void;
   onBoard: (memberId: string, message: unknown) => void;
   onWorld: (memberId: string, world: unknown) => void;
+  onRallySync: (memberId: string, message: unknown) => void;
   onConnectionState?: (connected: boolean) => void;
 }
 
@@ -30,6 +32,7 @@ export interface CampfireRealtimeConnection {
   broadcastAvatarChanged: () => void;
   broadcastBoard: (message: BoardMessage) => void;
   broadcastWorld: (world: SharedWorld) => void;
+  broadcastRallySync: (message: RallySyncMessage) => void;
   disconnect: () => void;
 }
 
@@ -69,6 +72,11 @@ export function connectCampfireRealtime(params: {
     if (typeof memberId !== 'string' || memberId === currentMember.id || !seats.some((seat) => seat.id === memberId)) return;
     callbacks.onWorld(memberId, payload?.world);
   };
+  const receiveRallySync = (payload: { memberId?: unknown; message?: unknown } | null) => {
+    const memberId = payload?.memberId;
+    if (typeof memberId !== 'string' || memberId === currentMember.id || !seats.some((seat) => seat.id === memberId)) return;
+    callbacks.onRallySync(memberId, payload?.message);
+  };
 
   // ==========================================================================
   // 1. SUPABASE PRESENCE AND BROADCAST
@@ -85,6 +93,7 @@ export function connectCampfireRealtime(params: {
         broadcastAvatarChanged: () => {},
         broadcastBoard: () => {},
         broadcastWorld: () => {},
+        broadcastRallySync: () => {},
         disconnect: () => {},
       };
     }
@@ -191,6 +200,7 @@ export function connectCampfireRealtime(params: {
       .on('broadcast', { event: 'walk_pose' }, ({ payload }) => receiveWalkPose(payload))
       .on('broadcast', { event: 'board' }, ({ payload }) => receiveBoard(payload))
       .on('broadcast', { event: 'world' }, ({ payload }) => receiveWorld(payload))
+      .on('broadcast', { event: 'rally_sync' }, ({ payload }) => receiveRallySync(payload))
       .on('broadcast', { event: 'avatar_changed' }, ({ payload }) => {
         if (seats.some((member) => member.id === payload?.memberId)) callbacks.onAvatarChanged();
       })
@@ -280,6 +290,10 @@ export function connectCampfireRealtime(params: {
       },
       broadcastWorld(world) {
         void channel.send({ type: 'broadcast', event: 'world', payload: { memberId: currentMember.id, world } });
+      },
+      broadcastRallySync(message) {
+        if (!subscribed) return;
+        void channel.send({ type: 'broadcast', event: 'rally_sync', payload: { memberId: currentMember.id, message } });
       },
       disconnect() {
         subscribed = false;
@@ -377,6 +391,13 @@ export function connectCampfireRealtime(params: {
           // Ignore malformed payloads.
         }
       });
+      es.addEventListener('rally_sync', (ev) => {
+        try {
+          receiveRallySync(JSON.parse((ev as MessageEvent).data));
+        } catch {
+          // Ignore malformed payloads.
+        }
+      });
 
       es.addEventListener('voice_signal', (ev) => {
         if (!localVoiceListeners.size) return;
@@ -468,6 +489,14 @@ export function connectCampfireRealtime(params: {
       broadcastWorld() {
         // PATCH /api/local-campfire/world stores the space and broadcasts it.
       },
+      broadcastRallySync(message) {
+        if (es?.readyState !== EventSource.OPEN) return;
+        void fetch('/api/local-campfire/rally-sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-campfire-session': sessionToken },
+          body: JSON.stringify({ message }),
+        }).catch(() => {});
+      },
       disconnect() {
         closedByUser = true;
         if (reconnectTimer) window.clearTimeout(reconnectTimer);
@@ -536,6 +565,8 @@ export function connectCampfireRealtime(params: {
         receiveBoard(data.payload);
       } else if (data.type === 'world') {
         receiveWorld(data.payload);
+      } else if (data.type === 'rally_sync') {
+        receiveRallySync(data.payload);
       }
     };
   }
@@ -582,6 +613,9 @@ export function connectCampfireRealtime(params: {
     },
     broadcastWorld(world) {
       bc?.postMessage({ type: 'world', payload: { memberId: currentMember.id, world } });
+    },
+    broadcastRallySync(message) {
+      bc?.postMessage({ type: 'rally_sync', payload: { memberId: currentMember.id, message } });
     },
     disconnect() {
       window.clearInterval(hbInterval);
