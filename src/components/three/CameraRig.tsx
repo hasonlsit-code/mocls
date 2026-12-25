@@ -98,7 +98,7 @@ export function CameraRig() {
   };
 
   const applyWalkLook = (pose: WalkPose) => {
-    const ground = getPoseGround(pose) + (pose.height ?? 0);
+    const ground = getPoseGround(pose) + (pose.height ?? 0) + (pose.race ? (raceFeedback()?.fallY ?? 0) : 0);
     const view = useWalkStore.getState().view;
     const ride = pose.ride;
     const yaw = ride ? pose.yaw + rideAngles.current.yaw : seatAngles.current.yaw;
@@ -132,7 +132,7 @@ export function CameraRig() {
     const seatedKind = furnitureKind(pose);
     const feedback = pose.race ? raceFeedback() : null;
     const falling = Boolean(feedback?.falling);
-    const aimY = ground + (feedback?.fallY ?? 0) + (pose.race ? 1.38 : seatedKind === 'bed' || seatedKind === 'press' ? 0.7 : seatedKind === 'chair' || seatedKind === 'cycle' || ride?.kind === 'car' ? 0.94 : 1.02);
+    const aimY = ground + (pose.race ? 1.38 : seatedKind === 'bed' || seatedKind === 'press' ? 0.7 : seatedKind === 'chair' || seatedKind === 'cycle' || ride?.kind === 'car' ? 0.94 : 1.02);
     const rise = THREE.MathUtils.clamp((wide ? 0.50 : pose.race ? (falling ? 0.58 : 0.22) : 0.29) - pitch, -0.06, wide ? 1.32 : 1.04);
     const backX = -Math.sin(yaw) * Math.cos(rise);
     const backZ = -Math.cos(yaw) * Math.cos(rise);

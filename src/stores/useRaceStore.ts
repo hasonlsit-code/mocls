@@ -33,6 +33,7 @@ import {
   type RallyTelemetry,
 } from '../types/raceGame';
 import { useAuthStore } from './useAuthStore';
+import { useUIStore } from './useUIStore';
 import { setVoiceCarPartner, joinSharedVoice, useVoiceStore } from './useVoiceStore';
 import { getRaceEntry, returnFromRace, setRaceGrid, stopAtRaceGate, useWalkStore, walkFrame } from './useWalkStore';
 
@@ -189,7 +190,7 @@ function findMyTeam(room: RaceView['room'], memberId?: string): { team: RaceTeam
   if (!room || !memberId) return null;
   for (const team of room.teams) {
     if (team.driverId === memberId && !team.left) return { team, role: 'driver' };
-    if (team.navigatorId === memberId && !team.navigatorLeft) return { team, role: 'navigator' };
+    if (team.navigatorId === memberId && !team.navigatorLeft && !team.left) return { team, role: 'navigator' };
   }
   return null;
 }
@@ -209,21 +210,24 @@ function syncVoicePartner(partnerId: string | null) {
   }
 }
 
-export function receiveRallySync(_fromMemberId: string, raw: unknown) {
+export function receiveRallySync(fromMemberId: string, raw: unknown) {
   const msg = readRallySync(raw);
   if (!msg || !active || msg.raceId !== active.id) return;
+  const senderTeam = useRaceStore.getState().view?.room?.teams.find((t) => t.teamId === msg.teamId);
+  if (!senderTeam) return;
   const now = performance.now();
 
   if (msg.kind === 'telemetry') {
+    if (senderTeam.driverId !== fromMemberId) return;
     const prev = rallyTelemetries.get(msg.teamId);
     rallyTelemetries.set(msg.teamId, { ...msg, receivedAt: now });
     if (msg.teamId === active.teamId && active.role === 'navigator') {
-      if (msg.mudPulse !== undefined && msg.mudPulse !== prev?.mudPulse) {
+      if (msg.mudPulse !== undefined && msg.mudPulse > 0 && msg.mudPulse !== (prev?.mudPulse ?? 0)) {
         addMudSplash(rallyMud, msg.mudAmount ?? 0.65, msg.mudSource ?? 'puddle', now);
         rallySfx.mudSplat += 1;
         rallySfx.mudIntensity = msg.mudAmount ?? 0.65;
       }
-      if (msg.wiperAt !== undefined && msg.wiperAt !== prev?.wiperAt) {
+      if (msg.wiperAt !== undefined && msg.wiperAt > 0 && msg.wiperAt !== (prev?.wiperAt ?? 0)) {
         rallyMud.wiperAt = now;
         rallySfx.wiper += 1;
       }
@@ -235,6 +239,7 @@ export function receiveRallySync(_fromMemberId: string, raw: unknown) {
   }
 
   if (msg.teamId !== active.teamId) return;
+  if (senderTeam.navigatorId !== fromMemberId) return;
 
   if (msg.kind === 'callout' && active.role === 'driver') {
     const banner: ActiveCalloutBanner = { callout: msg.callout, until: now + 2400, nonce: ++calloutNonce };
@@ -281,11 +286,7 @@ export function sendRallyCallout(callout: RallyCalloutKind) {
 export function sendWasherAssist() {
   if (!active || active.stopped || active.role !== 'navigator') return false;
   const now = performance.now();
-  if (now < rallyMud.washerCooldownUntil) return false;
-  rallyMud.washerCooldownUntil = now + WASHER_COOLDOWN_MS;
-  rallyMud.washerAt = now;
-  triggerNavigatorWash(rallyMud, now - 1); // Mirror local passenger spray
-  rallyMud.washerCooldownUntil = now + WASHER_COOLDOWN_MS;
+  if (!triggerNavigatorWash(rallyMud, now)) return false;
   rallySfx.washer += 1;
   syncSender?.({ kind: 'wash', raceId: active.id, teamId: active.teamId, at: Date.now() });
   useRaceStore.setState((state) => ({
@@ -304,11 +305,17 @@ function receiveRace(view: RaceView, latency: number) {
     walkFrame.raceWaiting = false;
     syncVoicePartner(null);
     if (active) {
+      const driverAbandoned = Boolean(
+        active.role === 'navigator' &&
+        room?.id === active.id &&
+        room.teams.some((t) => t.teamId === active!.teamId && t.left)
+      );
       returnFromRace();
       active = null;
       resetMudInPlace();
       rallyTelemetries.clear();
       navigatorSmoothCar.valid = false;
+      if (driverAbandoned) useUIStore.getState().showToast('Tài xế đã rời chặng đua.');
     }
     useRaceStore.setState({ view, error: '', role: null, teamId: null, partnerId: null });
     return;

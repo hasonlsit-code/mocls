@@ -8,7 +8,7 @@ import { furnitureKind, getPoseGround, type WalkPose } from '../../config/world'
 import { workoutPhase } from '../../config/workout';
 import { STANDING_GESTURES } from '../../config/standingGestures';
 import { walkFrame } from '../../stores/useWalkStore';
-import { navigatorSmoothCar, raceFeedback, rallyTelemetries } from '../../stores/useRaceStore';
+import { navigatorSmoothCar, raceFeedback, rallyTelemetries, useRaceStore } from '../../stores/useRaceStore';
 import type { ActiveReaction, ActiveSpeechBubble, GraphicsQuality, Member } from '../../types';
 import { StylizedChibiCharacter } from './StylizedChibiCharacter';
 import { Bicycle, Car, SwingSeat } from '../environment/MapRides';
@@ -21,6 +21,7 @@ const WORKOUT_LABELS = {
 interface WalkingMemberProps {
   member: Member;
   coDriverMember?: Member | null;
+  hideCoDriver?: boolean;
   pose: WalkPose;
   reducedMotion: boolean;
   quality: GraphicsQuality;
@@ -32,7 +33,7 @@ interface WalkingMemberProps {
   firstPerson?: boolean;
 }
 
-export function WalkingMember({ member, coDriverMember = null, pose, reducedMotion, quality, reaction, bubble, speaking, onSelect, local = false, firstPerson = false }: WalkingMemberProps) {
+export function WalkingMember({ member, coDriverMember = null, hideCoDriver = false, pose, reducedMotion, quality, reaction, bubble, speaking, onSelect, local = false, firstPerson = false }: WalkingMemberProps) {
   const root = useRef<THREE.Group>(null);
   const initial = useRef(pose).current;
   const initialPosition = useRef<[number, number, number]>([initial.x, getPoseGround(initial) + (initial.height ?? 0), initial.z]).current;
@@ -57,9 +58,9 @@ export function WalkingMember({ member, coDriverMember = null, pose, reducedMoti
       const fall = frame.race ? (raceFeedback()?.fallY ?? 0) : 0;
       group.position.set(frame.x, getPoseGround(frame) + (frame.height ?? 0) + fall, frame.z);
       group.rotation.y = frame.yaw + (frame.race ? (raceFeedback()?.drift ?? 0) : 0);
-    } else if (pose.race && pose.raceTeamId && navigatorSmoothCar.valid && coDriverMember && pose.raceRole === 'driver') {
-      const tel = rallyTelemetries.get(pose.raceTeamId);
-      if (tel && performance.now() - tel.receivedAt < 1800) {
+    } else if (pose.race && pose.raceTeamId) {
+      const raceState = useRaceStore.getState();
+      if (raceState.role === 'navigator' && pose.raceTeamId === raceState.teamId && navigatorSmoothCar.valid) {
         group.position.set(navigatorSmoothCar.x, navigatorSmoothCar.y, navigatorSmoothCar.z);
         group.rotation.order = 'YXZ';
         group.rotation.y = navigatorSmoothCar.yaw + navigatorSmoothCar.drift;
@@ -67,9 +68,24 @@ export function WalkingMember({ member, coDriverMember = null, pose, reducedMoti
         group.rotation.z = navigatorSmoothCar.roll;
         return;
       }
+      const tel = rallyTelemetries.get(pose.raceTeamId);
+      if (tel && performance.now() - tel.receivedAt < 1800) {
+        group.position.x = THREE.MathUtils.damp(group.position.x, tel.x, 18, delta);
+        group.position.y = THREE.MathUtils.damp(group.position.y, tel.y, 18, delta);
+        group.position.z = THREE.MathUtils.damp(group.position.z, tel.z, 18, delta);
+        group.rotation.order = 'YXZ';
+        const targetYaw = tel.yaw + tel.drift;
+        const turn = THREE.MathUtils.euclideanModulo(targetYaw - group.rotation.y + Math.PI, 2 * Math.PI) - Math.PI;
+        group.rotation.y += turn * (1 - Math.exp(-18 * delta));
+        group.rotation.x = THREE.MathUtils.damp(group.rotation.x, tel.pitch, 18, delta);
+        group.rotation.z = THREE.MathUtils.damp(group.rotation.z, tel.roll, 18, delta);
+        return;
+      }
       group.position.x = THREE.MathUtils.damp(group.position.x, pose.x, 15, delta);
       group.position.z = THREE.MathUtils.damp(group.position.z, pose.z, 15, delta);
       group.position.y = getPoseGround(pose, group.position.x, group.position.z) - (pose.fall ?? 0);
+      const turn = THREE.MathUtils.euclideanModulo(pose.yaw - group.rotation.y + Math.PI, 2 * Math.PI) - Math.PI;
+      group.rotation.y += turn * (1 - Math.exp(-16 * delta));
     } else {
       group.position.x = THREE.MathUtils.damp(group.position.x, pose.x, 15, delta);
       group.position.z = THREE.MathUtils.damp(group.position.z, pose.z, 15, delta);
@@ -118,7 +134,7 @@ export function WalkingMember({ member, coDriverMember = null, pose, reducedMoti
     }}>
       {ride?.kind === 'car' ? <Car id={ride.id} quality={quality} local={local} speed={ride.speed} steer={ride.steer}>
         <group position={CAR_MODELS[ride.id].seat as unknown as [number, number, number]} scale={CAR_MODELS[ride.id].scale}>{avatar}</group>
-        {coDriverMember && !firstPerson && (
+        {coDriverMember && !firstPerson && !hideCoDriver && (
           <group position={[-CAR_MODELS[ride.id].seat[0], CAR_MODELS[ride.id].seat[1], CAR_MODELS[ride.id].seat[2]]} scale={CAR_MODELS[ride.id].scale}>
             <StylizedChibiCharacter
               member={coDriverMember}

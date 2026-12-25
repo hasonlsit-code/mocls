@@ -239,6 +239,7 @@ function SceneContents({ onOpenBulletin, onOpenShooting }: { onOpenBulletin: (ta
             key={`${member.id}-${raceId ?? 'meadow'}`}
             member={member}
             coDriverMember={peerCoDriver}
+            hideCoDriver={Boolean(raceId && walkView === 'first' && peerCoDriver && peerCoDriver.id === currentMember?.id)}
             pose={peer.pose}
             reducedMotion={reducedMotion}
             quality={quality}

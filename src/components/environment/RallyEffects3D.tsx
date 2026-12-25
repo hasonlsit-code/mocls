@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { RACE_ORIGIN, RACE_SCALE } from '../../config/raceTrack';
+import { raceGround, RACE_ORIGIN, RACE_SCALE } from '../../config/raceTrack';
 import { navigatorSmoothCar, raceFeedback, useRaceStore } from '../../stores/useRaceStore';
 import { useUIStore } from '../../stores/useUIStore';
 import { walkFrame } from '../../stores/useWalkStore';
@@ -58,7 +58,7 @@ export function RallyEffects3D() {
 
     const carX = isNav ? navigatorSmoothCar.x : local?.x ?? 0;
     const carZ = isNav ? navigatorSmoothCar.z : local?.z ?? 0;
-    const carY = isNav ? navigatorSmoothCar.y : (local?.race ? (camera.position.y - 2.4) : 0);
+    const carY = isNav ? navigatorSmoothCar.y : (local?.race ? raceGround(carX, carZ) + (feedback?.fallY ?? 0) : 0);
     const yaw = isNav ? navigatorSmoothCar.yaw : local?.yaw ?? 0;
     const speed = isNav ? navigatorSmoothCar.speed : local?.ride?.kind === 'car' ? local.ride.speed : 0;
     const boosting = isNav ? navigatorSmoothCar.boosting : feedback?.boosting ?? false;
@@ -66,7 +66,7 @@ export function RallyEffects3D() {
     const drifting = isNav ? Math.abs(navigatorSmoothCar.drift) > 0.16 : feedback?.drifting ?? false;
     const falling = isNav ? navigatorSmoothCar.falling : feedback?.falling ?? false;
 
-    const baseY = isNav ? navigatorSmoothCar.y : Math.max(0, carY);
+    const baseY = carY;
     const sin = Math.sin(yaw);
     const cos = Math.cos(yaw);
 
